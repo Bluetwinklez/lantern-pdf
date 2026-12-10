@@ -1,3 +1,4 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 # Stage 1 source documents only. Destinations are logical names, not packaging instructions.
 # licences lists audited full-text identifiers; omission grants no bundle applicability.
 
@@ -294,7 +295,7 @@ licence = "Unicode-3.0"
 documents = ["licenses/ICU4X-LICENSE.txt"]
 
 [[bundled]]
-crate = "craft-prc"
+crate = "lantern-prc"
 path = "src/acof/table.rs"
 licence = "MIT"
 documents = ["licenses/prc-rs-LICENSE.txt"]

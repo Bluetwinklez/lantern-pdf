@@ -14,57 +14,57 @@ repository = "https://github.com/Bluetwinklez/lantern-pdf"
 
 [workspace.dependencies]
 # The framework facade: every framework crate is reached through it (contract head); its features pick the crates.
-lantern = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4", default-features = false }
-lantern-markdown = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a", default-features = false }
+lantern-markdown = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # Small, revision-bound UI drafts; the existing engine remains the owner of PDF edits/history.
 edit-session = { path = "vendor/edit-session", version = "=0.1.0-alpha.2" }
 # Shared frontend components; engines remain independent of egui.
-lantern-ui = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-ui = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # Quit the macOS way (#1136): ⌘Q asks about unsaved changes, and closing quits through `terminate:`.
-lantern-quit = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-quit = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # One menu definition for the native macOS menu bar and the in-window bar elsewhere.
-lantern-menu = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-keymap = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4", default-features = false }
+lantern-menu = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-keymap = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a", default-features = false }
 # Interface translations: lookup, fallback, CLDR plurals and language names over the lantern-i18n
 # catalogs that `crates/ui-egui/build.rs` embeds from `LANTERN_I18N_DIR` (Bluetwinklez/lantern-i18n, at
 # the commit in `lantern-i18n.rev`). Already in the tree through lantern-ui.
-lantern-i18n = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-i18n = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # Shared system spooler; document composition remains in lantern-pdf-print.
-lantern-print = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-print = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # ICC transforms for app-managed print colour; at lantern-print's commit, so one lantern-libs checkout.
-lantern-cms = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-zip = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-cms = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-zip = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # Whether a path stored in a document may be opened (GoToR link targets).
-lantern-docpath = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-docpath = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # The installed-font catalog the engine reads faces from (Edit ▸ Add text, font embedding).
-lantern-font-catalog = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4", default-features = false }
+lantern-font-catalog = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a", default-features = false }
 # The lantern-fonts manifest parser and `EmbeddedFace`, the face table the interface font stack takes; already in the
 # tree through lantern-ui.
-lantern-fonts-build = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-fonts-build = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # lantern-update: app-specific pretend versions apply to startup and manual checks.
-lantern-update = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "=0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4", features = ["ui"] }
-lantern-pdfkit = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4", features = ["cos", "crypt", "filters", "fonts"] }
+lantern-update = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "=0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a", features = ["ui"] }
+lantern-pdfkit = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a", features = ["cos", "crypt", "filters", "fonts"] }
 # The writers the Word and RTF exports map onto (Bluetwinklez/lantern-libs#793), at Bluetwinklez/lantern-libs#1467:
 # its font and colour lookups take constant time, as Lantern PDF's own writer did. lantern-rtf, lantern-wordmodel and
 # lantern-docx move together: lantern_rtf::doc::export takes its own revision's Document.
-lantern-rtf = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-rtf = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # Shared Base64 encoder; use the existing RTF revision to reuse its codepage dependency.
-lantern-mime = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-csv = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-xml = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-image-codecs = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-tiff = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-jpeg = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-docx = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-wordmodel = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-pptx = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-drawingml = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-opc = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-mime = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-csv = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-xml = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-image-codecs = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-tiff = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-jpeg = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-docx = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-wordmodel = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-pptx = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-drawingml = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-opc = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # Shared MCP stdio framing and JSON-RPC 2.0 envelopes (Bluetwinklez/lantern-libs#778).
-lantern-mcp-server = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-jsonrpc = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-mcp-server = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-jsonrpc = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # Nightly profile isolation, launch protocol, and security fence.
-lantern-nightly = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-nightly = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 # internal
 lantern-pdf-geom = { path = "crates/geom", version = "0.23.2" }
 lantern-pdf-filters = { path = "crates/filters", version = "0.23.2" }
@@ -99,8 +99,8 @@ lantern-pdf-engine = { path = "crates/engine", version = "0.23.2" }
 lantern-pdf-platform = { path = "crates/platform", version = "0.23.2" }
 lantern-pdf-ui-egui = { path = "crates/ui-egui", version = "0.23.2" }
 lantern-pdf-automation = { path = "crates/automation", version = "0.23.2", default-features = false }
-lantern-pdf-prc = { package = "lantern-prc", git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-lantern-prc = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-pdf-prc = { package = "lantern-prc", git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+lantern-prc = { git = "https://github.com/Bluetwinklez/lantern-libs", version = "0.1.0", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 lantern-pdf-prc-render = { path = "crates/prc-render", version = "0.23.2" }
 
 # pdf
@@ -183,14 +183,14 @@ unset_env = ["LANTERN_FONTS_DIR", "LANTERN_FONTS_REQUIRED", "LANTERN_I18N_DIR", 
 
 # BEGIN port-kit framework patch
 [patch.crates-io]
-krilla = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-hayro = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-hayro-interpret = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-hayro-syntax = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-hayro-jbig2 = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-hayro-cmap = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-hayro-postscript = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
-linesweeper = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+krilla = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+hayro = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+hayro-interpret = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+hayro-syntax = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+hayro-jbig2 = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+hayro-cmap = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+hayro-postscript = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
+linesweeper = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 ecolor = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "8334f217732bd3acee180447353929b433acd938" }
 emath = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "8334f217732bd3acee180447353929b433acd938" }
 epaint = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "8334f217732bd3acee180447353929b433acd938" }

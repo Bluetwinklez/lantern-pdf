@@ -12,7 +12,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-lantern-cms-v2 = { package = "lantern-cms", version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
+lantern-cms-v2 = { package = "lantern-cms", version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a" }
 lantern-xml = { workspace = true }
 lantern-pdf-content = { workspace = true }
 lantern-pdf-cos = { workspace = true }

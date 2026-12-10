@@ -17,7 +17,7 @@ lantern-mime.workspace = true
 lantern-rtf = { workspace = true, features = ["doc"] }
 lantern-wordmodel.workspace = true
 lantern-docx.workspace = true
-lantern-html = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4", version = "0.1.0", features = ["standalone"] }
+lantern-html = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "bb49d6dbbf36ceae05bd11a222430f6f6065409a", version = "0.1.0", features = ["standalone"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 lantern-pptx.workspace = true
 lantern-xml.workspace = true
