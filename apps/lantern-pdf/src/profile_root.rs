@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use lantern_nightly::AppProfileSpec;
 
 /// The app id of the nightly Flatpak bundle (`packaging/linux/flatpak-bundle.sh`).
-pub const NIGHTLY_FLATPAK_ID: &str = "io.github.bluetwinklez.lantern-pdf.nightly";
+pub const NIGHTLY_FLATPAK_ID: &str = "io.github.bluetwinklez.lantern_pdf.nightly";
 
 /// The app id eframe derives stable's storage folder from.
 const STABLE_APP_ID: &str = "io.github.bluetwinklez.lantern-pdf";

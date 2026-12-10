@@ -6,7 +6,7 @@ use winsafe::{HMONITOR, HWND, POINT, RECT, WINDOWPLACEMENT, co};
 
 // Win32 keeps the normal outer rectangle in workspace coordinates even while the HWND is iconic.
 // Store it without translating it through the minimized window's client size, location or DPI.
-const RESTORE_KEY: &str = "lantern-pdf.win32.minimized_restore";
+const RESTORE_KEY: &str = "lantern_pdf.win32.minimized_restore";
 type NormalPlacement = ([i32; 4], bool);
 
 pub(super) fn save(window: &winit::window::Window, storage: &mut dyn eframe::Storage) {

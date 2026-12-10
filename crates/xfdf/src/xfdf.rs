@@ -513,7 +513,7 @@ fn xfdf_fields(doc: &Document, out: &mut String) {
 pub fn export_xfdf_comments(doc: &Document, which: &[(usize, usize)], file: &str) -> String {
     let only = annots_with_replies(doc, which);
     let mut out = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xmlns:lantern-pdf=\"{LANTERN_PDF_NS}\" xml:space=\"preserve\">\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xmlns:pdfcraft=\"{LANTERN_PDF_NS}\" xml:space=\"preserve\">\n"
     );
     out.push_str("<annots>\n");
     xfdf_annots(doc, &mut out, Some(&only), true);

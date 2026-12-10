@@ -54,7 +54,7 @@ pub(super) fn choice_list(ui: &mut egui::Ui, field: &FormField, rect: Rect, zoom
     let names: Vec<&str> = field.options.iter().map(|(_, shown)| shown.as_str()).collect();
     let source = Names(&names);
     // The popup names its list: the framework routes the field's list keys (arrows, End, Enter) to a named list only.
-    let list = ui.scope_id().with("lantern-pdf.choice-list");
+    let list = ui.scope_id().with("lantern_pdf.choice-list");
     let shown = PopupList::new(tl!("Options"), Bind::bound(&mut *open))
         .kind(PopupListKind::Document)
         .overlay(|overlay| {

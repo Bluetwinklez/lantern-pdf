@@ -220,7 +220,7 @@ impl LanternPdfApp {
                 .layout(PreferencesLayout::Cards)
                 // Production applies each row as it changes, and Escape closes the window with the typing kept.
                 .escape_keeps_typing()
-                .remember(SaveKey::new("lantern-pdf.preferences"))
+                .remember(SaveKey::new("lantern_pdf.preferences"))
                 .show(ui, &mut prefs)
         };
         if let Some(request) = output.pick_color {

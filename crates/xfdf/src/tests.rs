@@ -2725,7 +2725,7 @@ fn copies_keep_their_intent_cloud_and_lantern_pdf_keys() {
     assert!(exported.contains("intent=\"FreeTextTypeWriter\"") && !exported.contains("pdfcraft:keys"), "{exported}");
     // A hand-made attribute: only Lantern PDF keys with values of their own are taken.
     let crafted = format!(
-        "<xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xmlns:lantern-pdf=\"{LANTERN_PDF_NS}\"><annots>\
+        "<xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xmlns:pdfcraft=\"{LANTERN_PDF_NS}\"><annots>\
          <square page=\"0\" rect=\"10,10,50,50\" pdfcraft:keys=\"&lt;&lt; /PCAngle 45 /Subtype /Ink /PCRef 3 0 R &gt;&gt;\"/>\
          <square page=\"0\" rect=\"60,10,90,50\" pdfcraft:keys=\"&lt;&lt; /PCAngle\"/></annots></xfdf>"
     );
