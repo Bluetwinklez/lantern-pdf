@@ -13,7 +13,7 @@ workspace = true
 
 [dependencies]
 # Existing shared ASN.1 codec; PDF signature policy remains local.
-lantern-pkcs7 = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "a815e28e60846173b8906fdb73c3305b9d51e59b" }
+lantern-pkcs7 = { version = "0.1.0", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4" }
 lantern-pdf-cos = { workspace = true }
 lantern-pdf-annot = { workspace = true }
 lantern-pdf-content = { workspace = true }

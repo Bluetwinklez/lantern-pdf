@@ -16,8 +16,8 @@ lantern-pdf-ui-egui = { workspace = true }
 lantern = { workspace = true, features = ["automation", "platform-browser", "ui", "window"] }
 # The host messages (Bluetwinklez/lantern-libs): one contract and one bridge for the web builds.
 # The page command API (Bluetwinklez/lantern-libs#413): window.lantern-pdf over the UI control channel.
-lantern-web-api = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "a815e28e60846173b8906fdb73c3305b9d51e59b", version = "0.1.0" }
-lantern-web-host = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "a815e28e60846173b8906fdb73c3305b9d51e59b", version = "0.1.0" }
+lantern-web-api = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4", version = "0.1.0" }
+lantern-web-host = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "2c0def5d722cd8b55002063a878f9e5d2ed01ca4", version = "0.1.0" }
 eframe = { workspace = true, features = ["default_fonts", "glow", "persistence", "accesskit"] }
 egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"] }
 serde_json = { workspace = true }
