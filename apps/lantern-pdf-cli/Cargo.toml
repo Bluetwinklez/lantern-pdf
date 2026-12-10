@@ -1,0 +1,39 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-cli"
+description = "Lantern PDF command-line tool: inspect, render and robustness-check PDFs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lantern-pdf-cli"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-pdf-render = { workspace = true }
+serde_json = { workspace = true }
+lantern-pdf-engine = { workspace = true }
+lantern-pdf-audit = { workspace = true }
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-preflight = { workspace = true }
+lantern-pdf-automation = { workspace = true }
+lantern-pdf-platform = { workspace = true }
+base64 = "0.23"
+lantern = { workspace = true, features = ["automation", "atomic"] }
+
+[dev-dependencies]
+# Decodes `render` output in tests/it/owner_password.rs.
+lantern-image-codecs = { workspace = true }
+
+[build-dependencies]
+# VERSIONINFO for lantern-pdf-cli.exe; build.rs only uses it when targeting Windows.
+winresource = "0.1"
+
+[features]
+default = ["mcp"]
+# The opt-in MCP server (`lantern-pdf-cli mcp`). Build with --no-default-features to leave it out.
+mcp = ["lantern-pdf-automation/mcp"]

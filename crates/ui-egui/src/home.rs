@@ -1,0 +1,270 @@
+// Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+//! Home tab: recommended tools, pinned tools, recent files and pinned folders (local only, never
+//! another app's list), on the framework's start screen.
+
+use std::cell::RefCell;
+
+use lantern::behavior::IconId;
+use lantern::behavior::{DisplayOrder, ItemSource, SizeHint};
+use lantern::keymap::CommandRef;
+use lantern::theme::TypeRole;
+use lantern::theme::variant::{Tone, Variant};
+use lantern::ui::buttons::{Button, IconButton};
+use lantern::ui::contract::Gap;
+use lantern::ui::contract::{ActivateOn, CollectionEvent, Pad, Props as _, Show as _, ShowCollection as _, ShowContainer as _, clicked};
+use lantern::ui::display::{PictureSize, Text};
+use lantern::ui::layout_components::{Row, Stack};
+use lantern::ui::list::ThumbSize;
+use lantern::ui::notices::Notice;
+use lantern::ui::runtime::env::Env;
+use lantern::ui::sections::{HeaderStrength, Section};
+use lantern::ui::shell::{RecentFile, StartAction, StartPlace, StartScreen};
+use lantern::ui::style::{DataColor, SurfaceKind};
+use lantern::ui::tile_grid::{CaptionPlace, GridZoom, Tile, TileGrid, TilePartEvent};
+use lantern_pdf_engine::catalog::{self, ToolGroup};
+
+use crate::{LanternPdfApp, brand, panels::human_size};
+
+pub mod folders_ui;
+
+const RECOMMENDED: [&str; 5] = ["organize", "comment", "form", "edit", "protect"];
+
+/// What a section of the page asked for; the page runs it once the screen has been shown.
+enum Asked {
+    Select(&'static str),
+    Open,
+    Unpin(&'static str),
+    PinTools,
+    CloseCommunityCard,
+    Link(&'static str),
+}
+
+/// Recommended actions use the compact cards, followed by the file picker.
+fn recommended_grid(ui: &mut egui::Ui, groups: &[&'static ToolGroup], asked: &RefCell<Vec<Asked>>) {
+    let out = TileGrid::<usize>::new(tl!("Recommended tools").to_string())
+        .activate(ActivateOn::Click)
+        .natural_height(true)
+        .card()
+        .caption(CaptionPlace::None)
+        .aspect(2.0)
+        .zoom(GridZoom::Fixed(1.05))
+        .show_items(ui, &Tools(groups.len() + 1), &mut |key, _| {
+            if let Some(g) = groups.get(*key) {
+                let description =
+                    g.sections.first().map(|s| s.items.iter().take(3).map(|i| tl!(i.label)).collect::<Vec<_>>().join(" · ")).unwrap_or_default();
+                tool_tile(g, false).accessible_name(tl!(g.label).to_string()).detail(description).summary_action(tl!("Use now").to_string())
+            } else {
+                Tile::new(tl!("Open file").to_string()).icon(IconId::new("folder_open")).summary_action("")
+            }
+        });
+    for event in out.response.events {
+        if let CollectionEvent::Activate(key) = event {
+            if let Some(g) = groups.get(key) {
+                asked.borrow_mut().push(Asked::Select(g.id));
+            } else if key == groups.len() {
+                asked.borrow_mut().push(Asked::Open);
+            }
+        }
+    }
+}
+
+/// Tool tiles keyed by their position in the shown list.
+struct Tools(usize);
+
+impl DisplayOrder<usize> for Tools {
+    fn len(&self) -> usize {
+        self.0
+    }
+
+    fn key(&self, at: usize) -> usize {
+        at
+    }
+
+    fn index_of(&self, key: &usize) -> Option<usize> {
+        (*key < self.0).then_some(*key)
+    }
+}
+
+impl ItemSource<usize> for Tools {
+    fn size_hint(&self, _at: usize) -> SizeHint {
+        SizeHint::Aspect(1.0)
+    }
+}
+
+/// The tile of tool group `g`; `unpinnable` adds the hover action that takes it off Home.
+fn tool_tile(g: &'static ToolGroup, unpinnable: bool) -> Tile<'static> {
+    let hue = DataColor::new(egui::Color32::from_rgb(g.hue[0], g.hue[1], g.hue[2]));
+    let tile = Tile::new(tl!(g.label).to_string()).icon(IconId::new(g.icon)).hue(hue);
+    if unpinnable { tile.action(IconId::new("close"), CommandRef::new("home.unpin_tool")) } else { tile }
+}
+
+/// A grid of the tools `groups`; a click selects a tool and, with `unpinnable`, the hover action unpins it.
+///
+/// The start page scrolls as a whole, so the grid takes the height of its rows and owns no scroll.
+fn tool_grid(ui: &mut egui::Ui, name: &str, groups: &[&'static ToolGroup], unpinnable: bool, asked: &RefCell<Vec<Asked>>) {
+    let out = TileGrid::<usize>::new(name.to_string()).activate(ActivateOn::Click).natural_height(true).show_items(
+        ui,
+        &Tools(groups.len()),
+        &mut |key, _| tool_tile(groups[*key], unpinnable),
+    );
+    for event in out.response.events {
+        match event {
+            CollectionEvent::Activate(key) => {
+                if let Some(g) = groups.get(key) {
+                    asked.borrow_mut().push(Asked::Select(g.id));
+                }
+            }
+            CollectionEvent::Item(key, TilePartEvent::Action(0)) => {
+                if let Some(g) = groups.get(key) {
+                    asked.borrow_mut().push(Asked::Unpin(g.id));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Draw the Home page: the welcome text, tools, recent files and pinned folders.
+pub fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
+    #[cfg(not(target_arch = "wasm32"))]
+    app.refresh_pinned(ui.input(|i| i.time));
+
+    let files: Vec<RecentFile> = app
+        .recent
+        .iter()
+        .map(|r| {
+            let pages = crate::i18n::trn(crate::i18n::current(), r.pages as u64, "{n} page", "{n} pages");
+            RecentFile::new(r.path.as_str(), r.name.as_str()).note(format!("{pages} · {}", human_size(r.size)))
+        })
+        .collect();
+    #[cfg(not(target_arch = "wasm32"))]
+    let pinned_folders = app.pinned_folders(&Env::of(ui));
+
+    let pinned_tools: Vec<&'static ToolGroup> = app.pinned_tools.iter().filter_map(|id| catalog::group(id)).collect();
+    let recommended: Vec<&'static ToolGroup> = RECOMMENDED.iter().filter(|id| !app.is_tool_pinned(id)).filter_map(|id| catalog::group(id)).collect();
+    let asked = RefCell::new(Vec::new());
+
+    // PLAN: assumed fields `recent_view: RecentView` and `recent_sort: RecentSort` on LanternPdfApp (pdf-hub-w1).
+    let (mut view, mut sort) = (app.recent_view, app.recent_sort);
+    let mut screen = StartScreen::new(lantern::ui::contract::Bind::bound(&mut view), lantern::ui::contract::Bind::bound(&mut sort), &files)
+        .max_recent(app.recent_limit)
+        // Production's start screen: heading-strength section titles (Clear recent beside Recent) and the pinned
+        // folders above the recent files.
+        .heading_sections()
+        .pinned_first()
+        .offers_new(false)
+        // Open is in the title bar, as in production.
+        .offers_open(false)
+        .pinned_title(tl!("Folders").to_string())
+        .drop_hint(tl!("Files you open in Lantern PDF appear here").to_string())
+        .section(StartPlace::BeforeRecent, |ui, _| {
+            let _ = Text::new(tl!("Welcome to Lantern PDF").to_string()).role(TypeRole::Display).show(ui);
+            let _ = Text::new(tl!("An open-source PDF workbench — local, private, and scriptable.").to_string()).show(ui);
+            Stack::new().label(tl!("Recommended tools")).fill_width().surface(SurfaceKind::Raised).pad(Pad::Regular).show(ui, |ui, _| {
+                let _ = Text::new(tl!("Recommended tools").to_string()).role(TypeRole::Heading).show(ui);
+                recommended_grid(ui, &recommended, &asked);
+            });
+            // The heading is the page's, with "Pin a tool…" at its end, as the framework's own sections show theirs.
+            let _ = Section::fixed(tl!("Pinned Tools").to_string())
+                .strength(HeaderStrength::Heading)
+                .quiet_header()
+                .header_gap(Gap::Section)
+                .controls(|ui, _| {
+                    if Button::new(tl!("Pin a tool…").to_string())
+                        .id_salt("pin-a-tool")
+                        .variant(Variant::GHOST)
+                        .icon(IconId::new("pin"))
+                        .show(ui)
+                        .clicks
+                        > 0
+                    {
+                        asked.borrow_mut().push(Asked::PinTools);
+                    }
+                })
+                .show(ui, |ui, _| {
+                    if pinned_tools.is_empty() {
+                        let _ = Notice::new(Tone::Neutral, tl!("Pin your favorite tools here for quick access.").to_string()).show(ui);
+                    } else {
+                        tool_grid(ui, tl!("Pinned Tools"), &pinned_tools, true, &asked);
+                    }
+                });
+        })
+        .section(StartPlace::AfterSections, |ui, _| {
+            let _ = Text::new(tl!("Privacy").to_uppercase()).role(TypeRole::Label).show(ui);
+            let _ =
+                Text::new(tl!("Lantern PDF works offline. No telemetry, no account, and no cloud processing unless you add a provider.").to_string())
+                    .show(ui);
+        });
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        screen = screen.pinned(&pinned_folders);
+    }
+    let actions = screen.show(ui).actions;
+    app.recent_view = view;
+    app.recent_sort = sort;
+
+    for action in actions {
+        match action {
+            StartAction::Open => app.open_dialog(),
+            StartAction::OpenRecent(path) | StartAction::OpenPinnedFile(path) => app.open_recent(&path.to_string_lossy()),
+            StartAction::RemoveRecent(path) => {
+                let path = path.to_string_lossy();
+                app.recent.retain(|r| r.path != path);
+            }
+            StartAction::ClearRecent => {
+                app.execute(ui.ctx(), "file.clear_recent");
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            StartAction::RevealRecent(path) | StartAction::OpenPinned(path) => crate::menus::tab_context::reveal_on_jobs(app, path),
+            StartAction::PinFolder => app.pin_folder_dialog(),
+            StartAction::UnpinFolder(path) => app.unpin_folder(&path.to_string_lossy()),
+            StartAction::FoldPinned(path) => app.pinned.toggle_collapsed(&path.to_string_lossy()),
+            StartAction::ExpandPinned(path) => app.pinned.toggle_expanded(&path.to_string_lossy()),
+            _ => {}
+        }
+    }
+    for ask in asked.into_inner() {
+        match ask {
+            Asked::Select(id) => app.select_tool(ui.ctx(), id),
+            Asked::Open => app.open_dialog(),
+            Asked::Unpin(id) => app.unpin_tool(id),
+            // PLAN: assumed `LanternPdfApp::open_pin_tools(&mut self)` (pdf-dialogs-w9).
+            Asked::PinTools => app.open_pin_tools(),
+            Asked::CloseCommunityCard => app.community_card_closed = true,
+            Asked::Link(id) => {
+                app.execute(ui.ctx(), id);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn review_pinned_recommended_tools_appear_once() {
+        use egui_kittest::kittest::Queryable;
+        let label = catalog::group("edit").map_or("", |g| g.label);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1500.0, 1200.0)).build_eframe(|cc| {
+            crate::LanternPdfApp::install_runtime(&cc.egui_ctx);
+            {
+                let info = lantern::host::AppInfo { id: "lantern-pdf", name: "Lantern PDF", version: "0" };
+                let jobs = std::sync::Arc::new(lantern::host::ManualJobs::new());
+                let host = lantern::host::Host::builder(info).jobs(jobs).build();
+                let mut app = LanternPdfApp::for_unit_tests_on(std::sync::Arc::new(host));
+                app.set_option(&egui::Context::default(), "language", "en").ok();
+                app.pinned_tools = vec!["edit".into()];
+                app
+            }
+        });
+        h.run_steps(4);
+        // The tiles of Home's two tool grids; the All tools panel beside Home lists the tool too.
+        let tiles: usize = [tl!("Recommended tools"), tl!("Pinned Tools")]
+            .into_iter()
+            .filter_map(|grid| h.query_by_role_and_label(egui::accesskit::Role::ListBox, grid))
+            .map(|grid| grid.query_all_by_role_and_label(egui::accesskit::Role::ListItem, tl!(label)).count())
+            .sum();
+        assert_eq!(tiles, 1, "one tile for the tool");
+    }
+}

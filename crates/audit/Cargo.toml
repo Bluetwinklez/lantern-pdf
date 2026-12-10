@@ -1,0 +1,21 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-audit"
+description = "Verification tooling: audit documents for faux redactions (opaque covers over extractable text)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-content = { workspace = true }
+lantern-pdf-edit = { workspace = true }
+lantern-pdf-model = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]

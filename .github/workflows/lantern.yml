@@ -1,0 +1,94 @@
+name: Lantern
+
+# Builds and tests on Windows x64. A push to main publishes release v<version> once both jobs
+# pass and that release doesn't exist yet. Nothing is code-signed; no secrets are needed.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lantern-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  AWS_LC_SYS_PREBUILT_NASM: "1"
+  LANTERN_FONTS_DIR: ${{ github.workspace }}/lantern-fonts
+  LANTERN_FONTS_REQUIRED: "1"
+  LANTERN_I18N_DIR: ${{ github.workspace }}/lantern-i18n
+  LANTERN_I18N_REQUIRED: "1"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - &autocrlf
+        run: git config --global core.autocrlf false
+      - &source
+        uses: actions/checkout@v4
+      - &pins
+        id: pins
+        shell: bash
+        run: echo "i18n=$(tr -d '[:space:]' < lantern-i18n.rev)" >> "$GITHUB_OUTPUT"
+      - &fonts
+        uses: actions/checkout@v4
+        with: { repository: Bluetwinklez/lantern-fonts, ref: bdf8c8a9da476fa6ae67f250793f9a8d5c2f6b60, path: lantern-fonts }
+      - &i18n
+        uses: actions/checkout@v4
+        with: { repository: Bluetwinklez/lantern-i18n, ref: "${{ steps.pins.outputs.i18n }}", path: lantern-i18n }
+      - &toolchain
+        run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --workspace --exclude xtask --exclude lantern-pdf-web --no-fail-fast
+
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - *autocrlf
+      - *source
+      - *pins
+      - *fonts
+      - *i18n
+      - *toolchain
+      - uses: Swatinem/rust-cache@v2
+      - name: WiX
+        run: dotnet tool install --global wix --version 5.0.2
+      - name: Resolve dependencies
+        run: cargo fetch
+      - name: Build, package and check the MSI
+        shell: pwsh
+        run: ./packaging/windows/package.ps1 -Arch x64
+      - name: Checksums
+        shell: bash
+        run: cd dist/release && sha256sum -- *.msi *.zip | sed 's/ \*/  /' > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-x64, path: dist/release/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: cargo-lock, path: Cargo.lock }
+
+  release:
+    needs: [test, package]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows-x64, path: dist }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^version/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if gh release view "v$version" >/dev/null 2>&1; then echo "v$version already published"; exit 0; fi
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "Lantern PDF $version" \
+            --notes "Lantern PDF $version for Windows x64. A modified build of an open-source project (MIT OR Apache-2.0); see NOTICE. The installer is not code-signed. Verify downloads with SHA256SUMS.txt."

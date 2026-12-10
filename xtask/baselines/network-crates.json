@@ -1,0 +1,86 @@
+[
+  {
+    "crate": "lantern-pdf-cli",
+    "name": "hyper",
+    "reachable": true,
+    "path": "lantern-pdf-cli -> lantern -> lantern-print -> winprint -> reqwest -> hyper"
+  },
+  {
+    "crate": "lantern-pdf-cli",
+    "name": "reqwest",
+    "reachable": true,
+    "path": "lantern-pdf-cli -> lantern -> lantern-print -> winprint -> reqwest"
+  },
+  {
+    "crate": "lantern-pdf-cli",
+    "name": "socket2",
+    "reachable": true,
+    "path": "lantern-pdf-cli -> lantern -> lantern-platform -> wasm-bindgen-futures -> tokio -> socket2"
+  },
+  {
+    "crate": "lantern-pdf-cli",
+    "name": "tokio",
+    "reachable": true,
+    "path": "lantern-pdf-cli -> lantern -> lantern-platform -> wasm-bindgen-futures -> tokio"
+  },
+  {
+    "crate": "lantern-pdf-cli",
+    "name": "ureq",
+    "reachable": true,
+    "path": "lantern-pdf-cli -> lantern -> lantern-update -> ureq"
+  },
+  {
+    "crate": "lantern-pdf-automation",
+    "name": "hyper",
+    "reachable": true,
+    "path": "lantern-pdf-automation -> lantern -> lantern-print -> winprint -> reqwest -> hyper"
+  },
+  {
+    "crate": "lantern-pdf-automation",
+    "name": "reqwest",
+    "reachable": true,
+    "path": "lantern-pdf-automation -> lantern -> lantern-print -> winprint -> reqwest"
+  },
+  {
+    "crate": "lantern-pdf-automation",
+    "name": "socket2",
+    "reachable": true,
+    "path": "lantern-pdf-automation -> lantern -> lantern-platform -> wasm-bindgen-futures -> tokio -> socket2"
+  },
+  {
+    "crate": "lantern-pdf-automation",
+    "name": "tokio",
+    "reachable": true,
+    "path": "lantern-pdf-automation -> lantern -> lantern-platform -> wasm-bindgen-futures -> tokio"
+  },
+  {
+    "crate": "lantern-pdf-automation",
+    "name": "ureq",
+    "reachable": true,
+    "path": "lantern-pdf-automation -> lantern -> lantern-update -> ureq"
+  },
+  {
+    "crate": "lantern-pdf-engine",
+    "name": "hyper",
+    "reachable": true,
+    "path": "lantern-pdf-engine -> lantern-pdf-print -> winprint -> reqwest -> hyper"
+  },
+  {
+    "crate": "lantern-pdf-engine",
+    "name": "reqwest",
+    "reachable": true,
+    "path": "lantern-pdf-engine -> lantern-pdf-print -> winprint -> reqwest"
+  },
+  {
+    "crate": "lantern-pdf-engine",
+    "name": "socket2",
+    "reachable": true,
+    "path": "lantern-pdf-engine -> lantern-pdf-print -> winprint -> reqwest -> hyper-util -> socket2"
+  },
+  {
+    "crate": "lantern-pdf-engine",
+    "name": "tokio",
+    "reachable": true,
+    "path": "lantern-pdf-engine -> lantern-pdf-print -> winprint -> reqwest -> tokio"
+  }
+]

@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <?ifndef HasLanternFontLicences ?>
+  <?define HasLanternFontLicences=0 ?>
+  <?endif?>
+  <Package Name="Lantern PDF" Manufacturer="Bluetwinklez" Version="$(var.Version)" UpgradeCode="CB66DF2A-CC32-5E02-8E5A-FB670CB5F52B" Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Lantern PDF workbench" Manufacturer="Bluetwinklez" />
+    <?include $(sys.SOURCEFILEDIR)install-policy.wxi?>
+    <!-- HKLM registrations must never point into a per-user installation (#305). Allow removal
+         of an existing installation even if an older MSI let it install per-user. -->
+    <!-- Same-version upgrades let successive pre-releases of one X.Y.Z replace each other
+         (MSI versions are numeric, so 1.2.3-rc.1 and 1.2.3-rc.2 are both 1.2.3). -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Lantern PDF is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Windows Installer requires an Icon id ending in .ico or .exe, or advertised shortcuts and
+         Add/Remove Programs show a blank icon (#57). -->
+    <Icon Id="LanternPdfIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="LanternPdfIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Bluetwinklez/lantern-pdf" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/Bluetwinklez/lantern-pdf" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Bluetwinklez/lantern/issues" />
+    <!-- Desktop shortcut (#143): on by default for a first install, a checkbox in the full-UI
+         welcome dialog, and INSTALLDESKTOPSHORTCUT=0 on the msiexec command line for unattended
+         installs. Secure, so the choice made in the (unelevated) UI reaches the elevated install.
+         An update keeps the shortcut only if it is still on the desktop (#1058): the launcher
+         updates with /passive and no properties, so deleting the shortcut is the only way its
+         users can say no. A value given on the command line wins. -->
+    <Property Id="INSTALLDESKTOPSHORTCUT" Secure="yes" />
+    <!-- AppSearch runs before the full-UI scope page can choose Everyone, so [DesktopFolder] still
+         names the user's desktop then. Search both desktops and keep the one for the chosen scope. -->
+    <Property Id="EXISTINGDESKTOPSHORTCUT_USER">
+      <DirectorySearch Id="DesktopSearchUser" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Name="Lantern PDF.lnk" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="EXISTINGDESKTOPSHORTCUT_MACHINE">
+      <DirectorySearch Id="DesktopSearchMachine" Path="[%PUBLIC]\Desktop" Depth="0">
+        <FileSearch Name="Lantern PDF.lnk" />
+      </DirectorySearch>
+    </Property>
+    <SetProperty Id="EXISTINGDESKTOPSHORTCUT" Action="LanternExistingMachineShortcut" Value="[EXISTINGDESKTOPSHORTCUT_MACHINE]" After="LanternLoadOption2U" Sequence="first" Condition="ALLUSERS = 1 AND EXISTINGDESKTOPSHORTCUT_MACHINE" />
+    <SetProperty Id="EXISTINGDESKTOPSHORTCUT" Action="LanternExistingUserShortcut" Value="[EXISTINGDESKTOPSHORTCUT_USER]" After="LanternExistingMachineShortcut" Sequence="first" Condition="ALLUSERS &lt;&gt; 1 AND EXISTINGDESKTOPSHORTCUT_USER" />
+    <SetProperty Id="INSTALLDESKTOPSHORTCUT" Value="1" After="LanternExistingUserShortcut" Sequence="first" Condition="NOT INSTALLDESKTOPSHORTCUT AND (NOT WIX_UPGRADE_DETECTED OR EXISTINGDESKTOPSHORTCUT)" />
+    <!-- The File Explorer menus: "Edit with Lantern PDF" for PDF files (#682) and "Create PDF with
+         Lantern PDF…" for images (#190). Each is on by default for a first install and has a property
+         to leave it out of unattended installs: INSTALLPDFCONTEXTMENU=0 (also a welcome-dialog
+         checkbox) and INSTALLIMAGECONTEXTMENU=0. Secure, like the desktop shortcut's.
+         An update keeps the installed version's choice (#305) by looking for the menu's registry
+         key, the way the desktop shortcut looks for its file: AppSearch runs before the old version
+         is removed. Releases from before a menu existed (the PDF one came in 0.7.1, the image one in
+         0.4.0) never had the key, so updating from one of them counts as a first install; the
+         OnlyDetect rows below tell them apart. A value given on the command line wins. -->
+    <Upgrade Id="CB66DF2A-CC32-5E02-8E5A-FB670CB5F52B">
+      <UpgradeVersion Minimum="0.7.1" IncludeMinimum="yes" OnlyDetect="yes" Property="PDFCONTEXTMENURELEASE" />
+      <UpgradeVersion Minimum="0.4.0" IncludeMinimum="yes" OnlyDetect="yes" Property="IMAGECONTEXTMENURELEASE" />
+    </Upgrade>
+    <Property Id="INSTALLPDFCONTEXTMENU" Secure="yes" />
+    <Property Id="EXISTINGPDFCONTEXTMENU" Secure="yes">
+      </Property>
+    <SetProperty Id="INSTALLPDFCONTEXTMENU" Value="1" After="LanternLoadOption2U" Sequence="first" Condition="NOT INSTALLPDFCONTEXTMENU AND (NOT PDFCONTEXTMENURELEASE OR EXISTINGPDFCONTEXTMENU)" />
+    <Property Id="INSTALLIMAGECONTEXTMENU" Secure="yes" />
+    <Property Id="EXISTINGIMAGECONTEXTMENU" Secure="yes">
+      </Property>
+    <SetProperty Id="INSTALLIMAGECONTEXTMENU" Value="1" After="LanternLoadOption2U" Sequence="first" Condition="NOT INSTALLIMAGECONTEXTMENU AND (NOT IMAGECONTEXTMENURELEASE OR EXISTINGIMAGECONTEXTMENU)" />
+    <UIRef Id="LanternPdfInstallerUI" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="LanternSuiteFolder" Name="Lantern">
+        <Directory Id="INSTALLFOLDER" Name="Lantern PDF">
+        <Directory Id="ModelsFolder" Name="models" />
+      </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main" Title="Lantern PDF" Level="1">
+      <?if $(var.HasLanternFontLicences) = 1 ?>
+      <ComponentGroupRef Id="LanternFontLicences" />
+      <?endif?>
+      <ComponentGroupRef Id="LanternPdfFiles" />
+      <ComponentGroupRef Id="LanternPdfModels" />
+    </Feature>
+
+  <Property Id="LANTERN_OPTION_1_M" Secure="yes"><RegistrySearch Id="LANTERN_OPTION_1_MSearch" Root="HKLM" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Edit" Type="raw" />
+    </Property><SetProperty Id="EXISTINGPDFCONTEXTMENU" Action="LanternLoadOption1M" Value="[LANTERN_OPTION_1_M]" After="LaunchConditions" Sequence="both" Condition="ALLUSERS = 1" /><Property Id="LANTERN_OPTION_1_U" Secure="yes"><RegistrySearch Id="LANTERN_OPTION_1_USearch" Root="HKCU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Edit" Type="raw" />
+    </Property><SetProperty Id="EXISTINGPDFCONTEXTMENU" Action="LanternLoadOption1U" Value="[LANTERN_OPTION_1_U]" After="LanternLoadOption1M" Sequence="both" Condition="ALLUSERS &lt;&gt; 1" /><Property Id="LANTERN_OPTION_2_M" Secure="yes"><RegistrySearch Id="LANTERN_OPTION_2_MSearch" Root="HKLM" Key="Software\Classes\SystemFileAssociations\.png\shell\LanternPdf.CreatePdf" Type="raw" />
+    </Property><SetProperty Id="EXISTINGIMAGECONTEXTMENU" Action="LanternLoadOption2M" Value="[LANTERN_OPTION_2_M]" After="LanternLoadOption1U" Sequence="both" Condition="ALLUSERS = 1" /><Property Id="LANTERN_OPTION_2_U" Secure="yes"><RegistrySearch Id="LANTERN_OPTION_2_USearch" Root="HKCU" Key="Software\Classes\SystemFileAssociations\.png\shell\LanternPdf.CreatePdf" Type="raw" />
+    </Property><SetProperty Id="EXISTINGIMAGECONTEXTMENU" Action="LanternLoadOption2U" Value="[LANTERN_OPTION_2_U]" After="LanternLoadOption2M" Sequence="both" Condition="ALLUSERS &lt;&gt; 1" /></Package>
+
+  <Fragment>
+    <?if $(var.HasLanternFontLicences) = 1 ?>
+    <ComponentGroup Id="LanternFontLicences" Directory="INSTALLFOLDER">
+      <Files Include="$(var.DocsDir)\**" />
+    </ComponentGroup>
+    <?endif?>
+    <ComponentGroup Id="LanternPdfFiles" Directory="INSTALLFOLDER">
+      <Component Id="LanternPdfApp" Guid="A1EF95D9-4439-536A-B803-8E61C48B78C5">
+        <File Id="LanternPdfExe" Source="$(var.BinDir)\lantern-pdf.exe" KeyPath="yes" />
+
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\lantern-pdf.exe" Value="[#LanternPdfExe]" Type="string" />
+
+        <!-- PDF files (#107): Lantern PDF is offered under "Open with" and in Settings ▸ Default
+             apps, through Windows' Default Programs registration (a ProgID, OpenWithProgids,
+             Capabilities and RegisteredApplications). It never takes over an existing default:
+             .pdf's own default value is left alone, and the user chooses. Without this, the only
+             Lantern PDF entry to pick was the advertised Start Menu shortcut, which Windows can't
+             run as a file handler ("This app can't run on your PC"). -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternPdf.Document" Value="PDF Document" Type="string" />
+        <!-- A negative index selects the stable icon resource ID, rather than its position.
+             Resource 1 is the app's lion; resource 2 is the PDF document (build.rs). -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternPdf.Document\DefaultIcon" Value="&quot;[#LanternPdfExe]&quot;,-2" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternPdf.Document\shell\open\command" Value="&quot;[#LanternPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <!-- No overlay on thumbnails and in the preview pane: without TypeOverlay, Windows paints
+             the default program's icon (the lion) over the lower-right corner of every PDF
+             thumbnail, covering part of the page. An empty string means none ("Thumbnail
+             Handlers", Microsoft Learn). -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternPdf.Document" Name="TypeOverlay" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.pdf\OpenWithProgids" Name="LanternPdf.Document" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-pdf.exe" Name="FriendlyAppName" Value="Lantern PDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-pdf.exe\DefaultIcon" Value="&quot;[#LanternPdfExe]&quot;,-2" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-pdf.exe\SupportedTypes" Name=".pdf" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-pdf.exe\shell\open\command" Value="&quot;[#LanternPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern PDF\Capabilities" Name="ApplicationName" Value="Lantern PDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern PDF\Capabilities" Name="ApplicationDescription" Value="Open-source PDF workbench" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern PDF\Capabilities" Name="ApplicationIcon" Value="[#LanternPdfExe],0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern PDF\Capabilities\FileAssociations" Name=".pdf" Value="LanternPdf.Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="Lantern PDF" Value="Software\Lantern PDF\Capabilities" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Lantern PDF" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <!-- Shortcuts (#143) are plain links to lantern-pdf.exe, not advertised MSI shortcuts: advertised
+           ones point at a Windows Installer descriptor rather than the program, which Windows can't
+           use as a file handler (#107), and 0.2.1's advertised one went missing from the Start menu
+           (#143). Each has its own component with an HKLM key path, so Windows Installer removes it
+           on uninstall; in this per-machine package both folders are the all-users ones. They take
+           their icon from lantern-pdf.exe, not the Icon table: Windows Installer keeps that copy under
+           the ProductCode, which every release changes, so a taskbar pin made from a shortcut that
+           named it shows a blank icon once an update removes the old release. -->
+      <Component Id="LanternPdfStartMenuShortcut" Directory="ProgramMenuFolder" Guid="B3F63DB0-BE4D-5D05-B33E-452F1C9AAC93">
+        <Shortcut Id="StartMenuShortcut" Name="Lantern PDF" Description="Lantern PDF workbench" Target="[#LanternPdfExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern PDF\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="LanternPdfDesktopShortcut" Directory="DesktopFolder" Guid="6688DCDA-2343-5938-BA1D-DC60C6F71BE0" Condition="INSTALLDESKTOPSHORTCUT = 1">
+        <Shortcut Id="DesktopShortcut" Name="Lantern PDF" Description="Lantern PDF workbench" Target="[#LanternPdfExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern PDF\Shortcuts" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <!-- PDF context menu (#682): "Edit with Lantern PDF" opens the file in Lantern PDF whichever app is
+           the default for .pdf, which it leaves alone (SystemFileAssociations, like the image
+           menu). Several PDFs selected (up to 15, Windows' limit for this kind of entry) start one
+           launch each, and the single-instance hand-off opens them as tabs of one window. On
+           Windows 11 the entry is under "Show more options": the first-level menu only takes
+           packaged apps' (IExplorerCommand) entries. Its own component with an HKLM key path, so
+           INSTALLPDFCONTEXTMENU=0 leaves it out and uninstall removes it. -->
+      <Component Id="LanternPdfPdfContextMenu" Guid="A9AD7545-DF9D-5F1E-A615-8357063020E7" Condition="INSTALLPDFCONTEXTMENU = 1">
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Edit" Value="Edit with Lantern PDF" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Edit" Name="Icon" Value="&quot;[#LanternPdfExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Edit" Name="MultiSelectModel" Value="Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Edit\command" Value="&quot;[#LanternPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <!-- "Combine files in Lantern PDF" (#585), on the same switch: each selected file starts one
+             launch of lantern-pdf.exe with the combine option, and the running Lantern PDF collects them into its Combine
+             files tab (single_instance). -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Combine" Value="Combine files in Lantern PDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Combine" Name="Icon" Value="&quot;[#LanternPdfExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Combine" Name="MultiSelectModel" Value="Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\LanternPdf.Combine\command" Value="&quot;[#LanternPdfExe]&quot; --combine &quot;%1&quot;" Type="string" />
+      </Component>
+
+      <!-- Image context menu (#190): "Create PDF with Lantern PDF…" opens the DPI chooser, without
+           changing image file defaults. Its own component with an HKLM key path, so
+           INSTALLIMAGECONTEXTMENU=0 leaves it out and uninstall removes it. These rows were in
+           LanternPdfApp up to 0.7.1; moving them is safe because MajorUpgrade removes the old version
+           before installing (afterInstallValidate), so no old row is left behind. -->
+      <Component Id="LanternPdfImageContextMenu" Guid="B44A4CCC-0133-544C-BF01-DCBA4946B349" Condition="INSTALLIMAGECONTEXTMENU = 1">
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.png\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.png\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.png\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpg\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpg\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpg\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpeg\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpeg\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpeg\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tif\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tif\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tif\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tiff\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tiff\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tiff\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.gif\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.gif\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.gif\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.bmp\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.bmp\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.bmp\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jp2\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jp2\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jp2\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.j2k\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.j2k\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.j2k\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpx\shell\LanternPdf.CreatePdf" Value="Create PDF with Lantern PDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpx\shell\LanternPdf.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpx\shell\LanternPdf.CreatePdf\command" Value="&quot;[#LanternPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+      </Component>
+
+      <Component Id="LanternPdfCli">
+        <File Id="LanternPdfCliExe" Source="$(var.BinDir)\lantern-pdf-cli.exe" KeyPath="yes" />
+      </Component>
+      <!-- The embedded PDF icon's ISC notice and project licences travel with the binaries. -->
+      <Component Id="LanternPdfDocumentIconLicense">
+        <File Id="LanternPdfDocumentIconLicenseFile" Source="$(var.BinDir)\LICENSE-document.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="LanternPdfMitLicense">
+        <File Id="LanternPdfMitLicenseFile" Source="$(var.BinDir)\LICENSE-MIT" KeyPath="yes" />
+      </Component>
+      <Component Id="LanternPdfApacheLicense">
+        <File Id="LanternPdfApacheLicenseFile" Source="$(var.BinDir)\LICENSE-APACHE" KeyPath="yes" />
+      </Component>
+      <Component Id="LanternPdfNotice">
+        <File Id="LanternPdfNoticeFile" Source="$(var.BinDir)\NOTICE" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- OCR models (#103), with their licences and ATTRIBUTION.txt, in models\ beside lantern-pdf.exe
+         where the app looks for them: every file `cargo xtask models` fetched (package.ps1), one
+         component each, so new models ship without naming them here. -->
+    <ComponentGroup Id="LanternPdfModels" Directory="ModelsFolder">
+      <Files Include="$(var.ModelsDir)\*" />
+    </ComponentGroup>
+  </Fragment>
+</Wix>

@@ -1,0 +1,70 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-engine"
+description = "Lantern PDF engine façade: session, documents, command/tool catalogue"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-docpath = { workspace = true }
+lantern-font-catalog = { workspace = true }
+lantern-image-codecs = { workspace = true }
+lantern-pdf-measure = { workspace = true }
+image = { version = "0.25", default-features = false }
+lantern-pdf-render = { workspace = true }
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-organize = { workspace = true }
+lantern-pdf-annot = { workspace = true }
+lantern-pdf-forms = { workspace = true }
+lantern-pdf-xfa = { workspace = true }
+lantern-pdf-edit = { workspace = true }
+lantern-pdf-content = { workspace = true }
+lantern-pdf-audit = { workspace = true }
+lantern-pdf-redact = { workspace = true }
+lantern-pdf-print = { workspace = true }
+lantern-pdf-xfdf = { workspace = true }
+lantern-pdf-sign = { workspace = true }
+lantern-pdf-optimize = { workspace = true }
+lantern-pdf-a11y = { workspace = true }
+lantern-pdf-ocr = { workspace = true }
+lantern-pdf-js = { workspace = true }
+lantern-pdf-compare = { workspace = true }
+lantern-pdf-preflight = { workspace = true }
+lantern-pdf-export = { workspace = true }
+lantern-pdf-fonts = { workspace = true }
+lantern-pdf-create = { workspace = true }
+lantern-pdf-model = { workspace = true }
+lantern-pdf-geom = { workspace = true }
+thiserror = { workspace = true }
+# Already in the graph (url and idna through webbrowser, icu_properties through boa): they show
+# the host of a document's link the way the browser reads it (links::display_host).
+url = "2.5"
+idna = "1.1"
+icu_properties = "2.3"
+unicode-segmentation = "1.13"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Already in the graph through lopdf; used only for the local UTC offset ("today"). The workspace
+# entry is std-only; this target adds `clock` for `chrono::Local::now`.
+chrono = { workspace = true, features = ["clock"] }
+getrandom = "0.4"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Already in the graph (platform, automation): the rename an automation root confines is made
+# below the root's open folder (rename::rooted).
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+
+[dev-dependencies]
+# Synthetic printer profiles for the app-managed print colour tests.
+lantern-cms = { workspace = true }
+lantern-tiff = { workspace = true }
+lantern-pdf-testkit = { workspace = true }
+# JBIG2 fixtures (`encode_jbig2_generic`).
+lantern-pdf-filters = { workspace = true }

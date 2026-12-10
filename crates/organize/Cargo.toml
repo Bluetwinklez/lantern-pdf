@@ -1,0 +1,20 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-organize"
+description = "Page and document-structure edits: rotate, delete, move, insert pages; document info"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-pdf-content = { workspace = true }
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-model = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+lantern-pdf-oracle = { workspace = true }
+hayro-syntax = { workspace = true }

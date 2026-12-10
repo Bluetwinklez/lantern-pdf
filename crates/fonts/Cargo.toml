@@ -1,0 +1,25 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-fonts"
+description = "Font metrics and text encoding helpers for generated appearances (standard fonts, WinAnsi)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# `EmbeddedFace`, the type of the generated `LANTERN_FONTS` table (and the manifest parser `tests/build_input.rs` runs).
+lantern-fonts-build = { workspace = true }
+lantern-pdfkit = { workspace = true }
+lantern-pdf-cos = { workspace = true }
+# Glyph outlines of the bundled script font (typed signatures); already in the tree via egui.
+skrifa = "0.44"
+# Arabic shaping for text written into PDFs; already in the tree via egui, on the same read-fonts.
+harfrust = "0.12"
+unicode-bidi = "0.3"
+
+[build-dependencies]
+# `build.rs` reads each lantern-fonts manifest with its parser, so the table carries the face index and role.
+lantern-fonts-build = { workspace = true }

@@ -1,0 +1,48 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-automation"
+description = "Agent control for Lantern PDF: a headless tool set over the engine and an MCP server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-pdf-engine = { workspace = true }
+# The framework, through its facade: `lantern::atomic` for crash-safe writes.
+lantern = { workspace = true, features = ["atomic"] }
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-render = { workspace = true }
+lantern-pdf-organize = { workspace = true }
+lantern-pdf-platform = { workspace = true }
+lantern-prc = { workspace = true }
+lantern-pdf-prc-render = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.11"
+tempfile = "3.27"
+base64 = { version = "0.23", optional = true }
+lantern-jsonrpc = { workspace = true, optional = true }
+lantern-mcp-server = { workspace = true, optional = true }
+
+
+[features]
+default = ["mcp"]
+# The MCP server module. Opt-in at run time either way; disable to leave it out of the build.
+mcp = ["dep:base64", "dep:lantern-jsonrpc", "dep:lantern-mcp-server"]
+
+[dev-dependencies]
+# Synthetic printer profiles for the app-managed print colour tests.
+lantern-cms = { workspace = true }
+lantern-image-codecs = { workspace = true }
+# Word exports read back as Word reads them.
+lantern-docx = { workspace = true }
+lantern-wordmodel = { workspace = true }
+lantern-pdf-fonts = { workspace = true }
+flate2.workspace = true
+lantern-pdf-model = { workspace = true }
+lantern-pdf-xfa = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rustix = { version = "1", features = ["fs"] }

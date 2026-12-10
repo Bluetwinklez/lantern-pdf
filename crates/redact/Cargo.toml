@@ -1,0 +1,38 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-redact"
+description = "Redaction (architecture §11.2): marks, apply (glyphs, images, vectors, XObjects, annotations, fields), verification"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aho-corasick = "1"
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-content = { workspace = true }
+lantern-pdf-fonts = { workspace = true }
+# The usable-quad rule `/QuadPoints` readers share.
+lantern-pdf-geom = { workspace = true }
+lantern-pdf-model = { workspace = true }
+lantern-pdf-forms = { workspace = true }
+lantern-pdf-edit = { workspace = true }
+lantern-pdf-annot = { workspace = true }
+lantern-pdf-xfa = { workspace = true }
+# CCITT Group 4 and JBIG2 encoding for cleared one-bit images.
+lantern-pdf-filters = { workspace = true }
+regex = { workspace = true }
+thiserror = { workspace = true }
+# NFKC for the metadata check; already in the build through lantern-pdf-crypt (stringprep).
+unicode-normalization = "0.1"
+# Reads the PDF/A and PDF/UA identification by namespace.
+lantern-xml = { workspace = true }
+sha2 = "0.11"
+
+[dev-dependencies]
+lantern-pdf-testkit = { workspace = true }
+# The redacted page is rendered in `tests::a_page_whose_pruned_pattern_is_still_selected_renders`:
+# layer 3 from layer 4, a dev dependency only.
+lantern-pdf-render = { workspace = true }

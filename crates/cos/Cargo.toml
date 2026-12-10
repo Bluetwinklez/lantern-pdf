@@ -1,0 +1,22 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-cos"
+description = "PDF object layer: lazy tolerant parsing, copy-on-write edits, incremental and full saving"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-pdfkit = { workspace = true }
+
+[dev-dependencies]
+lantern-pdf-crypt = { workspace = true }
+lantern-pdf-filters = { workspace = true }
+lantern-pdf-oracle = { workspace = true }
+lantern-pdf-testkit = { workspace = true }
+serde_json = { workspace = true }
+proptest = { workspace = true }
+hayro-syntax = { workspace = true }

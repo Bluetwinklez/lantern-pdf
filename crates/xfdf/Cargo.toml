@@ -1,0 +1,24 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-xfdf"
+description = "Comment and form data exchange: XFDF (ISO 19444-1) and FDF import/export, form data as XML, CSV and tab-delimited text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-xfdf = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "a815e28e60846173b8906fdb73c3305b9d51e59b", version = "0.1.0" }
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-annot = { workspace = true }
+lantern-pdf-forms = { workspace = true }
+lantern-pdf-model = { workspace = true }
+lantern-csv = { workspace = true }
+lantern-xml = { workspace = true }
+base64 = "0.23"
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

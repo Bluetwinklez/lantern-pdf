@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Lantern PDF">
+<title>Lantern PDF</title>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17395A"/><stop offset="1" stop-color="#0A1828"/></linearGradient><radialGradient id="halo" cx="64" cy="76" r="50" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFC861" stop-opacity="0.50"/><stop offset="0.6" stop-color="#FFC861" stop-opacity="0.12"/><stop offset="1" stop-color="#FFC861" stop-opacity="0"/></radialGradient><radialGradient id="glass" cx="64" cy="78" r="26" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFF6D6"/><stop offset="0.45" stop-color="#FFCB5C"/><stop offset="1" stop-color="#E0811A"/></radialGradient></defs>
+<polygon points="24.00,6.00 80.00,6.00 108.00,34.00 108.00,122.00 24.00,122.00" fill="#8A94A6"/>
+<polygon points="26.00,8.00 79.00,8.00 106.00,35.00 106.00,120.00 26.00,120.00" fill="#FFFFFF"/>
+<polygon points="80.00,8.00 80.00,34.00 106.00,34.00" fill="#C9CFD9"/>
+<rect x="14" y="66" width="100" height="34" rx="8" fill="#C8323C"/>
+<rect x="40" y="28" width="48" height="5" rx="2.5" fill="#C9CFD9"/>
+<rect x="40" y="40" width="48" height="5" rx="2.5" fill="#C9CFD9"/>
+<rect x="40" y="52" width="48" height="5" rx="2.5" fill="#C9CFD9"/>
+<polygon points="53.00,68.00 69.00,68.00 77.00,76.00 77.00,98.00 53.00,98.00" fill="#FFFFFF"/>
+<polygon points="69.00,68.00 69.00,76.00 77.00,76.00" fill="#C8323C"/>
+<rect x="58" y="80" width="14" height="3.4" rx="1.5" fill="#C8323C"/>
+<rect x="58" y="86" width="14" height="3.4" rx="1.5" fill="#C8323C"/>
+<rect x="58" y="92" width="14" height="3.4" rx="1.5" fill="#C8323C"/>
+</svg>

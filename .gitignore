@@ -1,0 +1,12 @@
+*~
+plan/
+/target
+/dist
+/corpus
+/log
+.DS_Store
+/fuzz-out
+/assets/models
+# A lantern-fonts checkout used as the optional LANTERN_FONTS_DIR build input (CI and releases put it here).
+/lantern-fonts
+.claude/

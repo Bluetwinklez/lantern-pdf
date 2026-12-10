@@ -1,0 +1,329 @@
+{
+  "id": "lantern-pdf",
+  "name": "Lantern PDF",
+  "upgradeCode": "CB66DF2A-CC32-5E02-8E5A-FB670CB5F52B",
+  "sources": [
+    "lantern-pdf.wxs",
+    "installer-ui.wxs"
+  ],
+  "icon": "assets/app-icon/lantern-pdf.ico",
+  "localization": [],
+  "extensions": [],
+  "payloads": [
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+    "LICENSE-document.txt",
+    "NOTICE",
+    "lantern-pdf-cli.exe",
+    "lantern-pdf.exe"
+  ],
+  "registry": [
+    [
+      "-1",
+      "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\lantern-pdf.exe",
+      "",
+      "[#LanternPdfExe]"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternPdf.Document",
+      "",
+      "PDF Document"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternPdf.Document\\DefaultIcon",
+      "",
+      "\"[#LanternPdfExe]\",-2"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternPdf.Document\\shell\\open\\command",
+      "",
+      "\"[#LanternPdfExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternPdf.Document",
+      "TypeOverlay",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.pdf\\OpenWithProgids",
+      "LanternPdf.Document",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-pdf.exe",
+      "FriendlyAppName",
+      "Lantern PDF"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-pdf.exe\\DefaultIcon",
+      "",
+      "\"[#LanternPdfExe]\",-2"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-pdf.exe\\SupportedTypes",
+      ".pdf",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-pdf.exe\\shell\\open\\command",
+      "",
+      "\"[#LanternPdfExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Lantern PDF\\Capabilities",
+      "ApplicationName",
+      "Lantern PDF"
+    ],
+    [
+      "-1",
+      "Software\\Lantern PDF\\Capabilities",
+      "ApplicationDescription",
+      "Open-source PDF workbench"
+    ],
+    [
+      "-1",
+      "Software\\Lantern PDF\\Capabilities",
+      "ApplicationIcon",
+      "[#LanternPdfExe],0"
+    ],
+    [
+      "-1",
+      "Software\\Lantern PDF\\Capabilities\\FileAssociations",
+      ".pdf",
+      "LanternPdf.Document"
+    ],
+    [
+      "-1",
+      "Software\\RegisteredApplications",
+      "Lantern PDF",
+      "Software\\Lantern PDF\\Capabilities"
+    ],
+    [
+      "-1",
+      "Software\\Lantern PDF\\Shortcuts",
+      "StartMenu",
+      "#1"
+    ],
+    [
+      "-1",
+      "Software\\Lantern PDF\\Shortcuts",
+      "Desktop",
+      "#1"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\LanternPdf.Edit",
+      "",
+      "Edit with Lantern PDF"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\LanternPdf.Edit",
+      "Icon",
+      "\"[#LanternPdfExe]\",0"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\LanternPdf.Edit",
+      "MultiSelectModel",
+      "Document"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\LanternPdf.Edit\\command",
+      "",
+      "\"[#LanternPdfExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.png\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.png\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.png\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpg\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpg\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpg\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpeg\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpeg\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpeg\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.tif\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.tif\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.tif\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.tiff\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.tiff\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.tiff\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.gif\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.gif\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.gif\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.bmp\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.bmp\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.bmp\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jp2\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jp2\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jp2\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.j2k\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.j2k\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.j2k\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpx\\shell\\LanternPdf.CreatePdf",
+      "",
+      "Create PDF with Lantern PDF\u2026"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpx\\shell\\LanternPdf.CreatePdf",
+      "MultiSelectModel",
+      "Single"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\SystemFileAssociations\\.jpx\\shell\\LanternPdf.CreatePdf\\command",
+      "",
+      "\"[#LanternPdfExe]\" --create-images \"%1\""
+    ]
+  ],
+  "mode": "dualScope"
+}

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE. -->
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Choose scope before launch checks and directory costing. Never move an existing copy. -->
+  <!-- Only for me leaves ALLUSERS unset. Publishing ALLUSERS=2 here makes FindRelatedProducts treat the run as
+       per-machine and skip the existing per-user copy, so an interactive upgrade installs beside it
+       (two registered products, and uninstall leaves files behind). Checked with real msiexec runs. -->
+  <Property Id="INSTALLFOLDER" Secure="yes" />
+  <Property Id="LANTERN_SCOPE" Value="user" Secure="yes" />
+  <Property Id="LANTERN_U_DIR" Secure="yes"><RegistrySearch Id="LANTERN_U_DIRSearch" Root="HKCU" Key="Software\Lantern PDF" Name="InstallDir" Type="raw" /></Property>
+  <SetProperty Id="LANTERN_USER_DIR" Action="LanternUFromDIR" Value="[LANTERN_U_DIR]" After="AppSearch" Sequence="both" Condition="NOT LANTERN_USER_DIR AND LANTERN_U_DIR" />
+  <Property Id="LANTERN_U_FOLDER" Secure="yes"><RegistrySearch Id="LANTERN_U_FOLDERSearch" Root="HKCU" Key="Software\Lantern PDF" Name="InstallFolder" Type="raw" /></Property>
+  <SetProperty Id="LANTERN_USER_DIR" Action="LanternUFromFOLDER" Value="[LANTERN_U_FOLDER]" After="LanternUFromDIR" Sequence="both" Condition="NOT LANTERN_USER_DIR AND LANTERN_U_FOLDER" />
+  <Property Id="LANTERN_U_PATH" Secure="yes"><RegistrySearch Id="LANTERN_U_PATHSearch" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\lantern-pdf.exe" Name="Path" Type="raw" /></Property>
+  <SetProperty Id="LANTERN_USER_DIR" Action="LanternUFromPATH" Value="[LANTERN_U_PATH]" After="LanternUFromFOLDER" Sequence="both" Condition="NOT LANTERN_USER_DIR AND LANTERN_U_PATH" />
+  <Property Id="LANTERN_U_EXEFOLDER" Secure="yes"><RegistrySearch Id="LANTERN_ULegacyFolder" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\lantern-pdf.exe" Type="file" /></Property>
+  <Property Id="LANTERN_U_EXE" Secure="yes"><RegistrySearch Id="LANTERN_ULegacyExe" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\lantern-pdf.exe" Type="file"><FileSearch Id="LANTERN_ULegacyFile" Name="lantern-pdf.exe" /></RegistrySearch></Property>
+  <SetProperty Id="LANTERN_USER_DIR" Action="LanternUFromLegacyExe" Value="[LANTERN_U_EXEFOLDER]" After="LanternUFromPATH" Sequence="both" Condition="NOT LANTERN_USER_DIR AND LANTERN_U_EXEFOLDER AND LANTERN_U_EXE" />
+  <Property Id="LANTERN_USER_DIR" Secure="yes" />
+  <Property Id="LANTERN_M_DIR" Secure="yes"><RegistrySearch Id="LANTERN_M_DIRSearch" Root="HKLM" Key="Software\Lantern PDF" Name="InstallDir" Type="raw" /></Property>
+  <SetProperty Id="LANTERN_MACHINE_DIR" Action="LanternMFromDIR" Value="[LANTERN_M_DIR]" After="LanternUFromLegacyExe" Sequence="both" Condition="NOT LANTERN_MACHINE_DIR AND LANTERN_M_DIR" />
+  <Property Id="LANTERN_M_FOLDER" Secure="yes"><RegistrySearch Id="LANTERN_M_FOLDERSearch" Root="HKLM" Key="Software\Lantern PDF" Name="InstallFolder" Type="raw" /></Property>
+  <SetProperty Id="LANTERN_MACHINE_DIR" Action="LanternMFromFOLDER" Value="[LANTERN_M_FOLDER]" After="LanternMFromDIR" Sequence="both" Condition="NOT LANTERN_MACHINE_DIR AND LANTERN_M_FOLDER" />
+  <Property Id="LANTERN_M_PATH" Secure="yes"><RegistrySearch Id="LANTERN_M_PATHSearch" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\lantern-pdf.exe" Name="Path" Type="raw" /></Property>
+  <SetProperty Id="LANTERN_MACHINE_DIR" Action="LanternMFromPATH" Value="[LANTERN_M_PATH]" After="LanternMFromFOLDER" Sequence="both" Condition="NOT LANTERN_MACHINE_DIR AND LANTERN_M_PATH" />
+  <Property Id="LANTERN_M_EXEFOLDER" Secure="yes"><RegistrySearch Id="LANTERN_MLegacyFolder" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\lantern-pdf.exe" Type="file" /></Property>
+  <Property Id="LANTERN_M_EXE" Secure="yes"><RegistrySearch Id="LANTERN_MLegacyExe" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\lantern-pdf.exe" Type="file"><FileSearch Id="LANTERN_MLegacyFile" Name="lantern-pdf.exe" /></RegistrySearch></Property>
+  <SetProperty Id="LANTERN_MACHINE_DIR" Action="LanternMFromLegacyExe" Value="[LANTERN_M_EXEFOLDER]" After="LanternMFromPATH" Sequence="both" Condition="NOT LANTERN_MACHINE_DIR AND LANTERN_M_EXEFOLDER AND LANTERN_M_EXE" />
+  <Property Id="LANTERN_MACHINE_DIR" Secure="yes" />
+  <SetProperty Id="LANTERN_SCOPE" Action="LanternPreferMachineScope" Value="machine" After="LanternMFromLegacyExe" Sequence="ui" Condition="ALLUSERS = 1 OR (LANTERN_MACHINE_DIR AND NOT LANTERN_USER_DIR)" />
+  <SetProperty Id="INSTALLFOLDER" Action="LanternRestoreUserFolder" Value="[LANTERN_USER_DIR]" Before="CostInitialize" Sequence="both" Condition="NOT INSTALLFOLDER AND ALLUSERS &lt;&gt; 1 AND LANTERN_USER_DIR" />
+  <!-- The wizard can change the context after Windows Installer has already resolved Program Files for the first one.
+       Give the new-install folder explicitly so Everyone never lands in the profile and Only for me never lands in Program Files. -->
+  <?if $(sys.BUILDARCH) = x86 ?>
+  <SetProperty Id="INSTALLFOLDER" Action="LanternDefaultMachineFolder" Value="[%ProgramFiles(x86)]\Lantern\Lantern PDF\" After="LanternRestoreUserFolder" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS = 1 AND VersionNT64" />
+  <SetProperty Id="INSTALLFOLDER" Action="LanternDefaultMachineFolder32" Value="[%ProgramFiles]\Lantern\Lantern PDF\" After="LanternDefaultMachineFolder" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS = 1 AND NOT VersionNT64" />
+  <SetProperty Id="INSTALLFOLDER" Action="LanternDefaultUserFolder" Value="[LocalAppDataFolder]Programs\Lantern\Lantern PDF\" After="LanternDefaultMachineFolder32" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS &lt;&gt; 1" />
+  <?else?>
+  <SetProperty Id="INSTALLFOLDER" Action="LanternDefaultMachineFolder" Value="[%ProgramW6432]\Lantern\Lantern PDF\" After="LanternRestoreUserFolder" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS = 1" />
+  <SetProperty Id="INSTALLFOLDER" Action="LanternDefaultUserFolder" Value="[LocalAppDataFolder]Programs\Lantern\Lantern PDF\" After="LanternDefaultMachineFolder" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS &lt;&gt; 1" />
+  <?endif?>
+  <SetProperty Id="INSTALLFOLDER" Action="LanternRestoreMachineFolder" Value="[LANTERN_MACHINE_DIR]" Before="LanternRestoreUserFolder" Sequence="both" Condition="NOT INSTALLFOLDER AND ALLUSERS = 1 AND LANTERN_MACHINE_DIR" />
+  <Launch Condition="Installed OR ALLUSERS &lt;&gt; 1 OR NOT LANTERN_USER_DIR" Message="This app is already installed for your account. Choose Only for me to update it, or uninstall that copy before changing who it is installed for." />
+  <Launch Condition="Installed OR ALLUSERS = 1 OR NOT LANTERN_MACHINE_DIR" Message="This app is already installed for everyone. Choose Everyone to update it, or pass ALLUSERS=1 to msiexec. Uninstall that copy before changing who it is installed for." />
+  <UI>
+    <TextStyle Id="LanternScopeText" FaceName="Segoe UI" Size="9" />
+    <TextStyle Id="LanternScopeTitle" FaceName="Segoe UI" Size="12" Bold="yes" />
+    <Dialog Id="LanternScopeDlg" Width="370" Height="220" Title="[ProductName] Setup" NoMinimize="yes">
+      <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="30" Text="{\LanternScopeTitle}Who should use [ProductName]?" />
+      <Control Id="Info" Type="Text" X="20" Y="50" Width="330" Height="30" Text="{\LanternScopeText}An update keeps the existing folder. New copies use the Lantern folder under Programs." />
+      <Control Id="Scope" Type="RadioButtonGroup" X="20" Y="88" Width="330" Height="60" Property="LANTERN_SCOPE">
+        <RadioButtonGroup Property="LANTERN_SCOPE">
+          <RadioButton Value="user" X="0" Y="0" Width="330" Height="20" Text="Only for me (no administrator permission needed)" />
+          <RadioButton Value="machine" X="0" Y="30" Width="330" Height="20" Text="Everyone on this computer (asks an administrator)" />
+        </RadioButtonGroup>
+      </Control>
+      <Control Id="Next" Type="PushButton" X="214" Y="182" Width="66" Height="20" Default="yes" Text="Next">
+        <Publish Property="ALLUSERS" Value="1" Order="1" Condition="LANTERN_SCOPE = &quot;machine&quot;" />
+        <Publish Property="ALLUSERS" Value="{}" Order="2" Condition="LANTERN_SCOPE = &quot;user&quot;" />
+        <Publish Property="MSIINSTALLPERUSER" Value="{}" Order="3" Condition="LANTERN_SCOPE = &quot;machine&quot;" />
+        <Publish Property="MSIINSTALLPERUSER" Value="1" Order="4" Condition="LANTERN_SCOPE = &quot;user&quot;" />
+        <Publish Event="EndDialog" Value="Return" Order="5" />
+      </Control>
+      <Control Id="Cancel" Type="PushButton" X="290" Y="182" Width="60" Height="20" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" /></Control>
+    </Dialog>
+  </UI>
+  <InstallUISequence>
+    <Show Dialog="LanternScopeDlg" After="LanternPreferMachineScope" Condition="NOT Installed AND NOT REMOVE AND UILevel = 5" />
+    <!-- Related-product discovery runs once, so full UI must choose its context first. -->
+    <FindRelatedProducts After="LanternScopeDlg" />
+  </InstallUISequence>
+</Include>

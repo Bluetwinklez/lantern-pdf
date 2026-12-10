@@ -1,0 +1,26 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-redact-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Detached from the Lantern PDF workspace: run with `cargo +nightly fuzz run apply`
+# from crates/redact/.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+lantern-pdf-cos = { path = "../../cos" }
+lantern-pdf-redact = { path = ".." }
+
+[[bin]]
+name = "apply"
+path = "fuzz_targets/apply.rs"
+test = false
+doc = false
+bench = false

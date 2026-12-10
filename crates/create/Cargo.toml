@@ -1,0 +1,37 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-create"
+description = "Create PDFs: blank documents, from images (PNG, JPEG) and from plain text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-filters = { workspace = true }
+lantern-pdf-model = { workspace = true }
+lantern-pdf-fonts = { workspace = true }
+# For `image::bmp_with_pixel_offset`, shared with XFA pictures.
+lantern-pdf-xfa = { workspace = true }
+lantern-image-codecs = { workspace = true }
+lantern-jpeg = { workspace = true }
+lantern-tiff = { workspace = true }
+# Keep `image` (no codec features) only for `imageops::resize` of soft masks in `extract.rs`.
+image = { version = "0.25", default-features = false }
+thiserror = { workspace = true }
+# Already in the graph through lopdf; used only to read plain-text files (decode_text).
+encoding_rs = "0.8"
+
+[target.'cfg(unix)'.dependencies]
+# Already in the graph (lantern-pdf-platform, ui-egui); stops a timed-out LibreOffice's whole process
+# group, soffice.bin included, without unsafe code.
+rustix = { version = "1", features = ["process"] }
+
+[dev-dependencies]
+# An independent CCITT decoder, to check Create PDF's Group 4 images.
+hayro-ccitt.workspace = true
+hayro-syntax = { workspace = true }
+lantern-pdf-filters = { workspace = true }

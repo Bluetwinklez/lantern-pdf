@@ -1,0 +1,27 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-pdf-print"
+description = "Printing: page selection, sizing (fit, actual, shrink, custom), multiple pages per sheet, booklets, posters, comments & forms; print-ready PDF and the system spooler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-cms = { workspace = true }
+lantern-print = { workspace = true }
+log = { workspace = true }
+lantern-pdf-cos = { workspace = true }
+lantern-pdf-content = { workspace = true }
+lantern-pdf-model = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+winprint = { version = "0.2.1", git = "https://github.com/Bluetwinklez/lantern-winprint", rev = "70820e155ea20b4ba99b40d842871118099547cf", default-features = false }
+
+[dev-dependencies]
+lantern-pdf-render = { workspace = true }
+# Reads the renamed programs back with a parser that isn't ours.
+skrifa = "0.44"

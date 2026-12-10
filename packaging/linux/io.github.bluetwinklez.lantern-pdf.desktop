@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Lantern PDF
+GenericName=PDF Editor
+Comment=Read, organize, combine, split and secure PDFs
+Exec=lantern-pdf %U
+TryExec=lantern-pdf
+Icon=io.github.bluetwinklez.lantern-pdf
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.bluetwinklez.lantern-pdf
+Categories=Office;Viewer;
+Keywords=pdf;viewer;editor;annotate;sign;forms;merge;split;
+MimeType=application/pdf;
