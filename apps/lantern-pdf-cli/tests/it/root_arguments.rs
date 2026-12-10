@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lantern_pdf-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_lantern-pdf-cli");
 const CANARY: &[u8] = b"KEEP EXISTING DESTINATION\n";
 
 struct TestDir(PathBuf);

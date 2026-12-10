@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use lantern_pdf_cos::{Algorithm, NewEncryption};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lantern_pdf-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_lantern-pdf-cli");
 
 /// A one-page 200×300 pt PDF reading "Page 1", drawn by `content`.
 fn fixture(content: &str) -> Vec<u8> {

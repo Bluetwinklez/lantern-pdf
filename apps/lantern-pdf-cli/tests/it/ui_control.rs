@@ -76,7 +76,7 @@ fn a_token_file_of_your_own_reaches_the_app() {
     let spy = spy();
     let token_file = dir.join("token");
     let token = lantern::automation::security::server_token(None, Some(&token_file)).unwrap();
-    let o = Command::new(env!("CARGO_BIN_EXE_lantern_pdf-cli"))
+    let o = Command::new(env!("CARGO_BIN_EXE_lantern-pdf-cli"))
         .arg("ui")
         .arg("--control")
         .arg(spy.port.to_string())

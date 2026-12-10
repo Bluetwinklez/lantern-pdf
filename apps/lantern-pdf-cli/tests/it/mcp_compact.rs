@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 /// Run `lantern-pdf-cli mcp <flags>` over an initialize request plus `requests` and return the replies to `requests`.
 fn session(flags: &[&str], requests: &[Value]) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lantern_pdf-cli"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lantern-pdf-cli"))
         .arg("mcp")
         .args(flags)
         .stdin(Stdio::piped())
@@ -41,7 +41,7 @@ fn listed_tools(flags: &[&str]) -> Vec<String> {
 #[test]
 fn mcp_rejects_unknown_options_before_starting_the_server() {
     for option in ["--totally-bogus-flag", "--rot", "--root=."] {
-        let out = Command::new(env!("CARGO_BIN_EXE_lantern_pdf-cli")).args(["mcp", option]).output().expect("run CLI");
+        let out = Command::new(env!("CARGO_BIN_EXE_lantern-pdf-cli")).args(["mcp", option]).output().expect("run CLI");
 
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "mcp {option} unexpectedly succeeded");

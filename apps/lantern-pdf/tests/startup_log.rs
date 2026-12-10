@@ -36,7 +36,7 @@ fn startup_breadcrumbs_reach_the_portable_log_before_quit() {
     std::fs::create_dir(&root).unwrap();
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
     let exe = root.join("lantern-pdf");
-    let bin = env!("CARGO_BIN_EXE_lantern_pdf");
+    let bin = env!("CARGO_BIN_EXE_lantern-pdf");
     if std::fs::hard_link(bin, &exe).is_err() {
         std::fs::copy(bin, &exe).unwrap();
     }

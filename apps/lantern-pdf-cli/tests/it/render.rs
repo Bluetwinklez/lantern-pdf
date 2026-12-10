@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lantern_pdf-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_lantern-pdf-cli");
 
 fn tmp(test: &str, name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("lantern-pdf-cli-render-{test}-{}", std::process::id()));

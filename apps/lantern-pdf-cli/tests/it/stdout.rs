@@ -4,7 +4,7 @@
 use std::io::{Read, pipe};
 use std::process::{Command, Output, Stdio};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lantern_pdf-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_lantern-pdf-cli");
 
 fn closed_stdout(args: &[&str]) -> Output {
     let (reader, writer) = pipe().unwrap();

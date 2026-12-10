@@ -8,7 +8,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lantern_pdf-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_lantern-pdf-cli");
 
 struct Scratch(PathBuf);
 impl Scratch {

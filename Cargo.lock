@@ -1363,1233 +1363,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lantern"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-atomic",
- "lantern-automation",
- "lantern-behavior",
- "lantern-browse",
- "lantern-color-ui",
- "lantern-dialogs",
- "lantern-docpath",
- "lantern-draw",
- "lantern-font-catalog",
- "lantern-font-manager",
- "lantern-host",
- "lantern-i18n",
- "lantern-imaging",
- "lantern-keymap",
- "lantern-menu",
- "lantern-pages",
- "lantern-platform",
- "lantern-print",
- "lantern-quit",
- "lantern-review",
- "lantern-settings",
- "lantern-table",
- "lantern-text",
- "lantern-theme",
- "lantern-theme-store",
- "lantern-timeline",
- "lantern-ui",
- "lantern-update",
- "lantern-web-host",
- "lantern-window",
- "lantern-zip",
- "egui",
- "toml",
-]
-
-[[package]]
-name = "lantern-atomic"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "rustix 1.1.6",
-]
-
-[[package]]
-name = "lantern-automation"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "base64 0.23.1",
- "lantern-behavior",
- "lantern-control",
- "lantern-host",
- "lantern-keymap",
- "lantern-platform",
- "lantern-theme",
- "lantern-ui",
- "egui",
- "getrandom 0.3.4",
- "hmac 0.12.1",
- "log",
- "png 0.17.16",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "web-time",
-]
-
-[[package]]
-name = "lantern-behavior"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "accesskit",
- "bitflags 2.13.2",
- "lantern-host",
- "lantern-keymap",
- "lantern-theme",
- "lantern-tracked",
- "lantern-ui-macros",
- "emath",
- "kurbo 0.13.1",
- "serde",
- "smallvec",
-]
-
-[[package]]
-name = "lantern-browse"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-docpath",
- "lantern-host",
- "lantern-i18n",
- "lantern-platform",
- "lantern-settings",
- "lantern-theme",
- "lantern-ui",
- "egui",
- "kurbo 0.13.1",
- "serde",
-]
-
-[[package]]
-name = "lantern-cfb"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-
-[[package]]
-name = "lantern-cloud-ui"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "egui",
-]
-
-[[package]]
-name = "lantern-cms"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "md-5 0.10.6",
- "rayon",
-]
-
-[[package]]
-name = "lantern-codepage"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-
-[[package]]
-name = "lantern-color-ui"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-cms",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-platform",
- "lantern-settings",
- "lantern-theme",
- "lantern-ui",
- "lantern-window",
- "egui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-control"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "getrandom 0.3.4",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-csv"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-dds"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "rayon",
-]
-
-[[package]]
-name = "lantern-dialogs"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "block2 0.6.2",
- "lantern-atomic",
- "lantern-behavior",
- "lantern-browse",
- "lantern-host",
- "lantern-i18n",
- "lantern-platform",
- "lantern-ui",
- "egui",
- "futures-lite",
- "log",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "raw-window-handle",
- "rfd",
- "serde_json",
- "zbus",
-]
-
-[[package]]
-name = "lantern-docpath"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "lantern-docx"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "base64 0.23.1",
- "chrono",
- "lantern-drawingml",
- "lantern-math",
- "lantern-offcrypto",
- "lantern-opc",
- "lantern-wordmodel",
- "lantern-xml",
- "log",
- "quick-xml 0.41.0",
- "thiserror 2.0.21",
- "unicode-bidi",
- "zeroize",
-]
-
-[[package]]
-name = "lantern-draw"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-color-ui",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-settings",
- "lantern-theme",
- "lantern-ui",
- "egui",
- "kurbo 0.13.1",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-drawingml"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "chrono",
- "lantern-xml",
- "kurbo 0.13.1",
- "log",
- "serde",
-]
-
-[[package]]
-name = "lantern-flow"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-wordmodel",
- "image",
- "log",
-]
-
-[[package]]
-name = "lantern-font-catalog"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "fontique",
- "harfrust 0.13.3",
- "kurbo 0.13.1",
- "skrifa 0.47.0",
- "thiserror 2.0.21",
- "unicode-bidi",
- "unicode-segmentation",
- "windows-registry",
-]
-
-[[package]]
-name = "lantern-font-manager"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-font-catalog",
- "lantern-font-store",
- "lantern-fonts-build",
- "lantern-host",
- "lantern-i18n",
- "lantern-theme",
- "lantern-ui",
- "egui",
- "log",
- "serde",
- "skrifa 0.44.0",
-]
-
-[[package]]
-name = "lantern-font-store"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "cap-primitives",
- "lantern-atomic",
- "lantern-font-catalog",
- "flate2",
- "log",
- "ruzstd",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "skrifa 0.47.0",
- "tar",
- "thiserror 2.0.21",
- "toml",
- "ureq",
-]
-
-[[package]]
-name = "lantern-fonts-build"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-
-[[package]]
-name = "lantern-host"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "bitflags 2.13.2",
- "lantern-i18n",
- "egui",
- "serde",
- "toml",
- "web-time",
-]
-
-[[package]]
-name = "lantern-html"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-mime",
-]
-
-[[package]]
-name = "lantern-i18n"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "chrono",
- "fixed_decimal",
- "icu_calendar",
- "icu_collator",
- "icu_datetime",
- "icu_decimal",
- "icu_locale_core",
- "icu_locale_fallback",
- "icu_normalizer",
- "icu_plurals",
- "icu_properties",
- "icu_provider",
- "icu_provider_adapters",
- "icu_provider_blob",
- "icu_time",
- "log",
- "objc2-foundation 0.3.2",
- "sys-locale",
- "unicode-bidi",
- "windows-registry",
- "writeable",
-]
-
-[[package]]
-name = "lantern-image-codecs"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-dds",
- "lantern-jpeg",
- "lantern-metadata",
- "lantern-tiff",
- "crc32fast",
- "exr",
- "flate2",
- "half",
- "hayro-jpeg2000",
- "image",
- "image-webp",
- "jpeg-encoder",
- "png 0.18.1",
- "rayon",
- "serde_json",
- "thiserror 2.0.21",
- "tiff",
- "zune-core",
- "zune-jpeg",
- "zune-jpegxl",
-]
-
-[[package]]
-name = "lantern-imaging"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-color-ui",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-theme",
- "lantern-ui",
- "egui",
- "kurbo 0.13.1",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-jpeg"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-jsonrpc"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
-name = "lantern-keymap"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-host",
- "lantern-i18n",
- "lantern-tracked",
- "lantern-ui-macros",
- "lantern-xml",
- "egui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-markdown"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-flow",
- "lantern-html",
- "lantern-wordmodel",
-]
-
-[[package]]
-name = "lantern-math"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-xml",
- "roxmltree 0.21.2",
- "serde",
-]
-
-[[package]]
-name = "lantern-mcp-server"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
-name = "lantern-menu"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-quit",
- "lantern-theme",
- "lantern-ui",
- "lantern-window",
- "egui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-metadata"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "brotli-decompressor 6.3.2",
- "chrono",
- "lantern-tiff",
- "quick-xml 0.41.0",
- "serde",
-]
-
-[[package]]
-name = "lantern-metafile"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "encoding_rs",
- "image",
- "kurbo 0.13.1",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-mime"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "chardetng",
- "chrono",
- "lantern-codepage",
- "encoding_rs",
-]
-
-[[package]]
-name = "lantern-nightly"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "uds_windows",
- "winsafe",
-]
-
-[[package]]
-name = "lantern-offcrypto"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "aes",
- "base64 0.23.1",
- "lantern-cfb",
- "lantern-xml",
- "getrandom 0.3.4",
- "hmac 0.13.0",
- "sha1 0.11.0",
- "sha2 0.11.1",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "lantern-opc"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-xml",
- "lantern-zip",
- "log",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pages"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-keymap",
- "lantern-text",
- "lantern-theme",
- "lantern-ui",
- "egui",
- "kurbo 0.13.1",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-pdfkit"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "aes",
- "bytemuck",
- "chrono",
- "lantern-stream-codecs",
- "flate2",
- "hayro",
- "hayro-interpret",
- "hayro-syntax",
- "js-sys",
- "md-5 0.11.0",
- "serde",
- "sha2 0.11.1",
- "stringprep",
- "thiserror 2.0.21",
- "wasm-bindgen",
- "zeroize",
-]
-
-[[package]]
-name = "lantern-pkcs7"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "aes",
- "aws-lc-rs",
- "base64 0.23.1",
- "bp256",
- "bp384",
- "cbc",
- "chrono",
- "crypto-bigint",
- "des",
- "ecdsa",
- "ed25519-dalek",
- "getrandom 0.4.3",
- "hmac 0.13.0",
- "p256",
- "p384",
- "p521",
- "pbkdf2",
- "rc2",
- "ripemd",
- "rsa",
- "sha1 0.11.0",
- "sha2 0.11.1",
- "sha3",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "lantern-platform"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "arboard",
- "async-channel",
- "async-io",
- "async-process",
- "clipboard-win",
- "core-graphics2",
- "lantern-atomic",
- "lantern-docpath",
- "lantern-host",
- "lantern-i18n",
- "lantern-theme",
- "futures-lite",
- "js-sys",
- "log",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "rfd",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "web-time",
- "windows",
- "wl-clipboard-rs",
- "x11rb",
- "xcap",
- "zbus",
-]
-
-[[package]]
-name = "lantern-pptx"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-drawingml",
- "lantern-opc",
- "lantern-xml",
- "kurbo 0.13.1",
- "log",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-prc"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "flate2",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-print"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-host",
- "lantern-theme",
- "lantern-ui",
- "lantern-winprint-gdi",
- "egui",
- "js-sys",
- "log",
- "miniz_oxide 0.9.1",
- "roxmltree 0.21.2",
- "serde",
- "serde_json",
- "tempfile",
- "wasm-bindgen",
- "web-sys",
- "winprint 0.2.1 (git+https://github.com/Bluetwinklez/lantern-winprint?rev=5d0cf03de93970c89db2ebba3029c66200e2d982)",
- "winsafe",
-]
-
-[[package]]
-name = "lantern-quit"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "dispatch2",
- "egui",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "lantern-review"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "base64 0.23.1",
- "lantern-behavior",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-pages",
- "lantern-theme",
- "lantern-ui",
- "egui",
- "image",
- "kurbo 0.13.1",
- "serde",
-]
-
-[[package]]
-name = "lantern-rtf"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-codepage",
- "lantern-flow",
- "lantern-metafile",
- "lantern-wordmodel",
- "encoding_rs",
- "image",
-]
-
-[[package]]
-name = "lantern-settings"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-atomic",
- "lantern-host",
- "dirs",
- "log",
- "serde",
- "serde_json",
- "toml",
- "toml_edit",
- "web-sys",
- "web-time",
-]
-
-[[package]]
-name = "lantern-stream-codecs"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "fax",
- "hayro-ccitt",
- "hayro-jbig2",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-svg"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-xml",
- "flate2",
- "kurbo 0.13.1",
- "quick-xml 0.41.0",
- "resvg 0.48.1",
- "roxmltree 0.21.2",
- "thiserror 2.0.21",
- "usvg 0.48.1",
- "lantern-vector-geom",
- "lantern-vector-pathops",
-]
-
-[[package]]
-name = "lantern-table"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-keymap",
- "lantern-theme",
- "lantern-ui",
- "egui",
-]
-
-[[package]]
-name = "lantern-text"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-font-manager",
- "lantern-host",
- "lantern-keymap",
- "lantern-theme",
- "lantern-ui",
- "egui",
- "hypher",
- "miniz_oxide 0.8.9",
- "regex",
- "regex-syntax",
- "serde",
- "serde_json",
- "unicode-bidi",
- "unicode-bidi-mirroring",
- "unicode-general-category",
- "unicode-linebreak",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "lantern-theme"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "bitflags 2.13.2",
- "lantern-tracked",
- "lantern-ui-macros",
- "ecolor",
- "log",
- "serde",
- "serde_json",
- "smallvec",
-]
-
-[[package]]
-name = "lantern-theme-store"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-atomic",
- "lantern-behavior",
- "lantern-theme",
- "lantern-ui",
- "dirs",
- "egui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-tiff"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "serde",
- "thiserror 2.0.21",
- "tiff",
-]
-
-[[package]]
-name = "lantern-time"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-timeline"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-keymap",
- "lantern-theme",
- "lantern-time",
- "lantern-ui",
- "egui",
- "serde",
- "web-time",
-]
-
-[[package]]
-name = "lantern-tracked"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-
-[[package]]
-name = "lantern-ui"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-cloud-ui",
- "lantern-ui-canvas",
- "lantern-ui-contract",
- "lantern-ui-panels",
- "lantern-ui-patterns",
- "lantern-ui-shell",
- "lantern-ui-widgets",
-]
-
-[[package]]
-name = "lantern-ui-canvas"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-theme",
- "lantern-ui-macros",
- "lantern-ui-panels",
- "egui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-ui-contract"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "accesskit",
- "lantern-behavior",
- "lantern-codepage",
- "lantern-font-catalog",
- "lantern-fonts-build",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-platform",
- "lantern-quit",
- "lantern-settings",
- "lantern-svg",
- "lantern-theme",
- "lantern-tracked",
- "lantern-ui-macros",
- "lantern-window",
- "egui",
- "epaint_default_fonts",
- "flate2",
- "inventory",
- "log",
- "scoped-tls",
- "serde",
- "serde_json",
- "siphasher",
- "skrifa 0.44.0",
- "smallvec",
- "toml",
- "typeid",
- "wasm-bindgen-futures",
- "web-time",
-]
-
-[[package]]
-name = "lantern-ui-macros"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "lantern-ui-panels"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-quit",
- "lantern-theme",
- "lantern-ui-macros",
- "lantern-ui-widgets",
- "egui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-ui-patterns"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-pdfkit",
- "lantern-theme",
- "lantern-ui-macros",
- "lantern-ui-panels",
- "egui",
- "serde",
- "serde_json",
- "toml",
- "toml_edit",
- "zeroize",
-]
-
-[[package]]
-name = "lantern-ui-shell"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-host",
- "lantern-i18n",
- "lantern-platform",
- "lantern-svg",
- "lantern-theme",
- "lantern-ui-macros",
- "lantern-ui-panels",
- "lantern-window",
- "eframe",
- "egui",
- "raw-window-handle",
- "serde",
- "web-time",
-]
-
-[[package]]
-name = "lantern-ui-widgets"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-behavior",
- "lantern-host",
- "lantern-i18n",
- "lantern-keymap",
- "lantern-svg",
- "lantern-theme",
- "lantern-ui-contract",
- "lantern-ui-macros",
- "egui",
- "log",
- "serde",
- "smallvec",
-]
-
-[[package]]
-name = "lantern-update"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "chrono",
- "lantern-host",
- "lantern-theme",
- "lantern-ui",
- "dunce",
- "egui",
- "flate2",
- "image",
- "log",
- "plist",
- "rustix 1.1.6",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "ureq",
- "verifysign",
- "winreg",
- "winsafe",
- "zip",
-]
-
-[[package]]
-name = "lantern-web-api"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "js-sys",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
-]
-
-[[package]]
-name = "lantern-web-host"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-host",
- "lantern-platform",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
-name = "lantern-win32"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "winsafe",
-]
-
-[[package]]
-name = "lantern-window"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-atomic",
- "lantern-behavior",
- "lantern-host",
- "lantern-settings",
- "lantern-win32",
- "egui",
- "muda",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "raw-window-handle",
- "serde",
- "serde_json",
- "wayland-client",
- "winsafe",
-]
-
-[[package]]
-name = "lantern-winprint-gdi"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-winprint?rev=fcaee93415d05007b60c4812f3019d765480c4e0#fcaee93415d05007b60c4812f3019d765480c4e0"
-dependencies = [
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "lantern-wordmodel"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "base64 0.23.1",
- "lantern-math",
- "log",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "lantern-xfa"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-xml",
-]
-
-[[package]]
-name = "lantern-xfdf"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "lantern-xml",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-xml"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "quick-xml 0.41.0",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-zip"
-version = "0.1.0"
-source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
-dependencies = [
- "flate2",
- "thiserror 2.0.21",
- "zip",
-]
-
-[[package]]
 name = "crc32fast"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4994,6 +3767,1871 @@ dependencies = [
 ]
 
 [[package]]
+name = "lantern"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-atomic",
+ "lantern-automation",
+ "lantern-behavior",
+ "lantern-browse",
+ "lantern-color-ui",
+ "lantern-dialogs",
+ "lantern-docpath",
+ "lantern-draw",
+ "lantern-font-catalog",
+ "lantern-font-manager",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-imaging",
+ "lantern-keymap",
+ "lantern-menu",
+ "lantern-pages",
+ "lantern-platform",
+ "lantern-print",
+ "lantern-quit",
+ "lantern-review",
+ "lantern-settings",
+ "lantern-table",
+ "lantern-text",
+ "lantern-theme",
+ "lantern-theme-store",
+ "lantern-timeline",
+ "lantern-ui",
+ "lantern-update",
+ "lantern-web-host",
+ "lantern-window",
+ "lantern-zip",
+ "toml",
+]
+
+[[package]]
+name = "lantern-atomic"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "rustix 1.1.6",
+]
+
+[[package]]
+name = "lantern-automation"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "base64 0.23.1",
+ "egui",
+ "getrandom 0.3.4",
+ "hmac 0.12.1",
+ "lantern-behavior",
+ "lantern-control",
+ "lantern-host",
+ "lantern-keymap",
+ "lantern-platform",
+ "lantern-theme",
+ "lantern-ui",
+ "log",
+ "png 0.17.16",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "web-time",
+]
+
+[[package]]
+name = "lantern-behavior"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "accesskit",
+ "bitflags 2.13.2",
+ "emath",
+ "kurbo 0.13.1",
+ "lantern-host",
+ "lantern-keymap",
+ "lantern-theme",
+ "lantern-tracked",
+ "lantern-ui-macros",
+ "serde",
+ "smallvec",
+]
+
+[[package]]
+name = "lantern-browse"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "kurbo 0.13.1",
+ "lantern-behavior",
+ "lantern-docpath",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-platform",
+ "lantern-settings",
+ "lantern-theme",
+ "lantern-ui",
+ "serde",
+]
+
+[[package]]
+name = "lantern-cfb"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+
+[[package]]
+name = "lantern-cloud-ui"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+]
+
+[[package]]
+name = "lantern-cms"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "md-5 0.10.6",
+ "rayon",
+]
+
+[[package]]
+name = "lantern-codepage"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+
+[[package]]
+name = "lantern-color-ui"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-cms",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-platform",
+ "lantern-settings",
+ "lantern-theme",
+ "lantern-ui",
+ "lantern-window",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-control"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-csv"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-dds"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "rayon",
+]
+
+[[package]]
+name = "lantern-dialogs"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "block2 0.6.2",
+ "egui",
+ "futures-lite",
+ "lantern-atomic",
+ "lantern-behavior",
+ "lantern-browse",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-platform",
+ "lantern-ui",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+ "rfd",
+ "serde_json",
+ "zbus",
+]
+
+[[package]]
+name = "lantern-docpath"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "lantern-docx"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "base64 0.23.1",
+ "chrono",
+ "lantern-drawingml",
+ "lantern-math",
+ "lantern-offcrypto",
+ "lantern-opc",
+ "lantern-wordmodel",
+ "lantern-xml",
+ "log",
+ "quick-xml 0.41.0",
+ "thiserror 2.0.21",
+ "unicode-bidi",
+ "zeroize",
+]
+
+[[package]]
+name = "lantern-draw"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "kurbo 0.13.1",
+ "lantern-behavior",
+ "lantern-color-ui",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-settings",
+ "lantern-theme",
+ "lantern-ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-drawingml"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "chrono",
+ "kurbo 0.13.1",
+ "lantern-xml",
+ "log",
+ "serde",
+]
+
+[[package]]
+name = "lantern-flow"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "image",
+ "lantern-wordmodel",
+ "log",
+]
+
+[[package]]
+name = "lantern-font-catalog"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "fontique",
+ "harfrust 0.13.3",
+ "kurbo 0.13.1",
+ "skrifa 0.47.0",
+ "thiserror 2.0.21",
+ "unicode-bidi",
+ "unicode-segmentation",
+ "windows-registry",
+]
+
+[[package]]
+name = "lantern-font-manager"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-font-catalog",
+ "lantern-font-store",
+ "lantern-fonts-build",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-theme",
+ "lantern-ui",
+ "log",
+ "serde",
+ "skrifa 0.44.0",
+]
+
+[[package]]
+name = "lantern-font-store"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "cap-primitives",
+ "flate2",
+ "lantern-atomic",
+ "lantern-font-catalog",
+ "log",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "skrifa 0.47.0",
+ "tar",
+ "thiserror 2.0.21",
+ "toml",
+ "ureq",
+]
+
+[[package]]
+name = "lantern-fonts-build"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+
+[[package]]
+name = "lantern-host"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "bitflags 2.13.2",
+ "egui",
+ "lantern-i18n",
+ "serde",
+ "toml",
+ "web-time",
+]
+
+[[package]]
+name = "lantern-html"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "lantern-mime",
+]
+
+[[package]]
+name = "lantern-i18n"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "chrono",
+ "fixed_decimal",
+ "icu_calendar",
+ "icu_collator",
+ "icu_datetime",
+ "icu_decimal",
+ "icu_locale_core",
+ "icu_locale_fallback",
+ "icu_normalizer",
+ "icu_plurals",
+ "icu_properties",
+ "icu_provider",
+ "icu_provider_adapters",
+ "icu_provider_blob",
+ "icu_time",
+ "log",
+ "objc2-foundation 0.3.2",
+ "sys-locale",
+ "unicode-bidi",
+ "windows-registry",
+ "writeable",
+]
+
+[[package]]
+name = "lantern-image-codecs"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "crc32fast",
+ "exr",
+ "flate2",
+ "half",
+ "hayro-jpeg2000",
+ "image",
+ "image-webp",
+ "jpeg-encoder",
+ "lantern-dds",
+ "lantern-jpeg",
+ "lantern-metadata",
+ "lantern-tiff",
+ "png 0.18.1",
+ "rayon",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tiff",
+ "zune-core",
+ "zune-jpeg",
+ "zune-jpegxl",
+]
+
+[[package]]
+name = "lantern-imaging"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "kurbo 0.13.1",
+ "lantern-behavior",
+ "lantern-color-ui",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-theme",
+ "lantern-ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-jpeg"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-jsonrpc"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-keymap"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-tracked",
+ "lantern-ui-macros",
+ "lantern-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-markdown"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "lantern-flow",
+ "lantern-html",
+ "lantern-wordmodel",
+]
+
+[[package]]
+name = "lantern-math"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "lantern-xml",
+ "roxmltree 0.21.2",
+ "serde",
+]
+
+[[package]]
+name = "lantern-mcp-server"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-menu"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-quit",
+ "lantern-theme",
+ "lantern-ui",
+ "lantern-window",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-metadata"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "brotli-decompressor 6.3.2",
+ "chrono",
+ "lantern-tiff",
+ "quick-xml 0.41.0",
+ "serde",
+]
+
+[[package]]
+name = "lantern-metafile"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "encoding_rs",
+ "image",
+ "kurbo 0.13.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-mime"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "chardetng",
+ "chrono",
+ "encoding_rs",
+ "lantern-codepage",
+]
+
+[[package]]
+name = "lantern-nightly"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "uds_windows",
+ "winsafe",
+]
+
+[[package]]
+name = "lantern-offcrypto"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "aes",
+ "base64 0.23.1",
+ "getrandom 0.3.4",
+ "hmac 0.13.0",
+ "lantern-cfb",
+ "lantern-xml",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "lantern-opc"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "lantern-xml",
+ "lantern-zip",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pages"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "kurbo 0.13.1",
+ "lantern-behavior",
+ "lantern-keymap",
+ "lantern-text",
+ "lantern-theme",
+ "lantern-ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-pdf"
+version = "0.23.2"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui_kittest",
+ "fmv-macos-events",
+ "lantern",
+ "lantern-nightly",
+ "lantern-pdf-engine",
+ "lantern-pdf-platform",
+ "lantern-pdf-ui-egui",
+ "lantern-update",
+ "log",
+ "pollster 1.0.1",
+ "raw-window-handle",
+ "rfd",
+ "serde_json",
+ "uds_windows",
+ "wayland-client",
+ "wayland-protocols",
+ "winit",
+ "winresource",
+ "winsafe",
+]
+
+[[package]]
+name = "lantern-pdf-a11y"
+version = "0.23.2"
+dependencies = [
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-fonts",
+ "lantern-pdf-model",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-annot"
+version = "0.23.2"
+dependencies = [
+ "hayro-syntax",
+ "lantern-pdf-cos",
+ "lantern-pdf-fonts",
+ "lantern-pdf-geom",
+ "lantern-pdf-model",
+ "proptest",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-audit"
+version = "0.23.2"
+dependencies = [
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-edit",
+ "lantern-pdf-model",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-automation"
+version = "0.23.2"
+dependencies = [
+ "base64 0.23.1",
+ "flate2",
+ "lantern",
+ "lantern-cms",
+ "lantern-docx",
+ "lantern-image-codecs",
+ "lantern-jsonrpc",
+ "lantern-mcp-server",
+ "lantern-pdf-cos",
+ "lantern-pdf-engine",
+ "lantern-pdf-fonts",
+ "lantern-pdf-model",
+ "lantern-pdf-organize",
+ "lantern-pdf-platform",
+ "lantern-pdf-prc-render",
+ "lantern-pdf-render",
+ "lantern-pdf-xfa",
+ "lantern-prc",
+ "lantern-wordmodel",
+ "rustix 1.1.6",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+]
+
+[[package]]
+name = "lantern-pdf-cli"
+version = "0.23.2"
+dependencies = [
+ "base64 0.23.1",
+ "lantern",
+ "lantern-image-codecs",
+ "lantern-pdf-audit",
+ "lantern-pdf-automation",
+ "lantern-pdf-cos",
+ "lantern-pdf-engine",
+ "lantern-pdf-platform",
+ "lantern-pdf-preflight",
+ "lantern-pdf-render",
+ "serde_json",
+ "winresource",
+]
+
+[[package]]
+name = "lantern-pdf-compare"
+version = "0.23.2"
+
+[[package]]
+name = "lantern-pdf-content"
+version = "0.23.2"
+dependencies = [
+ "hayro-syntax",
+ "lantern-pdfkit",
+]
+
+[[package]]
+name = "lantern-pdf-cos"
+version = "0.23.2"
+dependencies = [
+ "hayro-syntax",
+ "lantern-pdf-crypt",
+ "lantern-pdf-filters",
+ "lantern-pdf-oracle",
+ "lantern-pdf-testkit",
+ "lantern-pdfkit",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-pdf-create"
+version = "0.23.2"
+dependencies = [
+ "encoding_rs",
+ "hayro-ccitt",
+ "hayro-syntax",
+ "image",
+ "lantern-image-codecs",
+ "lantern-jpeg",
+ "lantern-pdf-cos",
+ "lantern-pdf-filters",
+ "lantern-pdf-fonts",
+ "lantern-pdf-model",
+ "lantern-pdf-xfa",
+ "lantern-tiff",
+ "rustix 1.1.6",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-crypt"
+version = "0.23.2"
+dependencies = [
+ "lantern-pdfkit",
+ "proptest",
+]
+
+[[package]]
+name = "lantern-pdf-edit"
+version = "0.23.2"
+dependencies = [
+ "hayro-syntax",
+ "icu_segmenter",
+ "kurbo 0.13.1",
+ "lantern-pdf-annot",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-fonts",
+ "lantern-pdf-model",
+ "lantern-pdf-render",
+ "proptest",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "unicode-bidi",
+]
+
+[[package]]
+name = "lantern-pdf-engine"
+version = "0.23.2"
+dependencies = [
+ "chrono",
+ "getrandom 0.4.3",
+ "icu_properties",
+ "idna",
+ "image",
+ "lantern-cms",
+ "lantern-docpath",
+ "lantern-font-catalog",
+ "lantern-image-codecs",
+ "lantern-pdf-a11y",
+ "lantern-pdf-annot",
+ "lantern-pdf-audit",
+ "lantern-pdf-compare",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-create",
+ "lantern-pdf-edit",
+ "lantern-pdf-export",
+ "lantern-pdf-filters",
+ "lantern-pdf-fonts",
+ "lantern-pdf-forms",
+ "lantern-pdf-geom",
+ "lantern-pdf-js",
+ "lantern-pdf-measure",
+ "lantern-pdf-model",
+ "lantern-pdf-ocr",
+ "lantern-pdf-optimize",
+ "lantern-pdf-organize",
+ "lantern-pdf-preflight",
+ "lantern-pdf-print",
+ "lantern-pdf-redact",
+ "lantern-pdf-render",
+ "lantern-pdf-sign",
+ "lantern-pdf-testkit",
+ "lantern-pdf-xfa",
+ "lantern-pdf-xfdf",
+ "lantern-tiff",
+ "rustix 1.1.6",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
+name = "lantern-pdf-export"
+version = "0.23.2"
+dependencies = [
+ "flate2",
+ "image",
+ "lantern-docx",
+ "lantern-html",
+ "lantern-markdown",
+ "lantern-mime",
+ "lantern-pptx",
+ "lantern-rtf",
+ "lantern-wordmodel",
+ "lantern-xml",
+ "lantern-zip",
+]
+
+[[package]]
+name = "lantern-pdf-filters"
+version = "0.23.2"
+dependencies = [
+ "lantern-pdfkit",
+ "proptest",
+ "weezl 0.2.1",
+]
+
+[[package]]
+name = "lantern-pdf-fonts"
+version = "0.23.2"
+dependencies = [
+ "harfrust 0.12.0",
+ "lantern-fonts-build",
+ "lantern-pdf-cos",
+ "lantern-pdfkit",
+ "skrifa 0.44.0",
+ "unicode-bidi",
+]
+
+[[package]]
+name = "lantern-pdf-forms"
+version = "0.23.2"
+dependencies = [
+ "hayro-syntax",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-fonts",
+ "lantern-pdf-model",
+ "proptest",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-geom"
+version = "0.23.2"
+
+[[package]]
+name = "lantern-pdf-js"
+version = "0.23.2"
+dependencies = [
+ "boa_engine",
+ "chrono",
+]
+
+[[package]]
+name = "lantern-pdf-measure"
+version = "0.23.2"
+dependencies = [
+ "lantern-pdf-annot",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-model",
+ "lantern-pdf-testkit",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-model"
+version = "0.23.2"
+dependencies = [
+ "lantern-pdf-cos",
+]
+
+[[package]]
+name = "lantern-pdf-ocr"
+version = "0.23.2"
+dependencies = [
+ "lantern-image-codecs",
+ "lantern-pdf-fonts",
+ "ocrs",
+ "rten",
+ "rten-imageproc",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-ocr-worker"
+version = "0.23.2"
+dependencies = [
+ "js-sys",
+ "lantern-pdf-ocr",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "lantern-pdf-optimize"
+version = "0.23.2"
+dependencies = [
+ "image",
+ "lantern-image-codecs",
+ "lantern-jpeg",
+ "lantern-pdf-annot",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-filters",
+ "lantern-pdf-model",
+ "lantern-pdf-render",
+ "proptest",
+ "thiserror 2.0.21",
+ "thread-priority",
+]
+
+[[package]]
+name = "lantern-pdf-oracle"
+version = "0.23.2"
+
+[[package]]
+name = "lantern-pdf-organize"
+version = "0.23.2"
+dependencies = [
+ "hayro-syntax",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-model",
+ "lantern-pdf-oracle",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-platform"
+version = "0.23.2"
+dependencies = [
+ "async-channel",
+ "futures-lite",
+ "log",
+ "rustix 1.1.6",
+ "zbus",
+]
+
+[[package]]
+name = "lantern-pdf-prc-render"
+version = "0.23.2"
+dependencies = [
+ "flate2",
+ "lantern-prc",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-preflight"
+version = "0.23.2"
+dependencies = [
+ "flate2",
+ "lantern-cms",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-model",
+ "lantern-xml",
+]
+
+[[package]]
+name = "lantern-pdf-print"
+version = "0.23.2"
+dependencies = [
+ "lantern-cms",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-model",
+ "lantern-pdf-render",
+ "lantern-print",
+ "log",
+ "skrifa 0.44.0",
+ "thiserror 2.0.21",
+ "winprint 0.2.1 (git+https://github.com/Bluetwinklez/lantern-winprint?rev=70820e155ea20b4ba99b40d842871118099547cf)",
+]
+
+[[package]]
+name = "lantern-pdf-redact"
+version = "0.23.2"
+dependencies = [
+ "aho-corasick",
+ "lantern-pdf-annot",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-edit",
+ "lantern-pdf-filters",
+ "lantern-pdf-fonts",
+ "lantern-pdf-forms",
+ "lantern-pdf-geom",
+ "lantern-pdf-model",
+ "lantern-pdf-render",
+ "lantern-pdf-testkit",
+ "lantern-pdf-xfa",
+ "lantern-xml",
+ "regex",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "lantern-pdf-render"
+version = "0.23.2"
+dependencies = [
+ "bytemuck",
+ "flate2",
+ "getrandom 0.4.3",
+ "hayro",
+ "hayro-syntax",
+ "kurbo 0.13.1",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-fonts",
+ "lantern-pdf-geom",
+ "lantern-pdf-testkit",
+ "lantern-pdfkit",
+ "log",
+ "lopdf",
+ "serde",
+ "skrifa 0.44.0",
+ "thiserror 2.0.21",
+ "unicode-bidi",
+ "url",
+]
+
+[[package]]
+name = "lantern-pdf-sign"
+version = "0.23.2"
+dependencies = [
+ "aes",
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "bp256",
+ "bp384",
+ "cbc",
+ "chrono",
+ "crypto-bigint",
+ "des",
+ "ecdsa",
+ "ed25519-dalek",
+ "getrandom 0.4.3",
+ "hmac 0.13.0",
+ "lantern-pdf-annot",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-fonts",
+ "lantern-pdf-model",
+ "lantern-pdf-testkit",
+ "lantern-pkcs7",
+ "p256",
+ "p384",
+ "p521",
+ "pbkdf2",
+ "rc2",
+ "ripemd",
+ "rsa",
+ "rustls-cng",
+ "security-framework",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
+ "sha3",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "lantern-pdf-testkit"
+version = "0.23.2"
+
+[[package]]
+name = "lantern-pdf-ui-egui"
+version = "0.23.2"
+dependencies = [
+ "arboard",
+ "base64 0.23.1",
+ "block2 0.6.2",
+ "bytemuck",
+ "chrono",
+ "edit-session",
+ "eframe",
+ "egui",
+ "egui_extras",
+ "egui_kittest",
+ "flate2",
+ "getrandom 0.4.3",
+ "image",
+ "js-sys",
+ "lantern",
+ "lantern-i18n",
+ "lantern-image-codecs",
+ "lantern-keymap",
+ "lantern-menu",
+ "lantern-pdf-content",
+ "lantern-pdf-cos",
+ "lantern-pdf-engine",
+ "lantern-pdf-fonts",
+ "lantern-pdf-model",
+ "lantern-pdf-ocr",
+ "lantern-pdf-platform",
+ "lantern-pdf-render",
+ "lantern-pdf-xfa",
+ "lantern-quit",
+ "lantern-ui",
+ "lantern-update",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "plist",
+ "proptest",
+ "rfd",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "skrifa 0.44.0",
+ "sys-locale",
+ "tempfile",
+ "toml",
+ "unicode-bidi",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "winsafe",
+ "xattr",
+ "zeroize",
+]
+
+[[package]]
+name = "lantern-pdf-web"
+version = "0.23.2"
+dependencies = [
+ "eframe",
+ "egui",
+ "js-sys",
+ "lantern",
+ "lantern-pdf-ui-egui",
+ "lantern-web-api",
+ "lantern-web-host",
+ "serde_json",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "lantern-pdf-xfa"
+version = "0.23.2"
+dependencies = [
+ "base64 0.23.1",
+ "lantern-image-codecs",
+ "lantern-pdf-cos",
+ "lantern-pdf-fonts",
+ "lantern-xfa",
+ "lantern-xml",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdf-xfdf"
+version = "0.23.2"
+dependencies = [
+ "base64 0.23.1",
+ "lantern-csv",
+ "lantern-pdf-annot",
+ "lantern-pdf-cos",
+ "lantern-pdf-forms",
+ "lantern-pdf-model",
+ "lantern-xfdf",
+ "lantern-xml",
+ "proptest",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-pdfkit"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "aes",
+ "bytemuck",
+ "chrono",
+ "flate2",
+ "hayro",
+ "hayro-interpret",
+ "hayro-syntax",
+ "js-sys",
+ "lantern-stream-codecs",
+ "md-5 0.11.0",
+ "serde",
+ "sha2 0.11.1",
+ "stringprep",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+ "zeroize",
+]
+
+[[package]]
+name = "lantern-pkcs7"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "aes",
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "bp256",
+ "bp384",
+ "cbc",
+ "chrono",
+ "crypto-bigint",
+ "des",
+ "ecdsa",
+ "ed25519-dalek",
+ "getrandom 0.4.3",
+ "hmac 0.13.0",
+ "p256",
+ "p384",
+ "p521",
+ "pbkdf2",
+ "rc2",
+ "ripemd",
+ "rsa",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
+ "sha3",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "lantern-platform"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "arboard",
+ "async-channel",
+ "async-io",
+ "async-process",
+ "clipboard-win",
+ "core-graphics2",
+ "futures-lite",
+ "js-sys",
+ "lantern-atomic",
+ "lantern-docpath",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-theme",
+ "log",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "rfd",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "windows",
+ "wl-clipboard-rs",
+ "x11rb",
+ "xcap",
+ "zbus",
+]
+
+[[package]]
+name = "lantern-pptx"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "kurbo 0.13.1",
+ "lantern-drawingml",
+ "lantern-opc",
+ "lantern-xml",
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-prc"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "flate2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-print"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "js-sys",
+ "lantern-behavior",
+ "lantern-host",
+ "lantern-theme",
+ "lantern-ui",
+ "lantern-winprint-gdi",
+ "log",
+ "miniz_oxide 0.9.1",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "wasm-bindgen",
+ "web-sys",
+ "winprint 0.2.1 (git+https://github.com/Bluetwinklez/lantern-winprint?rev=5d0cf03de93970c89db2ebba3029c66200e2d982)",
+ "winsafe",
+]
+
+[[package]]
+name = "lantern-quit"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "dispatch2",
+ "egui",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "lantern-review"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "base64 0.23.1",
+ "egui",
+ "image",
+ "kurbo 0.13.1",
+ "lantern-behavior",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-pages",
+ "lantern-theme",
+ "lantern-ui",
+ "serde",
+]
+
+[[package]]
+name = "lantern-rtf"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "encoding_rs",
+ "image",
+ "lantern-codepage",
+ "lantern-flow",
+ "lantern-metafile",
+ "lantern-wordmodel",
+]
+
+[[package]]
+name = "lantern-settings"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "dirs",
+ "lantern-atomic",
+ "lantern-host",
+ "log",
+ "serde",
+ "serde_json",
+ "toml",
+ "toml_edit",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
+name = "lantern-stream-codecs"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "fax",
+ "hayro-ccitt",
+ "hayro-jbig2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-svg"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "flate2",
+ "kurbo 0.13.1",
+ "lantern-vector-geom",
+ "lantern-vector-pathops",
+ "lantern-xml",
+ "quick-xml 0.41.0",
+ "resvg 0.48.1",
+ "roxmltree 0.21.2",
+ "thiserror 2.0.21",
+ "usvg 0.48.1",
+]
+
+[[package]]
+name = "lantern-table"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-keymap",
+ "lantern-theme",
+ "lantern-ui",
+]
+
+[[package]]
+name = "lantern-text"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "hypher",
+ "lantern-behavior",
+ "lantern-font-manager",
+ "lantern-host",
+ "lantern-keymap",
+ "lantern-theme",
+ "lantern-ui",
+ "miniz_oxide 0.8.9",
+ "regex",
+ "regex-syntax",
+ "serde",
+ "serde_json",
+ "unicode-bidi",
+ "unicode-bidi-mirroring",
+ "unicode-general-category",
+ "unicode-linebreak",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "lantern-theme"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "bitflags 2.13.2",
+ "ecolor",
+ "lantern-tracked",
+ "lantern-ui-macros",
+ "log",
+ "serde",
+ "serde_json",
+ "smallvec",
+]
+
+[[package]]
+name = "lantern-theme-store"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "dirs",
+ "egui",
+ "lantern-atomic",
+ "lantern-behavior",
+ "lantern-theme",
+ "lantern-ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-tiff"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "tiff",
+]
+
+[[package]]
+name = "lantern-time"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-timeline"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-keymap",
+ "lantern-theme",
+ "lantern-time",
+ "lantern-ui",
+ "serde",
+ "web-time",
+]
+
+[[package]]
+name = "lantern-tracked"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+
+[[package]]
+name = "lantern-ui"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "lantern-cloud-ui",
+ "lantern-ui-canvas",
+ "lantern-ui-contract",
+ "lantern-ui-panels",
+ "lantern-ui-patterns",
+ "lantern-ui-shell",
+ "lantern-ui-widgets",
+]
+
+[[package]]
+name = "lantern-ui-canvas"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-theme",
+ "lantern-ui-macros",
+ "lantern-ui-panels",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-ui-contract"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "accesskit",
+ "egui",
+ "epaint_default_fonts",
+ "flate2",
+ "inventory",
+ "lantern-behavior",
+ "lantern-codepage",
+ "lantern-font-catalog",
+ "lantern-fonts-build",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-platform",
+ "lantern-quit",
+ "lantern-settings",
+ "lantern-svg",
+ "lantern-theme",
+ "lantern-tracked",
+ "lantern-ui-macros",
+ "lantern-window",
+ "log",
+ "scoped-tls",
+ "serde",
+ "serde_json",
+ "siphasher",
+ "skrifa 0.44.0",
+ "smallvec",
+ "toml",
+ "typeid",
+ "wasm-bindgen-futures",
+ "web-time",
+]
+
+[[package]]
+name = "lantern-ui-macros"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "lantern-ui-panels"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-quit",
+ "lantern-theme",
+ "lantern-ui-macros",
+ "lantern-ui-widgets",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lantern-ui-patterns"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-pdfkit",
+ "lantern-theme",
+ "lantern-ui-macros",
+ "lantern-ui-panels",
+ "serde",
+ "serde_json",
+ "toml",
+ "toml_edit",
+ "zeroize",
+]
+
+[[package]]
+name = "lantern-ui-shell"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "eframe",
+ "egui",
+ "lantern-behavior",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-platform",
+ "lantern-svg",
+ "lantern-theme",
+ "lantern-ui-macros",
+ "lantern-ui-panels",
+ "lantern-window",
+ "raw-window-handle",
+ "serde",
+ "web-time",
+]
+
+[[package]]
+name = "lantern-ui-widgets"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-behavior",
+ "lantern-host",
+ "lantern-i18n",
+ "lantern-keymap",
+ "lantern-svg",
+ "lantern-theme",
+ "lantern-ui-contract",
+ "lantern-ui-macros",
+ "log",
+ "serde",
+ "smallvec",
+]
+
+[[package]]
+name = "lantern-update"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "chrono",
+ "dunce",
+ "egui",
+ "flate2",
+ "image",
+ "lantern-host",
+ "lantern-theme",
+ "lantern-ui",
+ "log",
+ "plist",
+ "rustix 1.1.6",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "ureq",
+ "verifysign",
+ "winreg",
+ "winsafe",
+ "zip",
+]
+
+[[package]]
+name = "lantern-vector-geom"
+version = "0.18.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "kurbo 0.13.1",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-vector-pathops"
+version = "0.18.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "kurbo 0.13.1",
+ "lantern-vector-geom",
+ "linesweeper",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-web-api"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
+name = "lantern-web-host"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "lantern-host",
+ "lantern-platform",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "lantern-win32"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "winsafe",
+]
+
+[[package]]
+name = "lantern-window"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "egui",
+ "lantern-atomic",
+ "lantern-behavior",
+ "lantern-host",
+ "lantern-settings",
+ "lantern-win32",
+ "muda",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "wayland-client",
+ "winsafe",
+]
+
+[[package]]
+name = "lantern-winprint-gdi"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-winprint?rev=fcaee93415d05007b60c4812f3019d765480c4e0#fcaee93415d05007b60c4812f3019d765480c4e0"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lantern-wordmodel"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "base64 0.23.1",
+ "lantern-math",
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "lantern-xfa"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "lantern-xml",
+]
+
+[[package]]
+name = "lantern-xfdf"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "lantern-xml",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-xml"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "quick-xml 0.41.0",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lantern-zip"
+version = "0.1.0"
+source = "git+https://github.com/Bluetwinklez/lantern-libs?rev=bb49d6dbbf36ceae05bd11a222430f6f6065409a#bb49d6dbbf36ceae05bd11a222430f6f6065409a"
+dependencies = [
+ "flate2",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
 name = "lebe"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6155,623 +6793,6 @@ checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
 dependencies = [
  "digest 0.11.3",
  "hmac 0.13.0",
-]
-
-[[package]]
-name = "lantern-pdf"
-version = "0.23.2"
-dependencies = [
- "lantern",
- "lantern-nightly",
- "lantern-update",
- "eframe",
- "egui",
- "egui_kittest",
- "fmv-macos-events",
- "log",
- "lantern-pdf-engine",
- "lantern-pdf-platform",
- "lantern-pdf-ui-egui",
- "pollster 1.0.1",
- "raw-window-handle",
- "rfd",
- "serde_json",
- "uds_windows",
- "wayland-client",
- "wayland-protocols",
- "winit",
- "winresource",
- "winsafe",
-]
-
-[[package]]
-name = "lantern-pdf-a11y"
-version = "0.23.2"
-dependencies = [
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-fonts",
- "lantern-pdf-model",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-annot"
-version = "0.23.2"
-dependencies = [
- "hayro-syntax",
- "lantern-pdf-cos",
- "lantern-pdf-fonts",
- "lantern-pdf-geom",
- "lantern-pdf-model",
- "proptest",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-audit"
-version = "0.23.2"
-dependencies = [
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-edit",
- "lantern-pdf-model",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-automation"
-version = "0.23.2"
-dependencies = [
- "base64 0.23.1",
- "lantern",
- "lantern-cms",
- "lantern-docx",
- "lantern-image-codecs",
- "lantern-jsonrpc",
- "lantern-mcp-server",
- "lantern-prc",
- "lantern-wordmodel",
- "flate2",
- "lantern-pdf-cos",
- "lantern-pdf-engine",
- "lantern-pdf-fonts",
- "lantern-pdf-model",
- "lantern-pdf-organize",
- "lantern-pdf-platform",
- "lantern-pdf-prc-render",
- "lantern-pdf-render",
- "lantern-pdf-xfa",
- "rustix 1.1.6",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
-]
-
-[[package]]
-name = "lantern-pdf-cli"
-version = "0.23.2"
-dependencies = [
- "base64 0.23.1",
- "lantern",
- "lantern-image-codecs",
- "lantern-pdf-audit",
- "lantern-pdf-automation",
- "lantern-pdf-cos",
- "lantern-pdf-engine",
- "lantern-pdf-platform",
- "lantern-pdf-preflight",
- "lantern-pdf-render",
- "serde_json",
- "winresource",
-]
-
-[[package]]
-name = "lantern-pdf-compare"
-version = "0.23.2"
-
-[[package]]
-name = "lantern-pdf-content"
-version = "0.23.2"
-dependencies = [
- "lantern-pdfkit",
- "hayro-syntax",
-]
-
-[[package]]
-name = "lantern-pdf-cos"
-version = "0.23.2"
-dependencies = [
- "lantern-pdfkit",
- "hayro-syntax",
- "lantern-pdf-crypt",
- "lantern-pdf-filters",
- "lantern-pdf-oracle",
- "lantern-pdf-testkit",
- "proptest",
- "serde_json",
-]
-
-[[package]]
-name = "lantern-pdf-create"
-version = "0.23.2"
-dependencies = [
- "lantern-image-codecs",
- "lantern-jpeg",
- "lantern-tiff",
- "encoding_rs",
- "hayro-ccitt",
- "hayro-syntax",
- "image",
- "lantern-pdf-cos",
- "lantern-pdf-filters",
- "lantern-pdf-fonts",
- "lantern-pdf-model",
- "lantern-pdf-xfa",
- "rustix 1.1.6",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-crypt"
-version = "0.23.2"
-dependencies = [
- "lantern-pdfkit",
- "proptest",
-]
-
-[[package]]
-name = "lantern-pdf-edit"
-version = "0.23.2"
-dependencies = [
- "hayro-syntax",
- "icu_segmenter",
- "kurbo 0.13.1",
- "lantern-pdf-annot",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-fonts",
- "lantern-pdf-model",
- "lantern-pdf-render",
- "proptest",
- "sha2 0.11.1",
- "thiserror 2.0.21",
- "unicode-bidi",
-]
-
-[[package]]
-name = "lantern-pdf-engine"
-version = "0.23.2"
-dependencies = [
- "chrono",
- "lantern-cms",
- "lantern-docpath",
- "lantern-font-catalog",
- "lantern-image-codecs",
- "lantern-tiff",
- "getrandom 0.4.3",
- "icu_properties",
- "idna",
- "image",
- "lantern-pdf-a11y",
- "lantern-pdf-annot",
- "lantern-pdf-audit",
- "lantern-pdf-compare",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-create",
- "lantern-pdf-edit",
- "lantern-pdf-export",
- "lantern-pdf-filters",
- "lantern-pdf-fonts",
- "lantern-pdf-forms",
- "lantern-pdf-geom",
- "lantern-pdf-js",
- "lantern-pdf-measure",
- "lantern-pdf-model",
- "lantern-pdf-ocr",
- "lantern-pdf-optimize",
- "lantern-pdf-organize",
- "lantern-pdf-preflight",
- "lantern-pdf-print",
- "lantern-pdf-redact",
- "lantern-pdf-render",
- "lantern-pdf-sign",
- "lantern-pdf-testkit",
- "lantern-pdf-xfa",
- "lantern-pdf-xfdf",
- "rustix 1.1.6",
- "thiserror 2.0.21",
- "unicode-segmentation",
- "url",
-]
-
-[[package]]
-name = "lantern-pdf-export"
-version = "0.23.2"
-dependencies = [
- "lantern-docx",
- "lantern-html",
- "lantern-markdown",
- "lantern-mime",
- "lantern-pptx",
- "lantern-rtf",
- "lantern-wordmodel",
- "lantern-xml",
- "lantern-zip",
- "flate2",
- "image",
-]
-
-[[package]]
-name = "lantern-pdf-filters"
-version = "0.23.2"
-dependencies = [
- "lantern-pdfkit",
- "proptest",
- "weezl 0.2.1",
-]
-
-[[package]]
-name = "lantern-pdf-fonts"
-version = "0.23.2"
-dependencies = [
- "lantern-fonts-build",
- "lantern-pdfkit",
- "harfrust 0.12.0",
- "lantern-pdf-cos",
- "skrifa 0.44.0",
- "unicode-bidi",
-]
-
-[[package]]
-name = "lantern-pdf-forms"
-version = "0.23.2"
-dependencies = [
- "hayro-syntax",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-fonts",
- "lantern-pdf-model",
- "proptest",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-geom"
-version = "0.23.2"
-
-[[package]]
-name = "lantern-pdf-js"
-version = "0.23.2"
-dependencies = [
- "boa_engine",
- "chrono",
-]
-
-[[package]]
-name = "lantern-pdf-measure"
-version = "0.23.2"
-dependencies = [
- "lantern-pdf-annot",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-model",
- "lantern-pdf-testkit",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-model"
-version = "0.23.2"
-dependencies = [
- "lantern-pdf-cos",
-]
-
-[[package]]
-name = "lantern-pdf-ocr"
-version = "0.23.2"
-dependencies = [
- "lantern-image-codecs",
- "ocrs",
- "lantern-pdf-fonts",
- "rten",
- "rten-imageproc",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-ocr-worker"
-version = "0.23.2"
-dependencies = [
- "js-sys",
- "lantern-pdf-ocr",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "lantern-pdf-optimize"
-version = "0.23.2"
-dependencies = [
- "lantern-image-codecs",
- "lantern-jpeg",
- "image",
- "lantern-pdf-annot",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-filters",
- "lantern-pdf-model",
- "lantern-pdf-render",
- "proptest",
- "thiserror 2.0.21",
- "thread-priority",
-]
-
-[[package]]
-name = "lantern-pdf-oracle"
-version = "0.23.2"
-
-[[package]]
-name = "lantern-pdf-organize"
-version = "0.23.2"
-dependencies = [
- "hayro-syntax",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-model",
- "lantern-pdf-oracle",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-platform"
-version = "0.23.2"
-dependencies = [
- "async-channel",
- "futures-lite",
- "log",
- "rustix 1.1.6",
- "zbus",
-]
-
-[[package]]
-name = "lantern-pdf-prc-render"
-version = "0.23.2"
-dependencies = [
- "lantern-prc",
- "flate2",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-preflight"
-version = "0.23.2"
-dependencies = [
- "lantern-cms",
- "lantern-xml",
- "flate2",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-model",
-]
-
-[[package]]
-name = "lantern-pdf-print"
-version = "0.23.2"
-dependencies = [
- "lantern-cms",
- "lantern-print",
- "log",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-model",
- "lantern-pdf-render",
- "skrifa 0.44.0",
- "thiserror 2.0.21",
- "winprint 0.2.1 (git+https://github.com/Bluetwinklez/lantern-winprint?rev=70820e155ea20b4ba99b40d842871118099547cf)",
-]
-
-[[package]]
-name = "lantern-pdf-redact"
-version = "0.23.2"
-dependencies = [
- "aho-corasick",
- "lantern-xml",
- "lantern-pdf-annot",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-edit",
- "lantern-pdf-filters",
- "lantern-pdf-fonts",
- "lantern-pdf-forms",
- "lantern-pdf-geom",
- "lantern-pdf-model",
- "lantern-pdf-render",
- "lantern-pdf-testkit",
- "lantern-pdf-xfa",
- "regex",
- "sha2 0.11.1",
- "thiserror 2.0.21",
- "unicode-normalization",
-]
-
-[[package]]
-name = "lantern-pdf-render"
-version = "0.23.2"
-dependencies = [
- "bytemuck",
- "lantern-pdfkit",
- "flate2",
- "getrandom 0.4.3",
- "hayro",
- "hayro-syntax",
- "kurbo 0.13.1",
- "log",
- "lopdf",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-fonts",
- "lantern-pdf-geom",
- "lantern-pdf-testkit",
- "serde",
- "skrifa 0.44.0",
- "thiserror 2.0.21",
- "unicode-bidi",
- "url",
-]
-
-[[package]]
-name = "lantern-pdf-sign"
-version = "0.23.2"
-dependencies = [
- "aes",
- "aws-lc-rs",
- "base64 0.23.1",
- "bp256",
- "bp384",
- "cbc",
- "chrono",
- "lantern-pkcs7",
- "crypto-bigint",
- "des",
- "ecdsa",
- "ed25519-dalek",
- "getrandom 0.4.3",
- "hmac 0.13.0",
- "p256",
- "p384",
- "p521",
- "pbkdf2",
- "lantern-pdf-annot",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-fonts",
- "lantern-pdf-model",
- "lantern-pdf-testkit",
- "rc2",
- "ripemd",
- "rsa",
- "rustls-cng",
- "security-framework",
- "sha1 0.11.0",
- "sha2 0.11.1",
- "sha3",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "lantern-pdf-testkit"
-version = "0.23.2"
-
-[[package]]
-name = "lantern-pdf-ui-egui"
-version = "0.23.2"
-dependencies = [
- "arboard",
- "base64 0.23.1",
- "block2 0.6.2",
- "bytemuck",
- "chrono",
- "lantern",
- "lantern-i18n",
- "lantern-image-codecs",
- "lantern-keymap",
- "lantern-menu",
- "lantern-quit",
- "lantern-ui",
- "lantern-update",
- "edit-session",
- "eframe",
- "egui",
- "egui_extras",
- "egui_kittest",
- "flate2",
- "getrandom 0.4.3",
- "image",
- "js-sys",
- "log",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "lantern-pdf-content",
- "lantern-pdf-cos",
- "lantern-pdf-engine",
- "lantern-pdf-fonts",
- "lantern-pdf-model",
- "lantern-pdf-ocr",
- "lantern-pdf-platform",
- "lantern-pdf-render",
- "lantern-pdf-xfa",
- "plist",
- "proptest",
- "rfd",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "skrifa 0.44.0",
- "sys-locale",
- "tempfile",
- "toml",
- "unicode-bidi",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "web-time",
- "winsafe",
- "xattr",
- "zeroize",
-]
-
-[[package]]
-name = "lantern-pdf-web"
-version = "0.23.2"
-dependencies = [
- "lantern",
- "lantern-web-api",
- "lantern-web-host",
- "eframe",
- "egui",
- "js-sys",
- "lantern-pdf-ui-egui",
- "serde_json",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
-name = "lantern-pdf-xfa"
-version = "0.23.2"
-dependencies = [
- "base64 0.23.1",
- "lantern-image-codecs",
- "lantern-xfa",
- "lantern-xml",
- "lantern-pdf-cos",
- "lantern-pdf-fonts",
- "sha2 0.11.1",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-pdf-xfdf"
-version = "0.23.2"
-dependencies = [
- "base64 0.23.1",
- "lantern-csv",
- "lantern-xfdf",
- "lantern-xml",
- "lantern-pdf-annot",
- "lantern-pdf-cos",
- "lantern-pdf-forms",
- "lantern-pdf-model",
- "proptest",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -9579,27 +9600,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lantern-vector-geom"
-version = "0.18.0"
-source = "git+https://github.com/Bluetwinklez/lantern-vector.git?rev=6b3a6b8788ebcb420d69449199cbdf323888d27e#6b3a6b8788ebcb420d69449199cbdf323888d27e"
-dependencies = [
- "kurbo 0.13.1",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lantern-vector-pathops"
-version = "0.18.0"
-source = "git+https://github.com/Bluetwinklez/lantern-vector.git?rev=6b3a6b8788ebcb420d69449199cbdf323888d27e#6b3a6b8788ebcb420d69449199cbdf323888d27e"
-dependencies = [
- "kurbo 0.13.1",
- "linesweeper",
- "thiserror 2.0.21",
- "lantern-vector-geom",
-]
-
-[[package]]
 name = "vello_common"
 version = "0.0.8"
 dependencies = [
@@ -10478,27 +10478,6 @@ dependencies = [
 [[package]]
 name = "winprint"
 version = "0.2.1"
-source = "git+https://github.com/Bluetwinklez/lantern-winprint?rev=70820e155ea20b4ba99b40d842871118099547cf#70820e155ea20b4ba99b40d842871118099547cf"
-dependencies = [
- "flate2",
- "fmt-derive",
- "reqwest",
- "scopeguard",
- "sigstore-trust-root",
- "sigstore-types",
- "sigstore-verify",
- "strum",
- "tar",
- "thiserror 2.0.21",
- "windows",
- "windows-core",
- "windows-implement",
- "xml",
-]
-
-[[package]]
-name = "winprint"
-version = "0.2.1"
 source = "git+https://github.com/Bluetwinklez/lantern-winprint?rev=5d0cf03de93970c89db2ebba3029c66200e2d982#5d0cf03de93970c89db2ebba3029c66200e2d982"
 dependencies = [
  "flate2",
@@ -10515,6 +10494,27 @@ dependencies = [
  "windows-core",
  "windows-implement",
  "windows-numerics",
+ "xml",
+]
+
+[[package]]
+name = "winprint"
+version = "0.2.1"
+source = "git+https://github.com/Bluetwinklez/lantern-winprint?rev=70820e155ea20b4ba99b40d842871118099547cf#70820e155ea20b4ba99b40d842871118099547cf"
+dependencies = [
+ "flate2",
+ "fmt-derive",
+ "reqwest",
+ "scopeguard",
+ "sigstore-trust-root",
+ "sigstore-types",
+ "sigstore-verify",
+ "strum",
+ "tar",
+ "thiserror 2.0.21",
+ "windows",
+ "windows-core",
+ "windows-implement",
  "xml",
 ]
 
@@ -10764,9 +10764,9 @@ dependencies = [
  "anyhow",
  "chrono",
  "lantern-image-codecs",
- "lopdf",
  "lantern-pdf-cos",
  "lantern-pdf-oracle",
+ "lopdf",
  "serde",
  "serde_json",
  "sha2 0.11.1",

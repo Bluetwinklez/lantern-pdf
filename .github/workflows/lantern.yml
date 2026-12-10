@@ -45,6 +45,7 @@ jobs:
       - &toolchain
         run: rustup update stable --no-self-update && rustup default stable
       - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
       - name: Test
         run: cargo test --workspace --exclude xtask --exclude lantern-pdf-web --no-fail-fast
 
@@ -59,6 +60,7 @@ jobs:
       - *i18n
       - *toolchain
       - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
       - name: WiX
         run: dotnet tool install --global wix --version 5.0.2
       - name: Resolve dependencies

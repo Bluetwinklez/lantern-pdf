@@ -10,7 +10,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 
-const BIN: &str = env!("CARGO_BIN_EXE_lantern_pdf-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_lantern-pdf-cli");
 
 /// `in/a.pdf` and `outside/secret.pdf`, blank one-page PDFs made by the binary itself.
 fn folders(tag: &str) -> PathBuf {
