@@ -26,8 +26,6 @@ pub(super) struct SheetInput<'a> {
     pub d: &'a PrintDraft,
     /// The document's page sizes.
     pub sizes: &'a [(f64, f64)],
-    /// The document's page labels.
-    pub labels: &'a [String],
     /// What the draft says to print, or why it can't.
     pub settings: &'a Result<print::Settings, String>,
     /// The laid-out sheets.
@@ -48,7 +46,7 @@ pub(super) fn build(
     source: &dyn ThumbSource<PrintPage>,
     ctx: &egui::Context,
 ) -> (PrintSheet, Option<PanePager>) {
-    let SheetInput { d, sizes: _, labels: _, settings, sheets, too_much_creep, paper_px: _ } = input;
+    let SheetInput { d, sizes: _, settings, sheets, too_much_creep, paper_px: _ } = input;
     let count = sheets.len();
     let pager = PanePager { shown: d.sheet + 1, count, shown_label: None, back: d.sheet > 0, next: d.sheet + 1 < count, unit: PagerUnit::Sheet };
     let paper = vec2(d.paper_size().0 as f32, d.paper_size().1 as f32);
@@ -72,12 +70,12 @@ fn shown_sheet(
     source: &dyn ThumbSource<PrintPage>,
     ctx: &egui::Context,
 ) -> PrintSheet {
-    let SheetInput { d, sizes, labels, paper_px, .. } = input;
+    let SheetInput { d, sizes, sheets, paper_px, .. } = input;
     let ppp = ctx.pixels_per_point();
     let on_sheet: Vec<usize> = shown.placed.iter().map(|p| p.page).collect();
     // The preview drew its page box in physical pixels; the rasters are sized from it in points.
     let pane = paper_px.map(|[w, h]| vec2(w as f32 / ppp, h as f32 / ppp));
-    let rasters = preview_rasters(d, sizes, labels, ppp, ctx.input(|i| i.max_texture_side) as f32, pane);
+    let rasters = preview_rasters(d.sheet, sizes, sheets, ppp, ctx.input(|i| i.max_texture_side) as f32, pane);
     let mut states: HashMap<usize, TextureState> = HashMap::new();
     for (page, scale) in rasters {
         let Some(&size) = sizes.get(page) else { continue };

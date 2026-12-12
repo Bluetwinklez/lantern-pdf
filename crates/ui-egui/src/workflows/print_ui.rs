@@ -766,23 +766,21 @@ pub(crate) const PREVIEW_BYTES: f64 = 128.0 * 1024.0 * 1024.0;
 /// `paper_px` is the box the dialog drew the paper in last pass (`PrintPreviewOutput::paper_px`);
 /// before the first drawn pass there is none, and no raster is asked for.
 // PLAN: pdf-print-ocr-w4's callers pass `PrintPreviewOutput::paper_px` (F-3); assumed to be an `egui::Vec2` in points.
-pub(crate) fn preview_rasters(
-    d: &PrintDraft,
+fn preview_rasters(
+    sheet_index: usize,
     sizes: &[(f64, f64)],
-    labels: &[String],
+    sheets: &[print::Sheet],
     ppp: f32,
     max_side: f32,
     paper_px: Option<egui::Vec2>,
 ) -> Vec<(usize, f32)> {
     let Some(pane) = paper_px.filter(|p| p.x.is_finite() && p.y.is_finite() && p.x >= 1.0 && p.y >= 1.0) else { return Vec::new() };
-    let Ok(settings) = d.settings(sizes.len(), labels) else { return Vec::new() };
-    let Ok(sheets) = print::layout(sizes, &settings) else { return Vec::new() };
     if sheets.is_empty() {
         return Vec::new();
     }
     let ppp = if ppp.is_finite() { ppp.max(1.0) } else { 1.0 };
     let side = if max_side.is_finite() && max_side >= 1.0 { max_side.min(PREVIEW_MAX_SIDE) } else { PREVIEW_MAX_SIDE };
-    let i = d.sheet.min(sheets.len() - 1);
+    let i = sheet_index.min(sheets.len() - 1);
     // Nearest first: the sheet on screen, then the next one, then the previous one.
     let order = [Some(i), i.checked_add(1).filter(|n| *n < sheets.len()), i.checked_sub(1)];
     let mut out: Vec<(usize, f32, f64)> = Vec::new();
@@ -818,6 +816,20 @@ pub(crate) fn preview_rasters(
 }
 
 #[cfg(test)]
+fn draft_rasters(
+    d: &PrintDraft,
+    sizes: &[(f64, f64)],
+    labels: &[String],
+    ppp: f32,
+    max_side: f32,
+    pane: Option<egui::Vec2>,
+) -> Vec<(usize, f32)> {
+    let Ok(settings) = d.settings(sizes.len(), labels) else { return Vec::new() };
+    let Ok(sheets) = print::layout(sizes, &settings) else { return Vec::new() };
+    preview_rasters(d.sheet, sizes, &sheets, ppp, max_side, pane)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -830,7 +842,7 @@ mod tests {
             let labels: Vec<String> = labels.into_iter().map(str::to_owned).collect();
             for current_page in 0..5 {
                 let draft = PrintDraft { which: Which::Current, current_page, ..Default::default() };
-                let rasters = preview_rasters(&draft, &[(200.0, 300.0); 5], &labels, 1.0, 8192.0, PANE);
+                let rasters = draft_rasters(&draft, &[(200.0, 300.0); 5], &labels, 1.0, 8192.0, PANE);
                 assert_eq!(rasters.iter().map(|(page, _)| *page).collect::<Vec<_>>(), vec![current_page]);
             }
         }
@@ -1025,7 +1037,7 @@ mod tests {
         let sizes = vec![(14_400.0, 14_400.0); 2];
         let labels = vec!["1".into(), "2".into()];
         for max_side in [2048.0, 8192.0, 16384.0, f32::NAN, 0.0] {
-            for (page, scale) in preview_rasters(&d, &sizes, &labels, 4.0, max_side, PANE) {
+            for (page, scale) in draft_rasters(&d, &sizes, &labels, 4.0, max_side, PANE) {
                 let long = 14_400.0 * scale;
                 let cap = if max_side.is_finite() && max_side >= 1.0 { max_side.min(PREVIEW_MAX_SIDE) } else { PREVIEW_MAX_SIDE };
                 assert!(long <= cap + 1.0, "page {page} at {max_side}: {long} px");
@@ -1040,7 +1052,7 @@ mod tests {
         let d = PrintDraft { sheet: 5, ..PrintDraft::default() };
         let sizes = vec![(2_000.0, 2_000.0); 12];
         let labels: Vec<String> = (1..=12).map(|n| n.to_string()).collect();
-        let rasters = preview_rasters(&d, &sizes, &labels, 4.0, 16384.0, PANE);
+        let rasters = draft_rasters(&d, &sizes, &labels, 4.0, 16384.0, PANE);
         assert_eq!(rasters.first().map(|r| r.0), Some(5), "the sheet on screen comes first: {rasters:?}");
         let total: f64 = rasters.iter().map(|(_, s)| (2_000.0 * f64::from(*s)).ceil().powi(2) * 4.0).sum();
         assert!(total <= PREVIEW_BYTES || rasters.len() == 1, "{total} bytes for {rasters:?}");
@@ -1051,15 +1063,15 @@ mod tests {
         let d = PrintDraft::default();
         let sizes = vec![(612.0, 792.0); 3];
         let labels = vec!["1".into(), "2".into(), "3".into()];
-        assert!(preview_rasters(&d, &sizes, &labels, 2.0, 8192.0, None).is_empty(), "no drawn pane, no raster");
-        let rasters = preview_rasters(&d, &sizes, &labels, 2.0, 8192.0, PANE);
+        assert!(draft_rasters(&d, &sizes, &labels, 2.0, 8192.0, None).is_empty(), "no drawn pane, no raster");
+        let rasters = draft_rasters(&d, &sizes, &labels, 2.0, 8192.0, PANE);
         let scale = rasters.iter().find(|(page, _)| *page == 0).map(|(_, s)| *s).unwrap();
         // A 132 pt thumbnail at 2× is about 0.43 px/pt. The preview pane needs roughly twice that.
         assert!(scale > 0.7, "letter page in the preview at 2 px/pt: {scale}");
         assert!(rasters.iter().any(|(page, _)| *page == 1), "the next sheet is ready");
         let mut later = d.clone();
         later.sheet = 2;
-        let rasters = preview_rasters(&later, &sizes, &labels, 2.0, 8192.0, PANE);
+        let rasters = draft_rasters(&later, &sizes, &labels, 2.0, 8192.0, PANE);
         assert!(rasters.iter().any(|(page, _)| *page == 2));
     }
 }

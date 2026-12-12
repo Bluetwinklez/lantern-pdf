@@ -281,7 +281,6 @@ impl LanternPdfApp {
         let input = SheetInput {
             d: &self.print_draft,
             sizes: &sizes,
-            labels: &labels,
             settings: &settings_result,
             sheets: &sheets,
             too_much_creep,
