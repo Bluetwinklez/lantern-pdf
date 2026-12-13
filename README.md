@@ -13,5 +13,5 @@ This is a modified version of an open-source project, licensed MIT OR Apache-2.0
 `NOTICE`, `ATTRIBUTION.md` and `contributors/`; `NOTICE` describes what was changed.
 Lantern is not affiliated with or endorsed by the original authors.
 
-Shared code: [lantern-libs](https://github.com/Bluetwinklez/lantern-libs), which also holds the
+Shared code: [lantern-libs](https://github.com/LanternSuite/lantern-libs), which also holds the
 script that produces this tree from an upstream release (`rename/`).
