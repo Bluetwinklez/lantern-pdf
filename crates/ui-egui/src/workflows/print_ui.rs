@@ -760,12 +760,11 @@ pub(crate) const PREVIEW_MAX_SIDE: f32 = 4096.0;
 /// next and the previous one; a neighbour that doesn't fit isn't rendered ahead.
 pub(crate) const PREVIEW_BYTES: f64 = 128.0 * 1024.0 * 1024.0;
 
-/// Pages on the current sheet and its neighbours, each with the device pixels per point that
+/// Raster requests for pages on the current sheet and its neighbours, sized to
 /// fill the preview's paper box (so the picture is not a stretched thumbnail), nearest sheet first
 /// and within [`PREVIEW_MAX_SIDE`] (and `max_side`, the GPU's texture limit) and [`PREVIEW_BYTES`].
 /// `paper_px` is the box the dialog drew the paper in last pass (`PrintPreviewOutput::paper_px`);
 /// before the first drawn pass there is none, and no raster is asked for.
-// PLAN: pdf-print-ocr-w4's callers pass `PrintPreviewOutput::paper_px` (F-3); assumed to be an `egui::Vec2` in points.
 fn preview_rasters(
     sheet_index: usize,
     sizes: &[(f64, f64)],
@@ -773,17 +772,23 @@ fn preview_rasters(
     ppp: f32,
     max_side: f32,
     paper_px: Option<egui::Vec2>,
-) -> Vec<(usize, f32)> {
+) -> Vec<(usize, lantern_ui::primitives::ThumbRequest)> {
+    use lantern_ui::primitives::ThumbRequest;
     let Some(pane) = paper_px.filter(|p| p.x.is_finite() && p.y.is_finite() && p.x >= 1.0 && p.y >= 1.0) else { return Vec::new() };
     if sheets.is_empty() {
         return Vec::new();
     }
     let ppp = if ppp.is_finite() { ppp.max(1.0) } else { 1.0 };
     let side = if max_side.is_finite() && max_side >= 1.0 { max_side.min(PREVIEW_MAX_SIDE) } else { PREVIEW_MAX_SIDE };
+    let step = ThumbRequest::for_cell(0.0, 1.0).side;
+    let cap = side as u32 / step * step;
+    if cap == 0 {
+        return Vec::new();
+    }
     let i = sheet_index.min(sheets.len() - 1);
     // Nearest first: the sheet on screen, then the next one, then the previous one.
     let order = [Some(i), i.checked_add(1).filter(|n| *n < sheets.len()), i.checked_sub(1)];
-    let mut out: Vec<(usize, f32, f64)> = Vec::new();
+    let mut out: Vec<(usize, ThumbRequest, f64)> = Vec::new();
     let mut bytes = 0.0f64;
     for sheet in order.into_iter().flatten().filter_map(|s| sheets.get(s)) {
         let (sw, sh) = (sheet.size.0 as f32, sheet.size.1 as f32);
@@ -796,37 +801,46 @@ fn preview_rasters(
             let placed = (a.hypot(b) as f32) * k * ppp;
             let Some(&(pw, ph)) = sizes.get(pl.page) else { continue };
             let long_pt = pw.max(ph) as f32;
-            if !placed.is_finite() || placed < 0.05 || !long_pt.is_finite() || long_pt < 1.0 {
+            if !placed.is_finite()
+                || placed < 0.05
+                || !pw.is_finite()
+                || !ph.is_finite()
+                || pw <= 0.0
+                || ph <= 0.0
+                || !long_pt.is_finite()
+                || long_pt < 1.0
+            {
                 continue;
             }
-            let scale = placed.min(64.0).min(side / long_pt);
-            let cost = (pw * f64::from(scale)).ceil() * (ph * f64::from(scale)).ceil() * 4.0;
+            let scale = placed.min(64.0).min(cap as f32 / long_pt);
+            let mut request = ThumbRequest::for_cell(long_pt * scale / ppp, ppp);
+            request.side = request.side.min(cap);
+            let render_scale = (f64::from(request.side) / pw.max(ph)) as f32;
+            let w = lantern_pdf_render::device_pixels(pw as f32, render_scale);
+            let h = lantern_pdf_render::device_pixels(ph as f32, render_scale);
+            let cost = f64::from(w) * f64::from(h) * 4.0;
             if let Some(slot) = out.iter_mut().find(|(page, _, _)| *page == pl.page) {
-                if scale > slot.1 && bytes - slot.2 + cost <= PREVIEW_BYTES {
+                if request.side > slot.1.side && bytes - slot.2 + cost <= PREVIEW_BYTES {
                     bytes += cost - slot.2;
-                    (slot.1, slot.2) = (scale, cost);
+                    (slot.1, slot.2) = (request, cost);
                 }
-            } else if out.len() < 48 && (out.is_empty() || bytes + cost <= PREVIEW_BYTES) {
+            } else if out.len() < 48 && bytes + cost <= PREVIEW_BYTES {
                 bytes += cost;
-                out.push((pl.page, scale, cost));
+                out.push((pl.page, request, cost));
             }
         }
     }
-    out.into_iter().map(|(page, scale, _)| (page, scale)).collect()
+    out.into_iter().map(|(page, request, _)| (page, request)).collect()
 }
 
 #[cfg(test)]
-fn draft_rasters(
-    d: &PrintDraft,
-    sizes: &[(f64, f64)],
-    labels: &[String],
-    ppp: f32,
-    max_side: f32,
-    pane: Option<egui::Vec2>,
-) -> Vec<(usize, f32)> {
+fn draft_rasters(d: &PrintDraft, sizes: &[(f64, f64)], labels: &[String], ppp: f32, max_side: f32, pane: Option<egui::Vec2>) -> Vec<(usize, f32)> {
     let Ok(settings) = d.settings(sizes.len(), labels) else { return Vec::new() };
     let Ok(sheets) = print::layout(sizes, &settings) else { return Vec::new() };
     preview_rasters(d.sheet, sizes, &sheets, ppp, max_side, pane)
+        .into_iter()
+        .map(|(page, request)| (page, request.side as f32 / sizes[page].0.max(sizes[page].1) as f32))
+        .collect()
 }
 
 #[cfg(test)]
@@ -1036,7 +1050,7 @@ mod tests {
         let d = PrintDraft { size: SizeMode::Actual, ..PrintDraft::default() };
         let sizes = vec![(14_400.0, 14_400.0); 2];
         let labels = vec!["1".into(), "2".into()];
-        for max_side in [2048.0, 8192.0, 16384.0, f32::NAN, 0.0] {
+        for max_side in [2048.0, 2053.0, 8192.0, 16384.0, f32::NAN, 0.0] {
             for (page, scale) in draft_rasters(&d, &sizes, &labels, 4.0, max_side, PANE) {
                 let long = 14_400.0 * scale;
                 let cap = if max_side.is_finite() && max_side >= 1.0 { max_side.min(PREVIEW_MAX_SIDE) } else { PREVIEW_MAX_SIDE };
@@ -1056,6 +1070,31 @@ mod tests {
         assert_eq!(rasters.first().map(|r| r.0), Some(5), "the sheet on screen comes first: {rasters:?}");
         let total: f64 = rasters.iter().map(|(_, s)| (2_000.0 * f64::from(*s)).ceil().powi(2) * 4.0).sum();
         assert!(total <= PREVIEW_BYTES || rasters.len() == 1, "{total} bytes for {rasters:?}");
+    }
+
+    #[test]
+    fn print_preview_budget_counts_the_rounded_raster_requests() {
+        let edge = 3343.0;
+        let sizes = [(1000.0, 1000.0); 3];
+        let mut sheets: Vec<_> = (0..3)
+            .map(|page| print::Sheet {
+                size: sizes[page],
+                placed: vec![print::Placement {
+                    page,
+                    matrix: lantern_pdf_content::Matrix([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+                    clip: [0.0, 0.0, 1000.0, 1000.0],
+                }],
+                ..Default::default()
+            })
+            .collect();
+        let pane = Some(egui::vec2(edge, edge));
+        assert_eq!(preview_rasters(1, &sizes, &sheets, 1.0, 4096.0, pane).len(), 3);
+
+        // A 3345 px square and two 3343 px squares fit before quantization only.
+        let zoom = 3345.0 / f64::from(edge);
+        sheets[1].placed[0].matrix = lantern_pdf_content::Matrix([zoom, 0.0, 0.0, zoom, 0.0, 0.0]);
+        let rasters = preview_rasters(1, &sizes, &sheets, 1.0, 4096.0, pane);
+        assert_eq!(rasters.iter().map(|(page, request)| (*page, request.side)).collect::<Vec<_>>(), [(1, 3360), (2, 3344)]);
     }
 
     #[test]

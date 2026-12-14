@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use lantern::print::ui::{PrintSheet, SheetPage};
 use lantern_ui::patterns::form_dialogs::{PagerUnit, PanePager};
-use lantern_ui::primitives::{Priority, TextureState, ThumbRequest, ThumbSource, Thumbnails};
+use lantern_ui::primitives::{Priority, TextureState, ThumbSource, Thumbnails};
 use lantern_ui::runtime::env::Label;
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 use lantern_pdf_engine::print::{self, Sheet};
@@ -77,10 +77,8 @@ fn shown_sheet(
     let pane = paper_px.map(|[w, h]| vec2(w as f32 / ppp, h as f32 / ppp));
     let rasters = preview_rasters(d.sheet, sizes, sheets, ppp, ctx.input(|i| i.max_texture_side) as f32, pane);
     let mut states: HashMap<usize, TextureState> = HashMap::new();
-    for (page, scale) in rasters {
-        let Some(&size) = sizes.get(page) else { continue };
+    for (page, request) in rasters {
         let priority = if on_sheet.contains(&page) { Priority::VISIBLE } else { Priority::NEAR };
-        let request = ThumbRequest::for_cell(size.0.max(size.1) as f32 * scale / ppp, ppp);
         let state = thumbs.state(ctx, source, &PrintPage { page, grayscale: d.grayscale }, &request, priority);
         states.entry(page).or_insert(state);
     }
