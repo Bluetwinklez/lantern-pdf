@@ -4,7 +4,106 @@ use super::{
     display_bytes, display_config, editor_signatures, guard, render_threads, writable, write_full, write_incremental, xfa_sync_datasets,
 };
 
+use lantern_pdf_cos::Document as CosDocument;
+
+/// Owned inputs to serialization and validation. The COS clone shares its backing data.
+pub struct SaveSnapshot {
+    stamp: (DocId, u64),
+    path: Option<String>,
+    editor: Option<(CosDocument, Arc<Vec<u8>>, Option<String>, Keys)>,
+    bytes: Arc<Vec<u8>>,
+    signed: bool,
+    read_only_reason: Option<String>,
+    password: Option<String>,
+    pages: usize,
+    mod_date: Option<String>,
+}
+
+/// The validated file and the editing base opened from it.
+pub struct PreparedSave {
+    stamp: (DocId, u64),
+    path: Option<String>,
+    bytes: Arc<Vec<u8>>,
+    reopened: Option<CosDocument>,
+    keys: Option<Keys>,
+    preserves_objects: bool,
+}
+
+impl SaveSnapshot {
+    pub fn prepare(self, full: bool) -> Result<PreparedSave, EditError> {
+        if full && self.signed {
+            return Err(EditError::Signed);
+        }
+        let Some((cos, saved, saved_password, keys)) = self.editor else {
+            if full {
+                return Err(EditError::ReadOnly(self.read_only_reason.unwrap_or_default()));
+            }
+            return Ok(PreparedSave {
+                stamp: self.stamp,
+                path: self.path,
+                bytes: self.bytes,
+                reopened: None,
+                keys: None,
+                preserves_objects: true,
+            });
+        };
+        let bytes = if full {
+            full_bytes(&cos, self.mod_date)?
+        } else {
+            incremental_bytes(&cos, &saved, saved_password.as_deref(), self.signed, self.mod_date)?
+        };
+        let reopened = reopen_save(&bytes, &keys)?;
+        check_saved_pages(&bytes, self.password.as_deref(), self.pages)?;
+        let preserves_objects = bytes.starts_with(saved.as_slice()) || bytes.starts_with(cos.bytes().as_slice());
+        Ok(PreparedSave { stamp: self.stamp, path: self.path, bytes, reopened: Some(reopened), keys: Some(keys), preserves_objects })
+    }
+}
+
+impl PreparedSave {
+    pub fn bytes(&self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+}
+
+/// Owned inputs for producing a recovery copy, which must omit typed password fields.
+pub struct RecoverySource {
+    doc: DocId,
+    name: String,
+    path: Option<String>,
+    bytes: Arc<Vec<u8>>,
+    cos: Option<CosDocument>,
+    encrypted: bool,
+}
+
+impl RecoverySource {
+    pub fn prepare(self) -> Option<RecoverySnapshot> {
+        let bytes = match self.cos.as_ref() {
+            Some(cos) => match writable(cos).ok()? {
+                std::borrow::Cow::Owned(clean) => Arc::new(write_incremental(&clean, &SaveOptions::default()).ok()?),
+                std::borrow::Cow::Borrowed(_) => self.bytes,
+            },
+            None => self.bytes,
+        };
+        Some(RecoverySnapshot { doc: self.doc, name: self.name, path: self.path, bytes, encrypted: self.encrypted })
+    }
+}
+
 impl Session {
+    pub fn save_snapshot(&self, id: DocId) -> Result<SaveSnapshot, EditError> {
+        let doc = self.get(id).ok_or(EditError::NoDocument)?;
+        Ok(SaveSnapshot {
+            stamp: (id, doc.generation),
+            path: doc.path.clone(),
+            editor: doc.editor.as_ref().map(|e| (e.cos.clone(), e.saved.clone(), e.saved_keys.reopen.clone(), e.keys.clone())),
+            bytes: doc.bytes.clone(),
+            signed: doc.is_signed(),
+            read_only_reason: doc.read_only_reason.clone(),
+            password: doc.password.clone(),
+            pages: doc.info.pages.len(),
+            mod_date: self.now().map(lantern_pdf_cos::pdf_date),
+        })
+    }
+
     /// The bytes to write for Save: an incremental update of the file as opened/last saved,
     /// with `/ModDate` stamped. Call `mark_saved` after writing them successfully.
     ///
@@ -15,29 +114,7 @@ impl Session {
     pub fn save_bytes(&self, id: DocId) -> Result<Arc<Vec<u8>>, EditError> {
         let doc = self.get(id).ok_or(EditError::NoDocument)?;
         let Some(editor) = doc.editor.as_ref() else { return Ok(doc.bytes.clone()) };
-        let on_saved = Arc::ptr_eq(editor.cos.bytes(), &editor.saved);
-        if !editor.cos.is_modified() && on_saved && (!editor.cos.reconstructed() || doc.is_signed()) {
-            return Ok(editor.saved.clone());
-        }
-        // What the user removed again before saving (a cleared redaction mark) stays out of the file.
-        let opts = SaveOptions { mod_date: self.now().map(lantern_pdf_cos::pdf_date), drop_unlinked: true, ..SaveOptions::default() };
-        // A restored snapshot can be based on an earlier revision. Append to the last saved
-        // file so that revision stays in the chain. A full rewrite (redaction, new encryption,
-        // a reconstructed file) still writes the current graph on its own.
-        let rewrite = editor.cos.full_save_required() || editor.cos.encryption_changed() || editor.cos.revisions().is_empty();
-        let cos = writable(&editor.cos)?;
-        guard(|| {
-            if on_saved || rewrite {
-                write_incremental(&cos, &opts)
-            } else {
-                let mut base = lantern_pdf_cos::Document::open_with_password(editor.saved.clone(), editor.saved_keys.reopen.as_deref())?;
-                base.overlay_changes_from(&cos)?;
-                write_incremental(&base, &opts)
-            }
-        })
-        .map_err(EditError::Write)?
-        .map(Arc::new)
-        .map_err(|e| EditError::Write(e.to_string()))
+        incremental_bytes(&editor.cos, &editor.saved, editor.saved_keys.reopen.as_deref(), doc.is_signed(), self.now().map(lantern_pdf_cos::pdf_date))
     }
 
     /// A compact, garbage-collected rewrite (Save As ▸ "Optimized" / Reduce File Size groundwork).
@@ -47,9 +124,7 @@ impl Session {
             return Err(EditError::Signed);
         }
         let editor = doc.editor.as_ref().ok_or_else(|| EditError::ReadOnly(doc.read_only_reason.clone().unwrap_or_default()))?;
-        let opts = SaveOptions { mod_date: self.now().map(lantern_pdf_cos::pdf_date), ..SaveOptions::default() };
-        let cos = writable(&editor.cos)?;
-        guard(|| write_full(&cos, &opts)).map_err(EditError::Write)?.map(Arc::new).map_err(|e| EditError::Write(e.to_string()))
+        full_bytes(&editor.cos, self.now().map(lantern_pdf_cos::pdf_date))
     }
 
     /// Check that `bytes`, from [`Self::save_bytes`] or [`Self::save_full_bytes`], reopen as this
@@ -58,26 +133,51 @@ impl Session {
     pub fn check_save(&self, id: DocId, bytes: &Arc<Vec<u8>>) -> Result<(), EditError> {
         let doc = self.get(id).ok_or(EditError::NoDocument)?;
         let Some(editor) = doc.editor.as_ref() else { return Ok(()) };
-        lantern_pdf_cos::Document::open_with_password(bytes.clone(), editor.keys.reopen.as_deref()).map_err(|e| EditError::Reopen(e.to_string()))?;
-        lantern_pdf_render::check_pages(bytes.clone(), doc.password.as_deref(), doc.info.pages.len()).map_err(|e| EditError::Reopen(e.to_string()))
+        reopen_save(bytes, &editor.keys)?;
+        check_saved_pages(bytes, doc.password.as_deref(), doc.info.pages.len())
     }
 
     /// Record a successful save of `bytes` (to `path`, if any): rebase editing on the saved file
     /// so the next save appends only newer edits. Undo history is kept.
     pub fn mark_saved(&mut self, id: DocId, bytes: Arc<Vec<u8>>, path: Option<String>) -> Result<(), EditError> {
         let doc = self.doc_mut(id)?;
+        let stamp = (id, doc.generation);
+        let original_path = doc.path.clone();
+        let prepared = match &doc.editor {
+            Some(editor) => {
+                let preserves_objects = bytes.starts_with(editor.saved.as_slice()) || bytes.starts_with(editor.cos.bytes().as_slice());
+                let reopened = reopen_save(&bytes, &editor.keys)?;
+                PreparedSave { stamp, path: original_path, bytes, reopened: Some(reopened), keys: Some(editor.keys.clone()), preserves_objects }
+            }
+            None => PreparedSave { stamp, path: original_path, bytes, reopened: None, keys: None, preserves_objects: true },
+        };
+        Self::adopt_save(doc, prepared, path)
+    }
+
+    /// Whether the document's revision and permissions still match the validated save.
+    pub fn prepared_save_is_current(&self, id: DocId, prepared: &PreparedSave) -> bool {
+        self.get(id).is_some_and(|doc| {
+            prepared.stamp == (id, doc.generation)
+                && prepared.path == doc.path
+                && doc.editor.as_ref().map(|e| &e.keys) == prepared.keys.as_ref()
+        })
+    }
+
+    pub fn mark_prepared_saved(&mut self, id: DocId, prepared: PreparedSave, path: Option<String>) -> Result<(), EditError> {
+        if !self.prepared_save_is_current(id, &prepared) {
+            return Err(EditError::Invalid("the document changed while it was being saved".into()));
+        }
+        Self::adopt_save(self.doc_mut(id)?, prepared, path)
+    }
+
+    fn adopt_save(doc: &mut Document, prepared: PreparedSave, path: Option<String>) -> Result<(), EditError> {
+        let PreparedSave { bytes, reopened, keys, preserves_objects, .. } = prepared;
         let mut renumbered = false;
-        if let Some(editor) = doc.editor.as_mut() {
-            // An encrypted file needs the password it is protected with now (the owner
-            // password when known, so saving never downgrades this session's rights).
-            let keys = editor.keys.clone();
+        if let (Some(editor), Some(reopened), Some(keys)) = (doc.editor.as_mut(), reopened, keys) {
             // The saved file carries no Password-field values (#3943, #3944); the open document keeps them.
             let typed = lantern_pdf_forms::password_values(&editor.cos);
             // An incremental save keeps the old byte prefix and its object identities. A
             // rewrite can reuse the same numbers for unrelated fields and icons.
-            let preserves_objects = bytes.starts_with(editor.saved.as_slice()) || bytes.starts_with(editor.cos.bytes().as_slice());
-            let reopened =
-                lantern_pdf_cos::Document::open_with_password(bytes.clone(), keys.reopen.as_deref()).map_err(|e| EditError::Reopen(e.to_string()))?;
             if !preserves_objects {
                 renumbered = true;
                 crate::js::replace_runtime(&mut doc.js_runtime);
@@ -175,17 +275,30 @@ impl Session {
     /// so its tab and view stay with it. Undo history goes, as with Revert. The password it was
     /// opened with is tried; on any failure the document is left as it was.
     pub fn reload(&mut self, id: DocId, bytes: Arc<Vec<u8>>) -> Result<(), OpenError> {
-        let old = self.docs.iter().position(|d| d.id == id).ok_or_else(|| OpenError::Invalid("the document is not open".into()))?;
-        let doc = &self.docs[old];
+        let password = self.reload_password(id)?;
+        let doc = self.get(id).ok_or_else(|| OpenError::Invalid("the document is not open".into()))?;
+        let prepared = self.prepare_open(doc.name.clone(), doc.path.clone(), bytes, password.as_deref())?;
+        self.commit_reload(id, prepared)
+    }
+
+    /// The password that opens the replacement, if the existing document can be replaced.
+    pub fn reload_password(&self, id: DocId) -> Result<Option<String>, OpenError> {
+        let doc = self.get(id).ok_or_else(|| OpenError::Invalid("the document is not open".into()))?;
         // Opening the replacement can initialize a new worker. Wait for the old
         // invocation to finish before allowing repeated reloads of this document.
         #[cfg(not(target_arch = "wasm32"))]
         if doc.js_runtime.lock().map_err(|_| OpenError::Invalid("script runtime unavailable".into()))?.is_executing() {
             return Err(OpenError::Invalid("a script is still running in this document; retry the reload once it finishes".into()));
         }
-        let (name, path, generation) = (doc.name.clone(), doc.path.clone(), doc.generation);
-        let password = doc.editor.as_ref().and_then(|e| e.keys.reopen.clone()).or_else(|| doc.password.clone());
-        let new_id = self.open(name, path, bytes, password.as_deref())?;
+        Ok(doc.editor.as_ref().and_then(|e| e.keys.reopen.clone()).or_else(|| doc.password.clone()))
+    }
+
+    /// Install a replacement prepared with this session's open context.
+    pub fn commit_reload(&mut self, id: DocId, prepared: crate::PreparedDocument) -> Result<(), OpenError> {
+        self.reload_password(id)?;
+        let old = self.docs.iter().position(|d| d.id == id).ok_or_else(|| OpenError::Invalid("the document is not open".into()))?;
+        let generation = self.docs[old].generation;
+        let new_id = self.commit_open(prepared);
         let at = self.docs.iter().position(|d| d.id == new_id).ok_or_else(|| OpenError::Invalid("the new version was not kept".into()))?;
         let mut doc = self.docs.remove(at);
         doc.id = id;
@@ -200,7 +313,7 @@ impl Session {
         }
         // Caches keyed by the edit generation (edit lines, images, measurements) must see a new one.
         doc.generation = generation + 1;
-        // `open` pushed the new version last, so the old one is still at `old`.
+        // The prepared open appended the replacement, so the old one is still at `old`.
         *self.docs.get_mut(old).ok_or_else(|| OpenError::Invalid("the document is not open".into()))? = doc;
         Ok(())
     }
@@ -214,23 +327,18 @@ impl Session {
     /// The recovery snapshot of document `id`: its current working file, encrypted documents
     /// staying encrypted. `None` for a clean or unknown document. Nothing is marked as written.
     pub fn recovery_snapshot(&self, id: DocId) -> Option<RecoverySnapshot> {
+        self.recovery_source(id)?.prepare()
+    }
+
+    /// Capture the current dirty revision without scanning its fields or writing its PDF.
+    pub fn recovery_source(&self, id: DocId) -> Option<RecoverySource> {
         let d = self.get(id).filter(|d| d.dirty)?;
-        // The working bytes hold typed Password-field values (#3926, #3944): a recovery file
-        // is written from a copy without them, and none is written if that copy fails.
-        let bytes = match d.editor.as_ref().filter(|e| lantern_pdf_forms::has_password_values(&e.cos) || lantern_pdf_xfa::has_password_values(&e.cos)) {
-            Some(e) => {
-                match writable(&e.cos).and_then(|c| write_incremental(&c, &SaveOptions::default()).map_err(|e| EditError::Write(e.to_string()))) {
-                    Ok(b) => Arc::new(b),
-                    Err(_) => return None,
-                }
-            }
-            None => d.bytes.clone(),
-        };
-        Some(RecoverySnapshot {
+        Some(RecoverySource {
             doc: d.id,
             name: d.name.clone(),
             path: d.path.clone(),
-            bytes,
+            bytes: d.bytes.clone(),
+            cos: d.editor.as_ref().map(|e| e.cos.clone()),
             encrypted: d.info.encrypted || d.editor.as_ref().is_some_and(|e| e.cos.security().is_some()),
         })
     }
@@ -390,6 +498,50 @@ impl Session {
         }
         Ok(())
     }
+}
+
+fn incremental_bytes(
+    source: &CosDocument,
+    saved: &Arc<Vec<u8>>,
+    saved_password: Option<&str>,
+    signed: bool,
+    mod_date: Option<String>,
+) -> Result<Arc<Vec<u8>>, EditError> {
+    let on_saved = Arc::ptr_eq(source.bytes(), saved);
+    if !source.is_modified() && on_saved && (!source.reconstructed() || signed) {
+        return Ok(saved.clone());
+    }
+    // A restored snapshot can be based on an earlier revision. Append it to the last saved
+    // file. A full rewrite (redaction, new encryption, reconstruction) writes its own graph.
+    let opts = SaveOptions { mod_date, drop_unlinked: true, ..SaveOptions::default() };
+    let rewrite = source.full_save_required() || source.encryption_changed() || source.revisions().is_empty();
+    let cos = writable(source)?;
+    guard(|| {
+        if on_saved || rewrite {
+            write_incremental(&cos, &opts)
+        } else {
+            let mut base = CosDocument::open_with_password(saved.clone(), saved_password)?;
+            base.overlay_changes_from(&cos)?;
+            write_incremental(&base, &opts)
+        }
+    })
+    .map_err(EditError::Write)?
+    .map(Arc::new)
+    .map_err(|e| EditError::Write(e.to_string()))
+}
+
+fn full_bytes(source: &CosDocument, mod_date: Option<String>) -> Result<Arc<Vec<u8>>, EditError> {
+    let opts = SaveOptions { mod_date, ..SaveOptions::default() };
+    let cos = writable(source)?;
+    guard(|| write_full(&cos, &opts)).map_err(EditError::Write)?.map(Arc::new).map_err(|e| EditError::Write(e.to_string()))
+}
+
+fn reopen_save(bytes: &Arc<Vec<u8>>, keys: &Keys) -> Result<CosDocument, EditError> {
+    CosDocument::open_with_password(bytes.clone(), keys.reopen.as_deref()).map_err(|e| EditError::Reopen(e.to_string()))
+}
+
+fn check_saved_pages(bytes: &Arc<Vec<u8>>, password: Option<&str>, pages: usize) -> Result<(), EditError> {
+    lantern_pdf_render::check_pages(bytes.clone(), password, pages).map_err(|e| EditError::Reopen(e.to_string()))
 }
 
 /// `cos` with its form fields drawn, when the signature about to be made is the document's first

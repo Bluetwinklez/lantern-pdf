@@ -12,7 +12,7 @@ use std::sync::Arc;
 use lantern::behavior::{CanvasView, PointerButton, PressPhase, Selection};
 use lantern::host::queue::{JobQueue, QueueOptions};
 use lantern::pages::ui::{
-    GoToPlace, PageBody, PageView, PageViewOutput, PageViewState, PlacedPage, TextMark, TextMarks, TextSelectState, TextSelection,
+    GoToPlace, PageBody, PageView, PageViewOutput, PageViewState, PlacedPage, TextMarks, TextSelectState, TextSelection,
 };
 use lantern::review::ui::annotate::AnnotateWords;
 use lantern::ui::canvas::{ContextRequest, Momentary, NavigationOptions, PageBorder, PasteboardColor, ToolHost};
@@ -316,7 +316,8 @@ pub struct PageSession {
     /// The background jobs that extract text layers, made on the first pass that has the app's job host.
     // PLAN: pdf-canvas-w10's `want_text` and `cache.rs` read `text_queue` as a `JobQueue`; they take this `Option`
     // (`as_mut()`), since a `JobQueue` needs the host's jobs and `DocView::new` has none.
-    pub(crate) text_queue: Option<JobQueue<usize, cache::TextOutcome>>,
+    pub(crate) text_queue: Option<JobQueue<cache::TextJobKey, cache::TextOutcome>>,
+    visible_find_marks: find::VisibleMarks,
     /// Highlight existing fields: the app's preference when the view was opened.
     pub highlight_fields: bool,
     /// Briefly outline an annotation after navigating to it from a panel.
@@ -440,6 +441,7 @@ impl PageSession {
             text_links: HashMap::new(),
             text_failed: HashSet::new(),
             text_queue: None,
+            visible_find_marks: Default::default(),
             highlight_fields,
             flash: None,
             compare_marks: Vec::new(),
@@ -925,7 +927,7 @@ struct PageBodyCx<'a> {
     form: &'a Arc<Vec<lantern_pdf_engine::FormField>>,
     today: (i64, u32, u32),
     units: crate::units::Unit,
-    find_marks: &'a [TextMark],
+    find: Option<&'a Find>,
     table_preview: Option<&'a crate::field_table_ui::Preview>,
 }
 
@@ -1564,7 +1566,8 @@ fn page_body(ui: &mut egui::Ui, body: &PageBody<'_>, callbacks: &mut PageCallbac
     // The find marks under any tool, and the text selection where the Select tool is not the one painting it.
     let texts = selection::DocTexts::new(&session.texts, &session.text_failed, cx.rotation, cx.sizes);
     let paints_selection = !page_tools::tool_selects_text(cx.tool, cx.preparing);
-    let marks = TextMarks::new(body.pages, &texts, cx.find_marks);
+    let find_marks = session.visible_find_marks.get(cx.find, body.pages);
+    let marks = TextMarks::new(body.pages, &texts, find_marks);
     let marks = match session.text.selection.filter(|_| paints_selection) {
         Some(selection) => marks.selection(selection),
         None => marks,
@@ -1622,15 +1625,10 @@ fn page_body(ui: &mut egui::Ui, body: &PageBody<'_>, callbacks: &mut PageCallbac
 
 /// The text layers the pass asks for, as `(visible, rest)` for [`DocView::want_text`], which skips pages whose layer is
 /// held, failed or on its way: the pages in view (none under the Hand tool, which selects nothing), then every page a
-/// selection covers, and while a search runs every page from the current one on, so a match far off is found.
+/// selection covers. The search schedules its own bounded demand.
 fn text_demand(view: &DocView, visible: std::ops::Range<usize>, hand: bool) -> (Vec<usize>, Vec<usize>) {
-    let count = view.page_count;
     let visible: Vec<usize> = if hand { Vec::new() } else { visible.collect() };
-    let mut rest: Vec<usize> = view.session.text.selection.iter().flat_map(|s| s.pages()).collect();
-    if count > 0 && view.find.as_ref().is_some_and(|f| !f.case_query.trim().is_empty()) {
-        let current = view.view.current;
-        rest.extend((0..count).map(|k| (current + k) % count));
-    }
+    let rest = view.session.text.selection.iter().flat_map(|s| s.pages()).collect();
     (visible, rest)
 }
 
@@ -1740,15 +1738,13 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     let scale = view.render_scale(ui.ctx().pixels_per_point());
     let session = &mut view.session;
     session.text_background.prepare(ui.ctx(), doc, session.line_editor.as_ref(), session.content.draft.as_ref(), scale);
-    let added = if editing_content { doc.added().to_vec() } else { Vec::new() };
     if editing_content {
-        crate::content_ui::after_refresh(&mut view.session, &added);
+        crate::content_ui::after_refresh(&mut view.session, doc.added());
     } else {
         view.session.content.selected = None;
     }
     view.session.move_background.prepare(ui.ctx(), doc, &view.session.content, scale);
 
-    let find_marks: Vec<TextMark> = view.find.as_ref().map(Find::marks).unwrap_or_default();
     let present_at = presenting.then_some(presenter::PresentAt {
         current: view.view.current,
         display: view.view.display,
@@ -1784,7 +1780,7 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
         _ => None,
     };
     let view_key = view.view_key();
-    let DocView { view: state, session, momentary, revisions, reports, page_sizes, .. } = &mut *view;
+    let DocView { view: state, session, momentary, revisions, reports, page_sizes, find, .. } = &mut *view;
     let tools = page_tools::PageToolCx {
         doc,
         info,
@@ -1852,7 +1848,7 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
         form: &form,
         today: app.session.today(),
         units: app.units,
-        find_marks: &find_marks,
+        find: find.as_ref(),
         table_preview: table_preview.as_ref(),
     };
     let source = DocPages::new(&app.session, doc_id).rotated(state.rotation).revisions(revisions).reports(reports);
@@ -1979,7 +1975,7 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
             Some(JobQueue::new(app.host.jobs_shared().clone(), wake, QueueOptions { name: "text-layers", ..QueueOptions::default() }));
     }
     let (visible_pages, rest_pages) = text_demand(view, out.visible.clone(), chosen == QuickTool::Hand);
-    view.want_text(&app.session, &visible_pages, &rest_pages);
+    view.want_text(ui.ctx(), &app.session, &visible_pages, &rest_pages);
 
     find_bar(view, info.pages.len(), rect, tool == QuickTool::EditText && can_modify, ui);
     // The clipboard is read when Paste is invoked, so its menu stays enabled while the document is open.
@@ -2008,7 +2004,8 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     let mut tool = app.quick_tool;
     if tool != QuickTool::EditText {
         view.session.image_selection = None;
-        crate::content_ui::release_image_selection(&mut view.session, &added);
+        let added = if editing_content { doc.added() } else { &[] };
+        crate::content_ui::release_image_selection(&mut view.session, added);
     }
     if tool != QuickTool::Link {
         view.session.links.selected = None;

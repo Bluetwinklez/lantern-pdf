@@ -41,8 +41,8 @@ pub use x509::{Certificate, Name};
 /// Detect the CPU's features for aws-lc now. This build has it do so on first use rather than in
 /// a static initializer before `main` (`.cargo/config.toml`, `lantern_pdf_platform::crypto_env`), and
 /// aws-lc-rs asks for it before most operations but not all: an RSA key generation went without,
-/// and ran on aws-lc's portable code. So each executable calls this once at start, after
-/// `crypto_env` has run it again without an `OPENSSL_ia32cap` that would stop it here.
+/// and ran on aws-lc's portable code. That path calls this on demand. Executables sanitize the
+/// `OPENSSL_ia32cap` environment before using crypto.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn init_crypto() {
     aws_lc_rs::init();

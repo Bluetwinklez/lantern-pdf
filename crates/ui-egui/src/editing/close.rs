@@ -156,6 +156,10 @@ impl LanternPdfApp {
     /// Returns false while the save/discard/cancel questions need a decision, or while an OCR
     /// review is still to be accepted or rejected.
     pub(crate) fn request_quit(&mut self, ctx: &egui::Context) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.defer_quit_for_save() {
+            return false;
+        }
         if self.hold_for_any_ocr_review() {
             ctx.request_repaint();
             return false;
@@ -177,6 +181,10 @@ impl LanternPdfApp {
     /// has unsaved changes (text typed into a field counts), with the question asked; otherwise
     /// the window closes and nothing is left to recover.
     pub(crate) fn close_requested(&mut self, ctx: &egui::Context) -> CloseDecision {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.defer_quit_for_save() {
+            return CloseDecision::Hold;
+        }
         if self.hold_for_any_ocr_review() {
             if self.close_guard.as_ref().is_some_and(|g| g.scope() == CloseScope::Quit) {
                 self.close_guard = None;
@@ -194,6 +202,15 @@ impl LanternPdfApp {
         }
         self.shutdown_recovery();
         CloseDecision::Close
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn defer_quit_for_save(&mut self) -> bool {
+        if self.pending_save.as_ref().is_some_and(|save| save.writing()) {
+            self.quit_after_save = true;
+            return true;
+        }
+        false
     }
 
     /// Takes the answer of the unsaved-changes dialog and runs what follows. Called once per

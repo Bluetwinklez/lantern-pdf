@@ -9,6 +9,7 @@ use super::{Arc, Color32, DocView, HashSet, PT, PageText, RenderRequest, Request
 /// At most this many text layers are cached beyond visible, selected and matched pages.
 /// Text layers are glyph structs, far smaller than rasters.
 pub(super) const MAX_CACHED_TEXT_PAGES: usize = 24;
+const SEARCH_BATCH: usize = 16;
 
 /// Pages whose raster would exceed this many device pixels on a side are drawn in tiles.
 pub(crate) const TILE_THRESHOLD: f32 = 4096.0;
@@ -23,6 +24,8 @@ pub(crate) struct TextOutcome {
     error: Option<String>,
     cut: bool,
 }
+
+pub(crate) type TextJobKey = (usize, (u64, u64));
 
 impl DocView {
     /// Pages whose content was cut at the renderer's limits, so part of each is not drawn and
@@ -54,6 +57,7 @@ impl DocView {
         self.session.forms.unbaked.clear();
         self.session.texts.clear();
         self.session.text_failed.clear();
+        self.session.text_links.clear();
         if let Some(queue) = &self.session.text_queue {
             let _dropped = queue.reprioritize(|_, _| None);
         }
@@ -69,6 +73,7 @@ impl DocView {
         let current = self.current();
         if let Some(f) = self.find.as_mut() {
             f.matches = FindMatches::new(current);
+            f.pages = Default::default();
         }
     }
 
@@ -78,8 +83,12 @@ impl DocView {
         self.revisions.bump(page);
         self.session.texts.remove(&page);
         self.session.text_failed.remove(&page);
+        self.session.text_links.remove(&page);
+        if let Some(f) = self.find.as_mut() {
+            f.pages.invalidate(page);
+        }
         if let Some(queue) = &self.session.text_queue {
-            let _dropped = queue.reprioritize(|key, priority| (*key != page).then_some(priority));
+            let _dropped = queue.reprioritize(|(queued, _), priority| (*queued != page).then_some(priority));
         }
         self.reports.forget(page);
         if self.session.text.selection.as_ref().is_some_and(|s| s.pages().contains(&page)) {
@@ -93,15 +102,12 @@ impl DocView {
     /// once the page's text is known. The addresses of text layers that were dropped or replaced
     /// are forgotten.
     pub(crate) fn refresh_text_links(&mut self, page: usize) {
-        let texts = &self.session.texts;
-        self.session.text_links.retain(|p, (t, _)| texts.get(p).is_some_and(|current| Arc::ptr_eq(current, t)));
-        if self.session.text_links.contains_key(&page) {
+        let Some(text) = self.session.texts.get(&page) else { return };
+        if self.session.text_links.get(&page).is_some_and(|(cached, _)| Arc::ptr_eq(text, cached)) {
             return;
         }
-        if let Some(text) = self.session.texts.get(&page).cloned() {
-            let found: Arc<[TextLink]> = lantern_pdf_engine::text_links::find_text_links(&text).into();
-            self.session.text_links.insert(page, (text, found));
-        }
+        let found: Arc<[TextLink]> = lantern_pdf_engine::text_links::find_text_links(text).into();
+        self.session.text_links.insert(page, (text.clone(), found));
     }
 
     /// Whether `page`'s text layer has arrived from the renderer. Selecting text, the I-beam and
@@ -112,13 +118,20 @@ impl DocView {
 
     /// The text-layer step of a pass: takes the layers the jobs have finished (every result is for the current
     /// content: a change drops the jobs it outdates, so their results are never delivered), then asks for the ones the
-    /// pass needs: the `visible` pages first, then `rest` in the order given (the selection's pages, and while a search
-    /// runs every page from the current one on). Pages whose layer is held, failed or already on its way are not asked
+    /// pass needs: the `visible` pages first, then `rest` (the selection's pages), then a bounded search batch.
+    /// Pages whose layer is held, failed or already on its way are not asked
     /// again, so calling it every pass submits nothing new. The queue's own wake asks for the pass a result needs.
-    pub(crate) fn want_text(&mut self, session: &lantern_pdf_engine::Session, visible: &[usize], rest: &[usize]) {
+    pub(crate) fn want_text(&mut self, ctx: &egui::Context, session: &lantern_pdf_engine::Session, visible: &[usize], rest: &[usize]) {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(queue) = &self.session.text_queue {
+            queue.run_inline(1);
+        }
         while let Some(done) = self.session.text_queue.as_ref().and_then(|queue| queue.try_recv()) {
-            let page = done.key;
+            let (page, revision) = done.key;
             let outcome = done.result;
+            if revision != self.revisions.of(page) {
+                continue;
+            }
             // Whether drawn or read for its text, a page cut at the limits is named (#623).
             if outcome.cut {
                 self.reports.cut(page);
@@ -141,21 +154,52 @@ impl DocView {
         let Some(doc) = session.get(self.id) else { return };
         let Some(queue) = self.session.text_queue.as_ref() else { return };
         let config = session.render_config(self.id).unwrap_or_default();
-        let ranked = visible.iter().map(|p| (*p, Priority::VISIBLE)).chain(rest.iter().map(|p| (*p, Priority::BACKGROUND)));
-        for (page, priority) in ranked {
-            if page >= self.page_count || self.session.texts.contains_key(&page) || self.session.text_failed.contains(&page) || queue.contains(&page)
+        let submit = |page, priority| {
+            let key = (page, self.revisions.of(page));
+            if page >= self.page_count || self.session.texts.contains_key(&page) || self.session.text_failed.contains(&page) || queue.contains(&key)
             {
-                continue;
+                return false;
             }
             let (bytes, config) = (doc.display.clone(), config.clone());
-            queue.submit(page, priority, move |cancel| {
+            queue.submit(key, priority, move |cancel| {
                 if cancel.is_cancelled() {
                     return TextOutcome::default();
                 }
-                let mut renderer = lantern_pdf_render::PageRenderer::new(bytes, config);
-                let out = renderer.render(RenderRequest { page, kind: RequestKind::Text, scale: 1.0, ..Default::default() });
-                TextOutcome { cut: out.warnings.contains(&lantern_pdf_render::RenderWarning::ContentTruncated), text: out.text, error: out.error }
+                lantern_pdf_engine::guard(|| {
+                    let mut renderer = lantern_pdf_render::PageRenderer::new(bytes, config);
+                    let out = renderer.render(RenderRequest { page, kind: RequestKind::Text, scale: 1.0, ..Default::default() });
+                    TextOutcome { cut: out.warnings.contains(&lantern_pdf_render::RenderWarning::ContentTruncated), text: out.text, error: out.error }
+                })
+                .unwrap_or_else(|error| TextOutcome { error: Some(error), ..Default::default() })
             });
+            true
+        };
+        for &page in visible {
+            submit(page, Priority::VISIBLE);
+        }
+        for &page in rest {
+            submit(page, Priority::BACKGROUND);
+        }
+        if let Some(f) = self.find.as_mut().filter(|f| !f.case_query.trim().is_empty()) {
+            let counts = queue.counts();
+            let mut available = SEARCH_BATCH.saturating_sub(counts.queued + counts.running + counts.finished);
+            for _ in 0..SEARCH_BATCH {
+                if available == 0 {
+                    break;
+                }
+                let Some(page) = f.pages.next(self.view.current, self.page_count) else { break };
+                if submit(page, Priority::BACKGROUND) {
+                    available -= 1;
+                }
+            }
+            // A batch of cached pages produces no completion wake. Continue its walk next frame.
+            if available > 0 && f.pages.pending(self.page_count) {
+                ctx.request_repaint();
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        if queue.counts().queued != 0 {
+            ctx.request_repaint();
         }
     }
 
@@ -184,6 +228,7 @@ impl DocView {
         rest.sort_by_key(|p| p.abs_diff(current));
         keep.extend(rest.into_iter().take(MAX_CACHED_TEXT_PAGES));
         self.session.texts.retain(|p, _| keep.contains(p));
+        self.session.text_links.retain(|p, _| keep.contains(p));
     }
 
     /// Device scale of a page raster: exactly the device scale, as a raster at any other scale is

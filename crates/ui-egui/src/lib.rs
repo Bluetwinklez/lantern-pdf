@@ -474,6 +474,10 @@ pub struct LanternPdfApp {
     /// A document whose changed file waits to be reloaded.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) reload_request: Option<DocId>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) reload_jobs: Queue<DocId, app::reload::ReloadResult>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) pending_reloads: std::collections::HashMap<DocId, app::reload::PendingReload>,
     /// Opened files read and prepared off the UI thread, by open token.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) opens: Queue<u64, open_worker::ResultKind>,
@@ -503,6 +507,12 @@ pub struct LanternPdfApp {
     /// browser's own picker instead ([`editing::save::PendingSave`]).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) save_flow: lantern::dialogs::save::SaveFlow<DocId>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) save_jobs: Queue<DocId, editing::save::SaveWork>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) background_saves: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) quit_after_save: bool,
     /// A save waiting for the answer to a question it asked.
     pub(crate) pending_save: Option<editing::save::PendingSave>,
     /// Folders pinned to Home, and what they held when last listed.
@@ -684,6 +694,14 @@ pub struct LanternPdfApp {
     /// Where autosaves go (`None`: autosave off, e.g. on the web and in tests).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) recovery: Option<std::sync::Arc<lantern::platform::autosave::RecoveryStore>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) recovery_jobs: Queue<u64, recovery::RecoveryDone>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) recovery_writes: std::collections::HashMap<u64, std::sync::Arc<recovery::RecoveryWrite>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) recovery_batch: usize,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) recovery_serial: std::sync::Arc<std::sync::Mutex<()>>,
     /// Copies an earlier run left, offered for recovery (none on the web, which keeps no recovery folder).
     pub(crate) recovered: Vec<lantern::platform::autosave::RecoveryEntry>,
     /// When each document is due for its next autosave.

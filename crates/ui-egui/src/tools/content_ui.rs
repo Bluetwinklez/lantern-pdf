@@ -310,6 +310,8 @@ pub(crate) struct MoveBackground {
     item_renderer: Option<lantern_pdf_render::RenderPool>,
     item: Option<CachedTexture>,
     tag: Option<u64>,
+    received_page: Option<u64>,
+    received_item: Option<u64>,
     /// The item's display-space box when the gesture started.
     from: Option<[f64; 4]>,
     /// The item is a picture: a corner stretches its pixels, and it keeps its whole applied box.
@@ -321,7 +323,7 @@ pub(crate) struct MoveBackground {
 
 impl MoveBackground {
     pub fn pending(&self) -> bool {
-        self.renderer.is_some() && self.item_renderer.is_some() && (self.texture.is_none() || self.item.is_none())
+        self.renderer.is_some() && self.item_renderer.is_some() && (self.received_page != self.tag || self.received_item != self.tag)
     }
 
     /// Both rasters are in: the page without the item, and the item alone.
@@ -338,6 +340,11 @@ impl MoveBackground {
             if let Some((_, page, index)) = key {
                 self.renderer = doc.added_content_preview(page, index).ok().map(|p| p.renderer());
                 self.item_renderer = doc.added_content_alone(page, index).ok().map(|p| p.renderer());
+                #[cfg(not(target_arch = "wasm32"))]
+                for renderer in self.renderer.iter().chain(&self.item_renderer) {
+                    let ctx = ctx.clone();
+                    renderer.set_result_wake(move || ctx.request_repaint());
+                }
                 self.from = on_page(doc.added(), page).into_iter().find(|(i, _)| *i == index).map(|(_, a)| a.content.rect());
                 self.picture = picture(page, index);
             }
@@ -358,8 +365,9 @@ impl MoveBackground {
             }
             self.tag = Some(tag);
         }
+        let watchdog_interval = renderer.watchdog_interval();
         if self.receive(ctx, tag) && self.pending() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            ctx.request_repaint_after(watchdog_interval);
         }
     }
 
@@ -371,13 +379,17 @@ impl MoveBackground {
             return false;
         };
         let mut failed = false;
-        for (r, slot, raster) in [(renderer, &mut self.texture, Raster::Page), (item_renderer, &mut self.item, Raster::Item)] {
+        for (r, slot, received, raster) in [
+            (renderer, &mut self.texture, &mut self.received_page, Raster::Page),
+            (item_renderer, &mut self.item, &mut self.received_item, Raster::Item),
+        ] {
             let Some(out) = r.try_recv() else { continue };
             if out.error.is_some() {
                 failed = true;
             } else if out.request.tag == tag {
                 let image = crate::canvas::texture_image([out.width as usize, out.height as usize], out.rgba);
                 *slot = Some(store.put(ctx, raster, Revision::new(tag), image));
+                *received = Some(tag);
             }
         }
         if failed {

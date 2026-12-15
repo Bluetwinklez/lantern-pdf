@@ -420,10 +420,10 @@ impl LanternPdfApp {
             "file.clear_recent" => self.recent.clear(),
             "file.pin_folder" => self.pin_folder_dialog(),
             "file.save" => {
-                self.save_active(ctx, SaveTarget::InPlace);
+                self.request_save(ctx, SaveTarget::InPlace);
             }
             "file.save_as" => {
-                self.save_active(ctx, SaveTarget::As);
+                self.request_save(ctx, SaveTarget::As);
             }
             "file.close" => match active {
                 Some(i) => self.request_close_tab(ctx, i),

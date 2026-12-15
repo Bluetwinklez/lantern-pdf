@@ -628,6 +628,7 @@ impl PrivateKey {
             4096 => KeySize::Rsa4096,
             _ => return Err(SignError::Unsupported(format!("{bits}-bit RSA keys"))),
         };
+        crate::init_crypto();
         let kp = aws_lc_rs::signature::RsaKeyPair::generate(size).map_err(|_| SignError::Crypto("RSA key generation failed".into()))?;
         let der = kp.as_der().map_err(|_| SignError::Crypto("RSA key encoding failed".into()))?;
         PrivateKey::from_pkcs8(der.as_ref())

@@ -50,6 +50,10 @@ fn stem(name: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(s, _)| s)
 }
 
+pub(crate) fn converted_name(name: &str) -> String {
+    format!("{}.pdf", stem(name))
+}
+
 /// The resolution dialog over `count` staged images. The values are the host's; `build` makes the dialog over them
 /// each pass.
 fn image_import_dialog(ctx: &egui::Context, count: usize) -> HostedParamDialog {
@@ -93,25 +97,23 @@ impl LanternPdfApp {
     /// Convert a non-PDF file (image, text, Office document) into a new tab. Returns `None` when
     /// `bytes` is not something Create understands (the caller then tries to open it as a PDF).
     /// An Office document blocks while LibreOffice runs: File ▸ Open converts it on the open
-    /// worker instead ([`Self::open_converted_pdf`]), leaving this for startup and inline opens.
+    /// worker instead, leaving this for inline callers.
     pub(crate) fn open_converted(&mut self, name: &str, bytes: &[u8]) -> Option<Result<(), String>> {
         use lantern_pdf_engine::SourceKind;
         if !matches!(lantern_pdf_engine::source_kind(name, bytes), Some(SourceKind::Image | SourceKind::Text | SourceKind::Office)) {
             return None;
         }
         let created = self.session.convert_to_pdf(name, &Arc::new(bytes.to_vec())).map(|(_, pdf)| pdf);
-        Some(self.open_converted_pdf(name, created.map_err(|e| e.to_string())))
-    }
-
-    /// Open `created`, the PDF converted from the file `name`, as a new, unsaved tab named after
-    /// it (`Report.docx` → `Report.pdf`).
-    pub(crate) fn open_converted_pdf(&mut self, name: &str, created: Result<Arc<Vec<u8>>, String>) -> Result<(), String> {
-        created.and_then(|bytes| self.open_new_document(&format!("{}.pdf", stem(name)), bytes))
+        Some(created.map_err(|e| e.to_string()).and_then(|bytes| self.open_new_document(&converted_name(name), bytes)))
     }
 
     /// Open `bytes`, a PDF the app just made, as a new, unsaved tab called `name`.
     pub(crate) fn open_new_document(&mut self, name: &str, bytes: Arc<Vec<u8>>) -> Result<(), String> {
         let id = self.session.open_new(name, bytes).map_err(|e| e.to_string())?;
+        self.show_new_document(id)
+    }
+
+    pub(crate) fn show_new_document(&mut self, id: lantern_pdf_engine::DocId) -> Result<(), String> {
         // The reading-colours preference is app-wide: the newly created document starts with it.
         self.session.set_reading_colors(id, self.reading_colors);
         let info = &self.session.get(id).ok_or_else(|| tl!("the new document could not be opened").to_string())?.info;

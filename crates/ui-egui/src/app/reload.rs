@@ -11,14 +11,37 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use lantern::host::queue::Priority;
 use lantern::platform::watch::{Changed, FileStamp, FileWatch, ReadPolicy};
-use lantern_pdf_engine::DocId;
+use lantern_pdf_engine::{DocId, PreparedDocument};
 
 use crate::LanternPdfApp;
+use crate::notices::{self, ProgressKey, ProgressNotice};
 
 /// How much of the end of a changed file is read first to see whether it is a whole PDF: a file
 /// still being written then costs one small read.
 const TAIL: usize = 1024;
+
+pub(crate) struct PendingReload {
+    token: u64,
+    revision: u64,
+    path: PathBuf,
+    password: Option<zeroize::Zeroizing<String>>,
+    manual: bool,
+}
+
+pub(crate) struct ReloadResult {
+    token: u64,
+    stamp: Option<FileStamp>,
+    kind: ReloadKind,
+}
+
+enum ReloadKind {
+    Unchanged,
+    NeedsConfirmation,
+    ReadFailed(String),
+    Prepared(Result<PreparedDocument, String>),
+}
 
 /// `watch` as the open documents' files are watched: a changed file is read whole once its last
 /// KiB holds `%%EOF`. `AppServices::new` applies it to the watch it is given, the system's or a
@@ -34,9 +57,6 @@ impl LanternPdfApp {
     /// taken once from where they wait, so a second pass in a frame finds only what arrived since
     /// the first.
     pub(crate) fn watch_files(&mut self, ctx: &egui::Context) {
-        if let Some(id) = self.reload_request.take() {
-            self.reload_from_disk(ctx, id);
-        }
         // Every open document with a file, while the preference is on. Turning it off stops the
         // watching; the versions recorded stay, so a save still asks about a file changed on disk.
         let mut files: Vec<(DocId, PathBuf)> = Vec::new();
@@ -67,7 +87,15 @@ impl LanternPdfApp {
             }
         }
         for change in latest {
-            self.file_changed(ctx, change);
+            self.file_changed(change);
+        }
+        if let Some(id) = self.reload_request.take()
+            && let Some(path) = self.session.get(id).and_then(|d| d.path.as_deref()).map(PathBuf::from)
+        {
+            self.queue_reload(id, path, None, true);
+        }
+        while !self.holds_reload() && let Some(done) = self.reload_jobs.try_recv() {
+            self.apply_reload(ctx, done.key, done.result);
         }
     }
 
@@ -81,71 +109,136 @@ impl LanternPdfApp {
 
     /// A watched file has a new version: reload its document, or say so when it has unsaved
     /// changes. Stale versions never reach here: [`FileWatch::take_changes`] drops them.
-    fn file_changed(&mut self, ctx: &egui::Context, change: Changed<DocId>) {
-        let Some(i) = self.views.iter().position(|v| v.id == change.key) else { return };
-        // LaunchServices recovery (and Finder metadata edits) changes ctime. The watch already
-        // read the stable file: identical saved bytes are not a document change.
-        if let Some(bytes) = &change.bytes
-            && self.session.get(change.key).is_some_and(|d| d.saved_bytes().as_slice() == bytes.as_slice())
-        {
-            self.watch.known_as(change.key, &change.path, Some(change.stamp));
+    fn file_changed(&mut self, change: Changed<DocId>) {
+        let manual = self.pending_reloads.get(&change.key).is_some_and(|pending| pending.manual);
+        let watched = change.bytes.map(|bytes| (change.stamp, bytes));
+        self.queue_reload(change.key, change.path, watched, manual);
+    }
+
+    /// Manual reads and replacement PDF preparation share the same open context as normal opens.
+    fn queue_reload(&mut self, id: DocId, path: PathBuf, watched: Option<(FileStamp, Arc<Vec<u8>>)>, manual: bool) {
+        let Some(doc) = self.session.get(id) else { return };
+        let has_unsaved = self.views.iter().enumerate().any(|(i, v)| v.id == id && self.has_unsaved_work(i));
+        let password = match self.session.reload_password(id) {
+            Ok(password) => password.map(zeroize::Zeroizing::new),
+            Err(e) if manual => {
+                let name = doc.name.clone();
+                self.notify_fmt("Couldn't reload {name}: {e}", &[("name", &name), ("e", &e.to_string())]);
+                return;
+            }
+            Err(_) => {
+                for view in self.views.iter_mut().filter(|v| v.id == id) {
+                    view.disk_changed = true;
+                }
+                return;
+            }
+        };
+        let token = self.next_open_token.wrapping_add(1);
+        self.next_open_token = token;
+        let revision = doc.edit_generation();
+        let (name, document_path, saved) = (doc.name.clone(), doc.path.clone(), doc.saved_bytes());
+        let context = self.session.open_context();
+        let read_path = path.clone();
+        let open_password = password.clone();
+        self.pending_reloads.insert(id, PendingReload { token, revision, path, password, manual });
+        self.reload_jobs.submit(id, Priority::VISIBLE, move |_| {
+            let (stamp, bytes) = match watched {
+                Some((stamp, bytes)) => (Some(stamp), Ok(bytes)),
+                None => (FileStamp::at(&read_path), std::fs::read(&read_path).map(Arc::new)),
+            };
+            let kind = match bytes {
+                Err(e) => ReloadKind::ReadFailed(e.to_string()),
+                // Finder metadata changes can make the watch deliver identical bytes.
+                Ok(bytes) if !manual && bytes.as_slice() == saved.as_slice() => ReloadKind::Unchanged,
+                Ok(_) if !manual && has_unsaved => ReloadKind::NeedsConfirmation,
+                Ok(bytes) => {
+                    let password = open_password.as_deref().map(String::as_str);
+                    ReloadKind::Prepared(context.prepare_open(name, document_path, bytes, password).map_err(|e| e.to_string()))
+                }
+            };
+            ReloadResult { token, stamp, kind }
+        });
+        if manual || !has_unsaved {
+            notices::set_progress(self, ProgressKey::Reload(id), ProgressNotice {
+                label: tl!("Reading replacement PDF").to_string(),
+                fraction: 0.0,
+                cancellable: false,
+            });
+        }
+    }
+
+    /// Apply only the latest reply for this path and revision, after any modal dialog closes.
+    fn apply_reload(&mut self, ctx: &egui::Context, id: DocId, result: ReloadResult) {
+        if self.pending_reloads.get(&id).is_none_or(|p| p.token != result.token) {
             return;
         }
-        if self.has_unsaved_work(i) {
-            if let Some(view) = self.views.get_mut(i) {
+        let Some(pending) = self.pending_reloads.remove(&id) else { return };
+        notices::end_progress(self, ProgressKey::Reload(id));
+        let Some(doc) = self.session.get(id) else { return };
+        if doc.path.as_deref().map(Path::new) != Some(pending.path.as_path()) || (!pending.manual && !self.reload_changed_files) {
+            return;
+        }
+        if FileStamp::at(&pending.path) != result.stamp {
+            if pending.manual {
+                self.notify_tr("The file changed again while it was being read. Reload again to open the latest version.");
+            }
+            return;
+        }
+        let name = doc.name.clone();
+        if matches!(&result.kind, ReloadKind::Unchanged) {
+            if doc.edit_generation() == pending.revision {
+                self.watch.known_as(id, &pending.path, result.stamp);
+            }
+            return;
+        }
+        let has_work = self.views.iter().enumerate().any(|(i, v)| {
+            v.id == id && if pending.manual { self.has_unsaved_typing(i) } else { self.has_unsaved_work(i) }
+        });
+        let skipped_dirty = matches!(&result.kind, ReloadKind::NeedsConfirmation);
+        if has_work || skipped_dirty || doc.edit_generation() != pending.revision {
+            for view in self.views.iter_mut().filter(|v| v.id == id) {
                 view.disk_changed = true;
             }
+            if pending.manual {
+                self.notify_tr("The document has newer edits or text being typed. Finish typing before reloading again.");
+            }
             return;
         }
-        match change.bytes {
-            Some(bytes) => self.reload_view(ctx, i, bytes),
-            // The watch reads every change whole (`document_watch`); one reported by its stamp
-            // alone is read here.
-            None => self.reload_from_disk(ctx, change.key),
+        if pending.manual && !matches!(&result.kind, ReloadKind::ReadFailed(_)) {
+            self.watch.known_as(id, &pending.path, result.stamp);
         }
-    }
-
-    /// The notice bar's Reload: read the file now and replace the document, unsaved changes and
-    /// all.
-    fn reload_from_disk(&mut self, ctx: &egui::Context, doc: DocId) {
-        let Some(i) = self.views.iter().position(|v| v.id == doc) else { return };
-        let Some(path) = self.session.get(doc).and_then(|d| d.path.clone()) else { return };
-        let path = Path::new(&path);
-        // Taken before reading: a write that lands after the read is found as a new version.
-        let stamp = FileStamp::at(path);
-        match std::fs::read(path) {
-            Ok(bytes) => {
-                self.watch.known_as(doc, path, stamp);
-                self.reload_view(ctx, i, Arc::new(bytes));
+        let replacement = match result.kind {
+            ReloadKind::Unchanged | ReloadKind::NeedsConfirmation => return,
+            ReloadKind::ReadFailed(e) => {
+                self.notify_fmt("Couldn't read {name}: {e}", &[("name", &name), ("e", &e)]);
+                return;
             }
-            Err(e) => {
-                let name = self.session.get(doc).map(|d| d.name.clone()).unwrap_or_default();
-                self.notify_fmt("Couldn't read {name}: {e}", &[("name", &name), ("e", &e.to_string())]);
-            }
-        }
-    }
-
-    /// Open `bytes` in place of tab `i`'s document, keeping the tab and the reader's place. A
-    /// version that can't be opened leaves the document as it was, and says so. The one place a
-    /// reload resets what the view holds about the old version.
-    fn reload_view(&mut self, ctx: &egui::Context, i: usize, bytes: Arc<Vec<u8>>) {
-        let Some(id) = self.views.get(i).map(|v| v.id) else { return };
-        match self.session.reload(id, bytes) {
+            ReloadKind::Prepared(result) => result.and_then(|prepared| {
+                // Unlocking changes which password may be used without changing the edit generation.
+                let password = self.session.reload_password(id).map_err(|e| e.to_string())?;
+                if password.as_deref() != pending.password.as_deref().map(String::as_str) {
+                    return Err("the document's permissions changed while reloading".into());
+                }
+                self.session.commit_reload(id, prepared).map_err(|e| e.to_string())
+            }),
+        };
+        match replacement {
             Ok(()) => {
                 // Whatever was unsaved is gone, so there is nothing left to recover, and no
                 // signature placed since the last save is left to ask about locking (#2149).
                 self.forget_recovery(id);
                 self.placed_signatures.remove(&id);
-                if let (Some(view), Some(doc)) = (self.views.get_mut(i), self.session.get(id)) {
-                    view.document_replaced(ctx, &doc.info);
+                if let Some(doc) = self.session.get(id) {
+                    for view in self.views.iter_mut().filter(|v| v.id == id) {
+                        view.document_replaced(ctx, &doc.info);
+                    }
                 }
                 // What the form's scripts said while it opened, as on opening.
                 let out = self.session.take_js_output(id);
                 self.handle_js(ctx, id, out);
             }
             Err(e) => {
-                let name = self.session.get(id).map(|d| d.name.clone()).unwrap_or_default();
-                self.notify_fmt("Couldn't reload {name}: {e}", &[("name", &name), ("e", &e.to_string())]);
+                self.notify_fmt("Couldn't reload {name}: {e}", &[("name", &name), ("e", &e)]);
             }
         }
     }
@@ -313,5 +406,47 @@ mod tests {
         assert_eq!(d.info.pages.len(), 2, "the stale version was not applied over the saved one");
         assert!(d.can_undo().is_some(), "the saved document and its history stay");
         assert_eq!(std::fs::read(&path).unwrap(), d.saved_bytes().as_slice(), "C is still on disk");
+    }
+
+    #[test]
+    fn another_edit_invalidates_a_save_before_publication() {
+        let original = fixture(2);
+        let (_dir, path) = TempDir::new("save-worker-revision", &original);
+        let mut r = Rig::new(&path);
+        let ctx = r.h.ctx.clone();
+        let app = r.app();
+        app.background_saves = true;
+        let id = app.views[0].id;
+        app.session.apply(id, lantern_pdf_engine::Edit::SetInfo { key: "Title".into(), value: "First title".into() }).unwrap();
+        app.request_save(&ctx, SaveTarget::InPlace);
+        r.jobs.run_all();
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        r.app().session.apply(id, lantern_pdf_engine::Edit::SetInfo { key: "Title".into(), value: "Latest title".into() }).unwrap();
+        r.steps(4);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert!(r.doc().dirty);
+
+        r.app().request_save(&ctx, SaveTarget::InPlace);
+        r.steps(5);
+        assert!(!r.doc().dirty);
+        assert_eq!(std::fs::read(&path).unwrap(), r.doc().saved_bytes().as_slice());
+    }
+
+    #[test]
+    fn a_watched_reload_is_dropped_after_an_edit() {
+        let (_dir, path) = TempDir::new("reload-worker-revision", &fixture(2));
+        let mut r = Rig::new(&path);
+        let ctx = r.h.ctx.clone();
+        let id = r.app().views[0].id;
+        rebuild(&path, &fixture(3), 1);
+        r.app().watch_files(&ctx);
+        r.app().watch_files(&ctx);
+        assert!(r.app().pending_reloads.contains_key(&id));
+        r.jobs.run_all();
+        r.app().session.apply(id, lantern_pdf_engine::Edit::RotatePages { pages: vec![0], degrees: 90 }).unwrap();
+        r.steps(3);
+        assert_eq!(r.doc().info.pages.len(), 2);
+        assert!(r.doc().dirty);
+        assert!(r.app().views[0].disk_changed);
     }
 }

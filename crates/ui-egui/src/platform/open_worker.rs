@@ -19,9 +19,8 @@ pub(crate) enum Input {
 }
 
 pub(crate) enum ResultKind {
-    Conversion(Arc<Vec<u8>>),
-    /// An Office document LibreOffice converted here, off the frame thread, or why it couldn't.
-    Converted(Result<Arc<Vec<u8>>, String>),
+    /// A native import converted to PDF and prepared for an unsaved tab.
+    Converted(Box<Result<PreparedDocument, String>>),
     Prepared {
         bytes: Arc<Vec<u8>>,
         result: Box<Result<PreparedDocument, OpenError>>,
@@ -86,11 +85,19 @@ fn prepare(job: Job, cancel: &Cancel) -> ResultKind {
     if cancel.is_cancelled() {
         return ResultKind::Failed("the open was cancelled".into());
     }
-    match lantern_pdf_engine::source_kind(&job.name, &bytes) {
-        Some(SourceKind::Image | SourceKind::Text) => return ResultKind::Conversion(bytes),
-        // LibreOffice takes seconds: it runs here, and the frame thread only opens the result.
-        Some(SourceKind::Office) => return ResultKind::Converted(lantern_pdf_engine::office_to_pdf(&job.name, &bytes).map_err(|e| e.to_string())),
-        Some(SourceKind::Pdf) | None => {}
+    if let Some(kind @ (SourceKind::Image | SourceKind::Text | SourceKind::Office)) = lantern_pdf_engine::source_kind(&job.name, &bytes) {
+        let created = match kind {
+            SourceKind::Office => lantern_pdf_engine::office_to_pdf(&job.name, &bytes),
+            _ => lantern_pdf_engine::Session::new().convert_to_pdf(&job.name, &bytes).map(|(_, pdf)| pdf),
+        };
+        let result = created.map_err(|e| e.to_string()).and_then(|pdf| {
+            if cancel.is_cancelled() {
+                return Err("the open was cancelled".into());
+            }
+            let name = crate::workflows::create_ui::converted_name(&job.name);
+            job.context.prepare_open(name, None, pdf, None).map_err(|e| e.to_string())
+        });
+        return ResultKind::Converted(Box::new(result));
     }
     let password = job.password.as_deref().map(String::as_str);
     let result = job.context.prepare_open(job.name, job.path, bytes.clone(), password);

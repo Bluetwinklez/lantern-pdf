@@ -533,7 +533,7 @@ impl LanternPdfApp {
             Some(crate::canvas::ViewAction::InsertFromFileAt(at)) => self.insert_from_file_at(Some(at)),
             Some(crate::canvas::ViewAction::ReplacePages) => self.replace_pages_dialog(),
             Some(crate::canvas::ViewAction::Save) => {
-                self.save_active(ctx, SaveTarget::InPlace);
+                self.request_save(ctx, SaveTarget::InPlace);
             }
             Some(crate::canvas::ViewAction::Extract) => self.open_extract(ctx),
             Some(crate::canvas::ViewAction::Split) => self.open_split(ctx, false),

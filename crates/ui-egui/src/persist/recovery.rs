@@ -16,15 +16,88 @@
 use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::SystemTime;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Arc, Mutex, atomic::{AtomicU8, Ordering}};
 
 #[cfg(not(target_arch = "wasm32"))]
-use lantern::platform::autosave::{AutosaveDoc, RecoveryEntry, SettingsMode, adopt_legacy_recovery, recovery_dir};
+use lantern::platform::autosave::{AutosaveDoc, RecoveryEntry, RecoveryMeta, RecoveryStore, SettingsMode, adopt_legacy_recovery, recovery_dir};
 use lantern::ui::dialog::{DialogResult, RecoveredDocument, RecoveryAnswer, RecoveryDialog};
 
 use crate::LanternPdfApp;
 
 /// How often unsaved changes are written to the recovery folder.
 pub const AUTOSAVE_SECS: f64 = 60.0;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct RecoveryWrite {
+    revision: u64,
+    state: AtomicU8,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl RecoveryWrite {
+    const PENDING: u8 = 0;
+    const WRITING: u8 = 1;
+    const COMPLETE: u8 = 2;
+    const DISCARD: u8 = 3;
+    const SUPERSEDED: u8 = 4;
+
+    fn new(revision: u64) -> Self {
+        Self { revision, state: AtomicU8::new(Self::PENDING) }
+    }
+
+    fn begin(&self) -> bool {
+        self.state.compare_exchange(Self::PENDING, Self::WRITING, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    }
+
+    /// If a write is in progress its worker removes the files after publishing them.
+    fn discard_here(&self) -> bool {
+        matches!(self.state.swap(Self::DISCARD, Ordering::AcqRel), Self::PENDING | Self::COMPLETE | Self::SUPERSEDED)
+    }
+
+    fn discarded_during_write(&self) -> bool {
+        self.state.swap(Self::COMPLETE, Ordering::AcqRel) == Self::DISCARD
+    }
+
+    fn supersede_if_pending(&self) {
+        let _ = self.state.compare_exchange(Self::PENDING, Self::SUPERSEDED, Ordering::AcqRel, Ordering::Acquire);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct RecoveryDone {
+    write: Arc<RecoveryWrite>,
+    stage: RecoveryStage,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+enum RecoveryStage {
+    Prepared(Result<lantern_pdf_engine::RecoverySnapshot, String>),
+    Written(Result<(), String>),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_snapshot(
+    store: &RecoveryStore,
+    snap: lantern_pdf_engine::RecoverySnapshot,
+    revision: u64,
+) -> Result<(), String> {
+    let meta = RecoveryMeta {
+        name: snap.name,
+        original: snap.path.map(PathBuf::from),
+        extension: "pdf".into(),
+        revision,
+        protected: snap.encrypted,
+    };
+    store.write(snap.doc.0, &meta, &snap.bytes).map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn discard_copy(store: &RecoveryStore, id: u64) {
+    if let Err(e) = store.discard(id) {
+        log::warn!("couldn't remove a recovery copy: {e}");
+    }
+}
 
 /// The folder an earlier Lantern PDF kept its recovery entries in (the portable data folder's
 /// `Recovery`, else `~/Library/Application Support/Lantern PDF/Recovery` on macOS,
@@ -89,46 +162,169 @@ impl LanternPdfApp {
     /// snapshot must replace an older one).
     pub fn autosave_now(&mut self) {
         self.autosave.autosave_now();
-        self.autosave_pass(web_time::Instant::now());
-    }
-
-    /// Decide what is due at `now` and write it. Whatever the timer stops tracking (a saved,
-    /// undone-clean or closed document) loses its copy.
-    fn autosave_pass(&mut self, now: web_time::Instant) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let Some(store) = self.recovery.clone() else { return };
-            let docs: Vec<AutosaveDoc> =
-                self.session.autosave_docs().map(|(id, revision, dirty)| AutosaveDoc { id: id.0, revision, dirty }).collect();
-            let due = self.autosave.due(now, docs.iter().cloned());
-            for id in due.discard {
-                if let Err(e) = store.discard(id) {
-                    log::warn!("couldn't remove a recovery copy: {e}");
+            // The frame-panic and redaction paths need the copy on disk before returning.
+            let serial = self.recovery_serial.clone();
+            let _write = serial.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let _cancelled = self.recovery_jobs.reprioritize(|_, _| None);
+            for (id, _) in self.recovery_writes.drain() {
+                self.autosave.forget(id);
+                if !self.session.get(lantern_pdf_engine::DocId(id)).is_some_and(|doc| doc.dirty)
+                    && let Some(store) = &self.recovery
+                {
+                    discard_copy(store, id);
                 }
             }
-            for id in due.save {
-                let revision = docs.iter().find(|d| d.id == id).map_or(0, |d| d.revision);
-                let result = match self.session.recovery_snapshot(lantern_pdf_engine::DocId(id)) {
-                    Some(snap) => {
-                        let meta = lantern::platform::autosave::RecoveryMeta {
-                            name: snap.name,
-                            original: snap.path.map(PathBuf::from),
-                            extension: "pdf".into(),
-                            revision,
-                            protected: snap.encrypted,
-                        };
-                        store.write(id, &meta, &snap.bytes).map_err(|e| e.to_string())
-                    }
-                    None => Err("the document could not be copied without its password fields".to_string()),
-                };
-                // A failure leaves the document due again at the next interval.
-                if let Some(message) = self.autosave.finished(id, revision, result) {
-                    log::warn!("{message}");
+            self.recovery_progress();
+            self.autosave_pass(web_time::Instant::now(), true);
+        }
+    }
+
+    /// Decide what is due at `now` and dispatch it. Whatever the timer stops tracking (a saved,
+    /// undone-clean or closed document) loses its copy.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn autosave_pass(&mut self, now: web_time::Instant, immediate: bool) {
+        let Some(store) = self.recovery.clone() else { return };
+        let docs: Vec<AutosaveDoc> =
+            self.session.autosave_docs().map(|(id, revision, dirty)| AutosaveDoc { id: id.0, revision, dirty }).collect();
+        for doc in &docs {
+            if doc.dirty && let Some(write) = self.recovery_writes.get(&doc.id) && write.revision != doc.revision {
+                write.supersede_if_pending();
+            }
+        }
+        let due = self.autosave.due(now, docs.iter().cloned());
+        let before = self.recovery_batch;
+        for id in due.discard {
+            self.discard_recovery_copy(id);
+        }
+        for id in due.save {
+            let revision = docs.iter().find(|d| d.id == id).map_or(0, |d| d.revision);
+            if self.recovery_writes.contains_key(&id) {
+                // An undone-clean revision can become dirty again while its obsolete write
+                // is still cleaning up. Leave this revision due for the next interval.
+                self.autosave.forget(id);
+                continue;
+            }
+            let Some(source) = self.session.recovery_source(lantern_pdf_engine::DocId(id)) else {
+                self.finish_autosave(id, revision, Err("the document is no longer available".into()));
+                continue;
+            };
+            if immediate {
+                let result = source.prepare().ok_or_else(|| "the document could not be copied without its password fields".to_string())
+                    .and_then(|snap| write_snapshot(&store, snap, revision));
+                self.finish_autosave(id, revision, result);
+                continue;
+            }
+            let write = Arc::new(RecoveryWrite::new(revision));
+            self.recovery_writes.insert(id, write.clone());
+            self.recovery_batch += 1;
+            self.recovery_jobs.submit(id, lantern::host::queue::Priority::BACKGROUND, move |_| {
+                let result = lantern_pdf_engine::guard(|| source.prepare())
+                    .and_then(|snap| snap.ok_or_else(|| "the document could not be copied without its password fields".to_string()));
+                RecoveryDone { write, stage: RecoveryStage::Prepared(result) }
+            });
+        }
+        if self.recovery_batch != before {
+            self.recovery_progress();
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_autosaves(&mut self) {
+        let Some(store) = self.recovery.clone() else { return };
+        let mut changed = false;
+        while let Some(done) = self.recovery_jobs.try_recv() {
+            let id = done.key;
+            let RecoveryDone { write, stage } = done.result;
+            if self.recovery_writes.get(&id).is_none_or(|current| !Arc::ptr_eq(current, &write)) {
+                continue;
+            }
+            let revision = write.revision;
+            let current = self.session.get(lantern_pdf_engine::DocId(id)).is_some_and(|doc| doc.dirty && doc.edit_generation() == revision)
+                && write.state.load(Ordering::Acquire) == RecoveryWrite::PENDING;
+            let result = match stage {
+                RecoveryStage::Prepared(Ok(snap)) if current => {
+                    self.publish_recovery(id, snap, write, store.clone());
+                    continue;
+                }
+                // Record the superseded revision with the timer so its newer revision is due
+                // next interval. No bytes from this preparation reached disk.
+                RecoveryStage::Prepared(Ok(_)) => Ok(()),
+                RecoveryStage::Prepared(Err(e)) | RecoveryStage::Written(Err(e)) => Err(e),
+                RecoveryStage::Written(Ok(())) => Ok(()),
+            };
+            self.recovery_writes.remove(&id);
+            self.finish_autosave(id, revision, result);
+            changed = true;
+        }
+        if changed {
+            self.recovery_progress();
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn publish_recovery(
+        &self,
+        id: u64,
+        snap: lantern_pdf_engine::RecoverySnapshot,
+        write: Arc<RecoveryWrite>,
+        store: Arc<RecoveryStore>,
+    ) {
+        let serial: Arc<Mutex<()>> = self.recovery_serial.clone();
+        self.recovery_jobs.submit(id, lantern::host::queue::Priority::BACKGROUND, move |cancel| {
+            let _guard = serial.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let result = if cancel.is_cancelled() || !write.begin() {
+                Ok(())
+            } else {
+                let result = lantern_pdf_engine::guard(|| write_snapshot(&store, snap, write.revision)).and_then(|r| r);
+                if write.discarded_during_write() {
+                    discard_copy(&store, id);
+                }
+                result
+            };
+            RecoveryDone { write, stage: RecoveryStage::Written(result) }
+        });
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn recovery_progress(&mut self) {
+        use crate::notices::{ProgressKey, ProgressNotice, end_progress, set_progress};
+        if self.recovery_batch == 0 {
+            return;
+        }
+        let remaining = self.recovery_writes.len();
+        if remaining == 0 {
+            self.recovery_batch = 0;
+            end_progress(self, ProgressKey::Autosave);
+        } else {
+            let done = self.recovery_batch.saturating_sub(remaining);
+            let fraction = done as f32 / self.recovery_batch as f32;
+            set_progress(self, ProgressKey::Autosave, ProgressNotice {
+                label: tl!("Writing recovery copies").to_string(),
+                fraction,
+                cancellable: false,
+            });
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn finish_autosave(&mut self, id: u64, revision: u64, result: Result<(), String>) {
+        if let Some(message) = self.autosave.finished(id, revision, result) {
+            log::warn!("{message}");
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn discard_recovery_copy(&mut self, id: u64) {
+        if let Some(store) = &self.recovery {
+            match self.recovery_writes.get(&id) {
+                Some(write) if !write.discard_here() => {}
+                _ => {
+                    discard_copy(store, id);
                 }
             }
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = now;
     }
 
     /// Drop a document's recovery entry (it was saved, discarded or closed).
@@ -138,11 +334,7 @@ impl LanternPdfApp {
         self.recovered_paths.remove(&doc);
         self.autosave.forget(doc.0);
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(store) = &self.recovery
-            && let Err(e) = store.discard(doc.0)
-        {
-            log::warn!("couldn't remove a recovery copy: {e}");
-        }
+        self.discard_recovery_copy(doc.0);
     }
 
     /// Replace a document's recovery snapshot with its current state now. After an edit that takes
@@ -162,7 +354,8 @@ impl LanternPdfApp {
         if self.recovery.is_none() {
             return;
         }
-        self.autosave_pass(now);
+        self.poll_autosaves();
+        self.autosave_pass(now, false);
         // An idle native window has no input-driven frames: wake it at the timer's deadline,
         // which exists only while a changed document waits for its write.
         if let Some(deadline) = self.autosave.deadline() {
@@ -297,19 +490,18 @@ impl LanternPdfApp {
     /// Clean shutdown: documents were saved or discarded, so nothing needs recovering.
     pub fn shutdown_recovery(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        if self.first_dirty().is_none()
-            && let Some(store) = &self.recovery
-        {
-            for view in &self.views {
-                if let Err(e) = store.discard(view.id.0) {
-                    log::warn!("couldn't remove a recovery copy: {e}");
-                }
+        if self.first_dirty().is_none() && self.recovery.is_some() {
+            let ids: Vec<_> = self.views.iter().map(|view| view.id.0).chain(self.recovery_writes.keys().copied()).collect();
+            for id in ids {
+                self.discard_recovery_copy(id);
             }
+            // Only during shutdown, let a write already committing its files finish cleanup.
+            let _write = self.recovery_serial.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         }
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod idle_tests {
     use super::*;
     use std::path::Path;
@@ -425,7 +617,7 @@ mod idle_tests {
     #[test]
     fn second_edit_after_autosave_schedules_next_deadline_and_updates_snapshot() {
         let dir = TestDir::new();
-        let (mut app, ..) = app_in(Some(&dir.path().join("recovery")));
+        let (mut app, _, jobs) = app_in(Some(&dir.path().join("recovery")));
         let folder = dir.path().join("recovery");
         let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
         let id = app.session.open_new("Untitled.pdf", bytes).unwrap();
@@ -433,6 +625,10 @@ mod idle_tests {
         let base = web_time::Instant::now();
         frame(&mut app, &ctx, base);
         frame(&mut app, &ctx, base + Duration::from_secs(60));
+        assert!(copies(&folder).is_empty(), "the frame only queues the write");
+        jobs.run_all();
+        frame(&mut app, &ctx, base + Duration::from_secs(60));
+        jobs.run_all();
         let entries = copies(&folder);
         assert_eq!(entries.len(), 1);
         let copy = entries[0].clone();
@@ -452,6 +648,9 @@ mod idle_tests {
         frame(&mut app, &ctx, base + Duration::from_secs(119));
         assert_eq!(std::fs::read(&copy).unwrap(), first);
         frame(&mut app, &ctx, base + Duration::from_secs(120));
+        jobs.run_all();
+        frame(&mut app, &ctx, base + Duration::from_secs(120));
+        jobs.run_all();
         assert_eq!(copies(&folder), std::slice::from_ref(&copy), "the same document replaces its existing snapshot");
         let second = std::fs::read(&copy).unwrap();
         assert_ne!(second, first);
@@ -463,6 +662,40 @@ mod idle_tests {
             delay = frame(&mut app, &ctx, base + Duration::from_secs(121));
         }
         assert_eq!(delay, Duration::MAX, "the second snapshot also lets the window sleep");
+    }
+
+    #[test]
+    fn closing_before_the_worker_starts_drops_the_recovery_write() {
+        let dir = TestDir::new();
+        let folder = dir.path().join("recovery");
+        let (mut app, _, jobs) = app_in(Some(&folder));
+        let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
+        let id = app.session.open_new("Untitled.pdf", bytes).unwrap();
+        let ctx = egui::Context::default();
+        let base = web_time::Instant::now();
+        frame(&mut app, &ctx, base);
+        frame(&mut app, &ctx, base + Duration::from_secs(60));
+        app.forget_recovery(id);
+        jobs.run_all();
+        app.poll_autosaves();
+        assert!(copies(&folder).is_empty());
+    }
+
+    #[test]
+    fn only_the_writer_discards_a_copy_during_publication() {
+        let write = RecoveryWrite::new(1);
+        assert!(write.begin());
+        assert!(!write.discard_here());
+        assert!(!write.discard_here());
+        assert!(write.discarded_during_write());
+    }
+
+    #[test]
+    fn a_superseded_recovery_write_cannot_publish() {
+        let write = RecoveryWrite::new(1);
+        write.supersede_if_pending();
+        assert!(!write.begin());
+        assert!(write.discard_here(), "discard still removes the previous recovery copy");
     }
 
     /// Check that a clean document and a document with recovery disabled never schedule an autosave.
@@ -489,7 +722,7 @@ mod idle_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod sidecar_tests {
     use super::idle_tests::{TestDir, app_in};
 

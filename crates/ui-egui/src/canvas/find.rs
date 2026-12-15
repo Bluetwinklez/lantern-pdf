@@ -1,5 +1,7 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 // PLAN: the `lantern` dependency in crates/ui-egui/Cargo.toml needs the `text` feature for `lantern::text` (owner: pdf-hub-w1).
+use std::collections::BTreeSet;
+
 use lantern::behavior::kurbo::Point;
 use lantern::behavior::overlay::Align;
 use lantern::pages::ui::TextMark;
@@ -26,6 +28,111 @@ pub struct Find {
     /// Find and replace (in Edit text mode): the Replace row shows, with what replaces a match.
     pub replacing: bool,
     pub replacement: String,
+    pub(super) pages: SearchPages,
+}
+
+/// A single walk around the document, with separately invalidated pages to revisit.
+#[derive(Default)]
+pub(super) struct SearchPages {
+    start: Option<usize>,
+    visited: usize,
+    invalid: BTreeSet<usize>,
+}
+
+impl SearchPages {
+    pub(super) fn next(&mut self, current: usize, count: usize) -> Option<usize> {
+        while let Some(page) = self.invalid.pop_first() {
+            if page < count {
+                return Some(page);
+            }
+        }
+        if self.visited >= count {
+            return None;
+        }
+        let start = *self.start.get_or_insert(current.min(count - 1));
+        let page = (start + self.visited) % count;
+        self.visited += 1;
+        Some(page)
+    }
+
+    pub(super) fn invalidate(&mut self, page: usize) {
+        self.invalid.insert(page);
+    }
+
+    pub(super) fn pending(&self, count: usize) -> bool {
+        self.visited < count || !self.invalid.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_walk_wraps_once_and_only_revisits_invalidated_pages() {
+        let mut search = SearchPages::default();
+        assert_eq!(search.next(3, 0), None);
+        assert_eq!(search.next(3, 5), Some(3));
+        let rest: Vec<_> = std::iter::from_fn(|| search.next(0, 5)).collect();
+        assert_eq!(rest, vec![4, 0, 1, 2]);
+        assert!(!search.pending(5));
+
+        search.invalidate(1);
+        search.invalidate(1);
+        assert!(search.pending(5));
+        assert_eq!(search.next(2, 5), Some(1));
+        assert_eq!(search.next(2, 5), None);
+
+        search = SearchPages::default();
+        assert_eq!(search.next(2, 3), Some(2), "a new document or query starts a fresh walk");
+    }
+
+    #[test]
+    fn visible_marks_refresh_for_page_range_and_current_match_changes() {
+        let mut find = Find::default();
+        find.matches.set_page(0, vec![1..2]);
+        find.matches.set_page(1, vec![4..6]);
+        let page = |index| super::super::PlacedPage::new(index, Rect::NOTHING, 1.0, (0.0, 0.0));
+        let mut cache = VisibleMarks::default();
+        let marks = cache.get(Some(&find), &[page(1)]);
+        assert_eq!(marks.len(), 1);
+        assert_eq!((marks[0].page, marks[0].glyphs.clone(), marks[0].current), (1, 4..6, false));
+
+        find.matches.pick(1);
+        assert!(cache.get(Some(&find), &[page(1)])[0].current);
+        find.matches.set_page(1, vec![6..7]);
+        assert_eq!(cache.get(Some(&find), &[page(1)])[0].glyphs, 6..7);
+        assert_eq!(cache.get(Some(&find), &[page(0)])[0].page, 0);
+        assert!(cache.get(None, &[page(0)]).is_empty());
+    }
+}
+
+/// The last visible set of marks. FindMatches keeps the index in page order, so drawing does
+/// two binary searches per visible page and reuses the markers until one of their inputs changes.
+#[derive(Default)]
+pub(super) struct VisibleMarks(Vec<TextMark>);
+
+impl VisibleMarks {
+    pub(super) fn get(&mut self, find: Option<&Find>, pages: &[super::PlacedPage]) -> &[TextMark] {
+        let Some(find) = find else {
+            self.0.clear();
+            return &self.0;
+        };
+        let matches = find.matches.matches();
+        let current = find.matches.current();
+        let visible = move || {
+            pages.iter().flat_map(move |placed| {
+                let start = matches.partition_point(|m| m.page < placed.page);
+                let end = matches.partition_point(|m| m.page <= placed.page);
+                (start..end).map(move |i| (&matches[i], current == Some(i)))
+            })
+        };
+        if !self.0.iter().map(|m| (m.page, &m.glyphs, m.current)).eq(visible().map(|(m, current)| (m.page, &m.range, current))) {
+            self.0.clear();
+            self.0.extend(visible().map(|(m, current)| TextMark::new(m.page, m.range.clone(), current)));
+        }
+        &self.0
+    }
 }
 
 impl Find {
@@ -57,6 +164,7 @@ impl DocView {
         let current = self.view.current;
         let Some(f) = self.find.as_mut() else { return };
         f.case_query = f.query.clone();
+        f.pages = SearchPages::default();
         // Refining the query keeps the page the reader started searching from, even when an
         // automatic choice has already scrolled them to a match.
         let from = f.matches.from().unwrap_or(current);

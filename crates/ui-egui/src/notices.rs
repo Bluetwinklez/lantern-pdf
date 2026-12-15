@@ -28,6 +28,14 @@ pub enum ProgressKey {
     ScanClean,
     /// Text recognition, one run or a batch.
     Ocr,
+    /// A PDF save.
+    Save,
+    /// A PDF reload.
+    Reload(crate::DocId),
+    /// Recovery snapshots.
+    Autosave,
+    /// Native file intake and import.
+    Open,
 }
 
 /// A background job's progress, shown on its card until the job is done.
@@ -59,6 +67,10 @@ pub fn title(key: ProgressKey) -> String {
         ProgressKey::Print => tl!("Printing").to_owned(),
         ProgressKey::ScanClean => tl!("Cleaning up scans").to_owned(),
         ProgressKey::Ocr => tl!("Recognizing text").to_owned(),
+        ProgressKey::Save => tl!("Saving").to_owned(),
+        ProgressKey::Reload(_) => tl!("Reloading").to_owned(),
+        ProgressKey::Autosave => tl!("Autosaving").to_owned(),
+        ProgressKey::Open => tl!("Opening").to_owned(),
     }
 }
 
@@ -183,7 +195,13 @@ fn route(app: &mut LanternPdfApp, end: &NoticeEnd) {
         ProgressKey::Ocr if app.ocr_batch.is_some() => app.cancel_ocr_batch(),
         ProgressKey::Ocr => app.cancel_ocr(),
         // These jobs offer no Cancel.
-        ProgressKey::Export | ProgressKey::Action | ProgressKey::Print => {}
+        ProgressKey::Export
+        | ProgressKey::Action
+        | ProgressKey::Print
+        | ProgressKey::Save
+        | ProgressKey::Reload(_)
+        | ProgressKey::Autosave
+        | ProgressKey::Open => {}
     }
 }
 

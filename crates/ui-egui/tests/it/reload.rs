@@ -100,26 +100,54 @@ fn app_with(jobs: Arc<lantern::host::ManualJobs>) -> LanternPdfApp {
     app
 }
 
-/// A window over `app_with` whose open job has run.
-fn harness_with(path: &str, setup: impl FnOnce(&mut LanternPdfApp) + 'static) -> Harness<'static, LanternPdfApp> {
+/// A window over `app_with` that runs queued work between frames.
+struct ReloadHarness {
+    window: Harness<'static, LanternPdfApp>,
+    jobs: Arc<lantern::host::ManualJobs>,
+}
+
+impl std::ops::Deref for ReloadHarness {
+    type Target = Harness<'static, LanternPdfApp>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.window
+    }
+}
+
+impl std::ops::DerefMut for ReloadHarness {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.window
+    }
+}
+
+impl ReloadHarness {
+    fn run_steps(&mut self, steps: usize) {
+        for _ in 0..steps {
+            self.jobs.run_all();
+            self.window.run_steps(1);
+        }
+    }
+}
+
+fn harness_with(path: &str, setup: impl FnOnce(&mut LanternPdfApp) + 'static) -> ReloadHarness {
     let path = path.to_owned();
     let jobs = Arc::new(lantern::host::ManualJobs::new());
     let queue = jobs.clone();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
+    let window = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
-            let mut app = app_with(jobs);
+            let mut app = app_with(queue);
             setup(&mut app);
             app.open_path(&path);
             app
         }
     });
-    queue.run_all();
+    let mut h = ReloadHarness { window, jobs };
     h.run_steps(4);
     h
 }
 
-fn harness(path: &str) -> Harness<'static, LanternPdfApp> {
+fn harness(path: &str) -> ReloadHarness {
     harness_with(path, |_| {})
 }
 
@@ -459,7 +487,7 @@ fn a_newer_version_found_as_the_dialog_closes_replaces_the_held_one() {
     let generation = |h: &Harness<'static, LanternPdfApp>| h.state().session.get(h.state().views[0].id).unwrap().edit_generation();
     let before = generation(&h);
     h.get_by_label("Cancel").click();
-    h.run_steps(2);
+    h.run_steps(3);
     assert_eq!((pages(&h), generation(&h) - before), (5, 1), "the held version is not loaded on the way");
 }
 

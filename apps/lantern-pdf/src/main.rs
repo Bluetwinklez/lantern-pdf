@@ -262,8 +262,6 @@ fn main() -> eframe::Result {
     if let Some(code) = lantern_pdf_platform::crypto_env::run_without_cpu_override() {
         std::process::exit(code);
     }
-    // aws-lc detects the CPU's features here, where it used to before `main` (`init_crypto`).
-    lantern_pdf_engine::sign::init_crypto();
     let Some(raw_args) = prepare_launch() else { return Ok(()) };
     // Windows: the update helper is a copy of this program started with `--finish-update`.
     #[cfg(windows)]

@@ -250,7 +250,13 @@ impl Session {
 
     /// Open freshly created bytes (combine / extract) as a new, unsaved document.
     pub fn open_new(&mut self, name: impl Into<String>, bytes: Arc<Vec<u8>>) -> Result<DocId, OpenError> {
-        let id = self.open(name, None, bytes, None)?;
+        let prepared = self.prepare_open(name, None, bytes, None)?;
+        Ok(self.commit_new(prepared))
+    }
+
+    /// Install a prepared conversion or creation as a new, unsaved document.
+    pub fn commit_new(&mut self, prepared: crate::PreparedDocument) -> DocId {
+        let id = self.commit_open(prepared);
         if let Some(d) = self.docs.iter_mut().find(|d| d.id == id) {
             d.dirty = true;
             if let Some(e) = d.editor.as_mut() {
@@ -259,7 +265,7 @@ impl Session {
             // Unsaved work with no edit yet still needs its first recovery snapshot.
             d.generation += 1;
         }
-        Ok(id)
+        id
     }
 
     /// Show or hide a layer (optional content group) for viewing. Returns `true` if it changed;

@@ -119,6 +119,8 @@ impl State {
 
 pub(super) struct WorkQueue {
     state: Mutex<State>,
+    #[cfg(not(target_arch = "wasm32"))]
+    result_wake: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     changed: Condvar,
     max_bytes: usize,
     max_count: usize,
@@ -126,11 +128,23 @@ pub(super) struct WorkQueue {
 
 impl Default for WorkQueue {
     fn default() -> Self {
-        Self { state: Mutex::default(), changed: Condvar::new(), max_bytes: RESULT_BYTES, max_count: RESULT_COUNT }
+        Self {
+            state: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            result_wake: Mutex::default(),
+            changed: Condvar::new(),
+            max_bytes: RESULT_BYTES,
+            max_count: RESULT_COUNT,
+        }
     }
 }
 
 impl WorkQueue {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn set_result_wake(&self, wake: impl Fn() + Send + Sync + 'static) {
+        *lock(&self.result_wake) = Some(Arc::new(wake));
+    }
+
     pub(super) fn replace(&self, requests: Vec<RenderRequest>) -> Vec<RenderRequest> {
         let mut state = lock(&self.state);
         if state.closed {
@@ -216,6 +230,13 @@ impl WorkQueue {
                 state.results.push_back(Completed { page, bytes, valid: tokens });
                 drop(state);
                 self.changed.notify_all();
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let wake = lock(&self.result_wake).clone();
+                    if let Some(wake) = wake {
+                        wake();
+                    }
+                }
                 return Ok(());
             }
             // The parser validity token can change independently of this queue. Bound the
@@ -320,6 +341,24 @@ mod tests {
             warnings: Vec::new(),
             millis: 0,
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn result_wake_reports_errors_and_ignores_obsolete_work() {
+        let q = WorkQueue::default();
+        let wakes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = wakes.clone();
+        q.set_result_wake(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+        });
+        q.replace(vec![req(1)]);
+        q.send(page(req(0), 0)).unwrap();
+        assert_eq!(wakes.load(Ordering::Relaxed), 0);
+        let mut failed = page(req(1), 0);
+        failed.error = Some("failed".into());
+        q.send(failed).unwrap();
+        assert_eq!(wakes.load(Ordering::Relaxed), 1);
     }
 
     #[test]

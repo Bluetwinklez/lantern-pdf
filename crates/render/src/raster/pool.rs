@@ -324,6 +324,18 @@ impl RenderPool {
         self.inline.is_some()
     }
 
+    /// Wake the consumer when a worker publishes a picture or a render error.
+    /// Install this before requesting work. Inline rendering returns its result directly.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_result_wake(&self, wake: impl Fn() + Send + Sync + 'static) {
+        self.shared.queue.set_result_wake(wake);
+    }
+
+    /// The consumer still checks the watchdog when a worker cannot publish a result.
+    pub fn watchdog_interval(&self) -> std::time::Duration {
+        self.stuck_after
+    }
+
     /// Snapshot the work counters collected by this pool.
     pub fn stats(&self) -> RenderStats {
         self.inline.as_ref().map_or_else(|| self.shared.stats.snapshot(), |renderer| renderer.borrow().stats())

@@ -183,6 +183,7 @@ impl LanternPdfApp {
         let host = Host::builder(APP_INFO).files(Arc::new(files)).i18n(i18n::host_catalogs()).build();
         let mut app = Self::with_host(Arc::new(host), services);
         app.file_panels = Some(panels);
+        app.background_saves = true;
         app
     }
 
@@ -253,6 +254,24 @@ impl LanternPdfApp {
             #[cfg(not(target_arch = "wasm32"))]
             // PLAN: assumed open_worker::queue(&Host, Wake) -> JobQueue<u64, ResultKind> (pdf-shell-w13).
             opens: open_worker::queue(&host, wake.clone()),
+            #[cfg(not(target_arch = "wasm32"))]
+            save_jobs: queue(&host, &wake, "lantern-pdf-save"),
+            #[cfg(not(target_arch = "wasm32"))]
+            background_saves: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            quit_after_save: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            reload_jobs: queue(&host, &wake, "lantern-pdf-reload"),
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_reloads: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            recovery_jobs: queue(&host, &wake, "lantern-pdf-autosave"),
+            #[cfg(not(target_arch = "wasm32"))]
+            recovery_writes: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            recovery_batch: 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            recovery_serial: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             named_destinations: queue(&host, &wake, "lantern-pdf-destinations"),
             #[cfg(not(target_arch = "wasm32"))]
@@ -803,6 +822,7 @@ impl LanternPdfApp {
         {
             self.poll_pending_opens(ctx);
             self.poll_pending_destinations();
+            self.poll_save_work(ctx);
         }
         self.check_restored_recent();
         // Showing a document hides the Combine files tab.

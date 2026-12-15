@@ -6,6 +6,10 @@ use std::sync::Arc;
 
 #[cfg(not(target_arch = "wasm32"))]
 use lantern::dialogs::save::{SaveDocument, SaveStep};
+#[cfg(not(target_arch = "wasm32"))]
+use lantern::host::queue::Priority;
+#[cfg(not(target_arch = "wasm32"))]
+use lantern::platform::watch::FileStamp;
 use lantern::host::{FileFilter, WriteIntent};
 #[cfg(target_arch = "wasm32")]
 use lantern::host::{PickId, PickRequest, Picked};
@@ -39,6 +43,19 @@ struct BrowserSave {
     bytes: Arc<Vec<u8>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) enum SaveWork {
+    Prepared(Result<lantern_pdf_engine::PreparedSave, String>),
+    Written(Result<(lantern_pdf_engine::PreparedSave, bool, Option<FileStamp>), String>),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct BackgroundSave {
+    path: PathBuf,
+    target: SaveTarget,
+    stamp: Option<FileStamp>,
+}
+
 /// What runs once a save has ended one way or the other, given the context of the pass it ends on.
 type SaveThen = Box<dyn FnOnce(&mut LanternPdfApp, &egui::Context)>;
 
@@ -51,6 +68,7 @@ pub struct PendingLock {
     /// What runs when the save does not happen after all.
     // PLAN: a cancelled Lock signatures dialog drops this without running it (`dialogs.rs`, pdf-hub-w2): run it there
     failed: SaveThen,
+    background: bool,
 }
 
 /// The save under way. The framework's save flow runs one at a time, so one slot holds what the
@@ -72,6 +90,10 @@ pub struct PendingSave {
     /// The changed-on-disk question on screen, answered in [`LanternPdfApp::save_flow_pass`].
     #[cfg(not(target_arch = "wasm32"))]
     prompt: Option<DialogId>,
+    #[cfg(not(target_arch = "wasm32"))]
+    background: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    work: Option<BackgroundSave>,
     /// The browser's save picker, on the web.
     #[cfg(target_arch = "wasm32")]
     browser: Option<BrowserSave>,
@@ -82,7 +104,12 @@ impl PendingSave {
     /// stay the version the user was asked about until the save takes the answer.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn asking(&self) -> bool {
-        self.prompt.is_some()
+        self.prompt.is_some() || self.work.is_some()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn writing(&self) -> bool {
+        self.work.is_some()
     }
 }
 
@@ -99,7 +126,20 @@ impl LanternPdfApp {
     /// to ask (where to save, or whether to replace a file changed on disk) it returns `false`
     /// and saves on a later pass, once the user has answered.
     pub fn save_view(&mut self, ctx: &egui::Context, index: usize, target: SaveTarget) -> bool {
-        self.save_then(ctx, index, target, |_, _| {}, |_, _| {})
+        self.save_with(ctx, index, target, false, |_, _| {}, |_, _| {})
+    }
+
+    fn use_background_saves(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.background_saves;
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    pub(crate) fn request_save(&mut self, ctx: &egui::Context, target: SaveTarget) {
+        if let Some(index) = self.active {
+            self.save_with(ctx, index, target, self.use_background_saves(), |_, _| {}, |_, _| {});
+        }
     }
 
     /// [`Self::save_view`], then `after` once the document is written: now, or on a later pass
@@ -111,6 +151,18 @@ impl LanternPdfApp {
         ctx: &egui::Context,
         index: usize,
         target: SaveTarget,
+        after: impl FnOnce(&mut Self, &egui::Context) + 'static,
+        failed: impl FnOnce(&mut Self, &egui::Context) + 'static,
+    ) -> bool {
+        self.save_with(ctx, index, target, self.use_background_saves(), after, failed)
+    }
+
+    fn save_with(
+        &mut self,
+        ctx: &egui::Context,
+        index: usize,
+        target: SaveTarget,
+        background: bool,
         after: impl FnOnce(&mut Self, &egui::Context) + 'static,
         failed: impl FnOnce(&mut Self, &egui::Context) + 'static,
     ) -> bool {
@@ -139,7 +191,7 @@ impl LanternPdfApp {
             && !signed
             && !answered
         {
-            crate::dialogs::signature::ask_lock(self, PendingLock { id, target, after: Box::new(after), failed: Box::new(failed) });
+            crate::dialogs::signature::ask_lock(self, PendingLock { id, target, after: Box::new(after), failed: Box::new(failed), background });
             return false;
         }
         let Some(doc) = self.session.get(id) else {
@@ -169,6 +221,10 @@ impl LanternPdfApp {
             redactions: (redacted, unredacted),
             #[cfg(not(target_arch = "wasm32"))]
             prompt: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            background,
+            #[cfg(not(target_arch = "wasm32"))]
+            work: None,
             #[cfg(target_arch = "wasm32")]
             browser: None,
         };
@@ -390,12 +446,13 @@ impl LanternPdfApp {
         if let Some(asked) = asked
             && let Some(index) = self.views.iter().position(|v| v.id == id && (v.redactions_applied > 0, restores_saved_redactions(v)) != asked)
         {
-            let (after, failed) = self.pending_save.take().map(|p| (p.after, p.failed)).unwrap_or_default();
+            let (after, failed, background) = self.pending_save.take().map(|p| (p.after, p.failed, p.background)).unwrap_or_default();
             let _ = self.save_flow.cancel(self.host.files());
-            return self.save_then(
+            return self.save_with(
                 ctx,
                 index,
                 SaveTarget::As,
+                background,
                 move |app, ctx| {
                     if let Some(after) = after {
                         after(app, ctx);
@@ -408,7 +465,18 @@ impl LanternPdfApp {
                 },
             );
         }
+        if self.pending_save.as_ref().is_some_and(|p| p.key == id && p.background) {
+            if !self.queue_save_work(ctx, id, path, target) {
+                self.complete_save_step(ctx, id, false);
+            }
+            return false;
+        }
         let saved = self.save_doc_to(ctx, id, path, target);
+        self.complete_save_step(ctx, id, saved)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn complete_save_step(&mut self, ctx: &egui::Context, id: DocId, saved: bool) -> bool {
         if !saved {
             self.save_flow.failed(&id);
         }
@@ -420,7 +488,108 @@ impl LanternPdfApp {
         } else if let Some(failed) = pending.and_then(|p| p.failed) {
             failed(self, ctx);
         }
+        if std::mem::take(&mut self.quit_after_save) {
+            self.request_quit(ctx);
+        }
         saved
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn queue_save_work(&mut self, ctx: &egui::Context, id: DocId, path: &Path, target: SaveTarget) -> bool {
+        let stamp = FileStamp::at(path);
+        let dest = path.to_string_lossy();
+        let Some((name, full)) = self.begin_document_save(ctx, id, target, Some(&dest)) else { return false };
+        let snapshot = match self.session.save_snapshot(id) {
+            Ok(snapshot) => snapshot,
+            Err(e) => {
+                self.notify_fmt("Couldn't save {name}: {e}", &[("name", &name), ("e", &e.to_string())]);
+                return false;
+            }
+        };
+        let Some(pending) = self.pending_save.as_mut().filter(|p| p.key == id) else { return false };
+        pending.work = Some(BackgroundSave { path: path.to_owned(), target, stamp });
+        self.save_jobs.submit(id, Priority::VISIBLE, move |_| {
+            let prepared = lantern_pdf_engine::guard(|| snapshot.prepare(full))
+                .and_then(|r| r.map_err(|e| e.to_string()));
+            SaveWork::Prepared(prepared)
+        });
+        self.save_progress(tl!("Preparing PDF").to_string(), 0.0);
+        true
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn poll_save_work(&mut self, ctx: &egui::Context) {
+        use crate::notices::{self, ProgressKey};
+        while let Some(done) = self.save_jobs.try_recv() {
+            let id = done.key;
+            let Some(work) = self.pending_save.as_mut().filter(|p| p.key == id).and_then(|p| p.work.take()) else { continue };
+            let current = |app: &Self, prepared: &lantern_pdf_engine::PreparedSave| {
+                app.session.prepared_save_is_current(id, prepared)
+                    && !app.views.iter().enumerate().any(|(i, view)| view.id == id && app.has_unsaved_typing(i))
+            };
+            let saved = match done.result {
+                SaveWork::Prepared(Ok(prepared)) if current(self, &prepared) => {
+                    let host = self.host.clone();
+                    let path = work.path.clone();
+                    let stamp = work.stamp;
+                    let intent = if work.target == SaveTarget::InPlace { WriteIntent::Save } else { WriteIntent::SaveAs };
+                    if let Some(pending) = self.pending_save.as_mut() {
+                        pending.work = Some(work);
+                    }
+                    self.save_jobs.submit(id, Priority::VISIBLE, move |_| {
+                        let result = lantern_pdf_engine::guard(|| {
+                            if FileStamp::at(&path) != stamp {
+                                return Err("the destination changed while the PDF was being prepared".into());
+                            }
+                            let delivered = host.files().write(&path, prepared.bytes(), intent).map_err(|e| e.to_string())?;
+                            Ok((prepared, delivered, FileStamp::at(&path)))
+                        })
+                        .and_then(|r| r);
+                        SaveWork::Written(result)
+                    });
+                    self.save_progress(tl!("Writing PDF").to_string(), 0.5);
+                    continue;
+                }
+                SaveWork::Written(Ok((prepared, delivered, stamp))) => {
+                    let name = work.path.to_string_lossy();
+                    // Record our write even if a newer in-memory revision arrived during it.
+                    self.save_flow.written(&mut self.watch, id, &work.path);
+                    if work.target != SaveTarget::Copy {
+                        self.watch.known_as(id, &work.path, stamp);
+                    }
+                    #[cfg(target_os = "macos")]
+                    crate::macos_association::repair(&work.path);
+                    if current(self, &prepared) {
+                        let result = self.session.mark_prepared_saved(id, prepared, Some(name.into_owned()));
+                        let saved = self.finish_save_result(ctx, id, result);
+                        if saved && !delivered {
+                            self.notify_fmt("Saved {name}", &[("name", &short_name(&work.path))]);
+                        }
+                        saved
+                    } else {
+                        self.notify_fmt("Saved an earlier version of {name}. Save again to include the latest changes.", &[("name", &name)]);
+                        false
+                    }
+                }
+                SaveWork::Prepared(Ok(_)) => {
+                    self.notify_tr("The document changed while the PDF was being prepared. Save again to include the latest changes.");
+                    false
+                }
+                SaveWork::Prepared(Err(e)) | SaveWork::Written(Err(e)) => {
+                    let name = work.path.to_string_lossy();
+                    self.notify_fmt("Couldn't save {name}: {e}", &[("name", &name), ("e", &e)]);
+                    false
+                }
+            };
+            notices::end_progress(self, ProgressKey::Save);
+            self.complete_save_step(ctx, id, saved);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn save_progress(&mut self, label: String, fraction: f32) {
+        use crate::notices::{ProgressKey, ProgressNotice, set_progress};
+        set_progress(self, ProgressKey::Save, ProgressNotice { label, fraction, cancellable: false });
     }
 
     /// The Lock signatures dialog answered (#2149): lock the document's Fill & Sign marks into
@@ -444,7 +613,7 @@ impl LanternPdfApp {
             }
         }
         if let Some(index) = self.views.iter().position(|v| v.id == p.id) {
-            self.save_then(ctx, index, p.target, p.after, p.failed);
+            self.save_with(ctx, index, p.target, p.background, p.after, p.failed);
         } else {
             (p.failed)(self, ctx);
         }
@@ -524,6 +693,18 @@ impl LanternPdfApp {
     /// when something failed) when nothing should be written. Commits what is typed and runs the
     /// document's Will Save actions first. `dest` is the file being written, when known.
     fn document_bytes(&mut self, ctx: &egui::Context, id: DocId, target: SaveTarget, dest: Option<&str>) -> Option<(String, Arc<Vec<u8>>)> {
+        let (name, full) = self.begin_document_save(ctx, id, target, dest)?;
+        let bytes = if full { self.session.save_full_bytes(id) } else { self.session.save_bytes(id) };
+        match bytes.and_then(|b| self.session.check_save(id, &b).map(|()| b)) {
+            Ok(b) => Some((name, b)),
+            Err(e) => {
+                self.notify_fmt("Couldn't save {name}: {e}", &[("name", &name), ("e", &e.to_string())]);
+                None
+            }
+        }
+    }
+
+    fn begin_document_save(&mut self, ctx: &egui::Context, id: DocId, target: SaveTarget, dest: Option<&str>) -> Option<(String, bool)> {
         // Save As answers on a later pass: commit what was typed meanwhile, too (#166), even if
         // another tab is active by then.
         if !self.commit_typing_in(ctx, id) || !self.flatten_fill_sign_for_save(ctx, id) {
@@ -544,20 +725,18 @@ impl LanternPdfApp {
             return None;
         };
         self.run_document_actions(ctx, id, lantern_pdf_engine::js::DocumentScriptEvent::WillSave);
-        let bytes = if full { self.session.save_full_bytes(id) } else { self.session.save_bytes(id) };
-        match bytes.and_then(|b| self.session.check_save(id, &b).map(|()| b)) {
-            Ok(b) => Some((name, b)),
-            Err(e) => {
-                self.notify_fmt("Couldn't save {name}: {e}", &[("name", &name), ("e", &e.to_string())]);
-                None
-            }
-        }
+        Some((name, full))
     }
 
     /// The document `id` was written as `bytes`: it is saved now, under `path` when it takes a new
     /// file. Returns `true` unless reopening the written bytes failed.
     fn finish_save(&mut self, ctx: &egui::Context, id: DocId, bytes: Arc<Vec<u8>>, path: Option<String>) -> bool {
-        match self.session.mark_saved(id, bytes, path) {
+        let result = self.session.mark_saved(id, bytes, path);
+        self.finish_save_result(ctx, id, result)
+    }
+
+    fn finish_save_result(&mut self, ctx: &egui::Context, id: DocId, result: Result<(), lantern_pdf_engine::EditError>) -> bool {
+        match result {
             Ok(()) => {
                 self.forget_recovery(id);
                 self.placed_signatures.remove(&id);

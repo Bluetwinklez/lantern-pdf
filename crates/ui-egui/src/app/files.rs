@@ -138,6 +138,7 @@ impl LanternPdfApp {
     /// returned token.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn schedule_open(&mut self, request: OpenRequest) -> u64 {
+        use crate::notices::{ProgressKey, ProgressNotice, set_progress};
         let token = self.next_open_token.wrapping_add(1);
         self.next_open_token = token;
         // A new document opens with the remembered Highlight fields, which its scripts read; the
@@ -156,6 +157,10 @@ impl LanternPdfApp {
             },
         };
         self.opens.submit(token, request.priority, move |cancel| open_worker::run(job, cancel));
+        if request.activate {
+            let label = crate::i18n::fmt(tl!("Reading {name}"), &[("name", &request.name)]);
+            set_progress(self, ProgressKey::Open, ProgressNotice { label, fraction: 0.0, cancellable: false });
+        }
         self.pending_opens.push(PendingOpen {
             token,
             name: request.name,
@@ -177,10 +182,15 @@ impl LanternPdfApp {
     pub(crate) fn poll_pending_opens(&mut self, ctx: &egui::Context) {
         // The queue delivers in the order jobs finish; each result goes to its entry, so the list
         // keeps the order the files were asked for.
+        let mut prepared = false;
         while let Some(finished) = self.opens.try_recv() {
             if let Some(pending) = self.pending_opens.iter_mut().find(|pending| pending.token == finished.key) {
                 pending.ready = Some(finished.result);
+                prepared = true;
             }
+        }
+        if prepared && self.pending_opens.iter().all(|pending| pending.ready.is_some()) {
+            crate::notices::end_progress(self, crate::notices::ProgressKey::Open);
         }
         let pending_opens = std::mem::take(&mut self.pending_opens);
         // A retry that is no longer waiting holds nothing back.
@@ -245,19 +255,10 @@ impl LanternPdfApp {
             open_worker::ResultKind::Failed(reason) => {
                 self.notify_fmt("Couldn't open {name}: {reason}", &[("name", &pending.name), ("reason", &reason)]);
             }
-            open_worker::ResultKind::Conversion(bytes) => match self.open_converted(&pending.name, &bytes) {
-                Some(Ok(())) => {
-                    if let Some(idx) = self.active {
-                        self.attach_tab_to_target_group(idx, pending.target_group);
-                    }
-                    if let Some(command) = pending.then {
-                        self.execute(ctx, command);
-                    }
-                }
-                Some(Err(error)) => self.notify_fmt("Couldn't open {name}: {e}", &[("name", &pending.name), ("e", &error)]),
-                None => {}
-            },
-            open_worker::ResultKind::Converted(created) => match self.open_converted_pdf(&pending.name, created) {
+            open_worker::ResultKind::Converted(created) => match (*created).and_then(|prepared| {
+                let id = self.session.commit_new(prepared);
+                self.show_new_document(id)
+            }) {
                 Ok(()) => {
                     if let Some(idx) = self.active {
                         self.attach_tab_to_target_group(idx, pending.target_group);
