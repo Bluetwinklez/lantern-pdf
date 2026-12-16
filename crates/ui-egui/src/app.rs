@@ -289,6 +289,10 @@ impl LanternPdfApp {
             scan_cleans: queue(&host, &wake, "lantern-pdf-scan-clean"),
             export_jobs: queue(&host, &wake, "lantern-pdf-export"),
             font_scan: queue(&host, &wake, "lantern-pdf-font-scan"),
+            #[cfg(not(target_arch = "wasm32"))]
+            timestamps: queue(&host, &wake, "lantern-pdf-timestamp"),
+            #[cfg(not(target_arch = "wasm32"))]
+            ocr_model_downloads: queue(&host, &wake, "lantern-pdf-ocr-models"),
             print_tasks: print_ui::PrintTasks::new(host.jobs_shared().clone(), wake.clone()),
             host,
             host_date_language: None,
@@ -365,11 +369,7 @@ impl LanternPdfApp {
             timestamp_online: false,
             timestamp_endpoint: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
-            timestamps: queue(&host, &wake, "lantern-pdf-timestamp"),
-            #[cfg(not(target_arch = "wasm32"))]
             timestamp_pending: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            ocr_model_downloads: queue(&host, &wake, "lantern-pdf-ocr-models"),
             #[cfg(not(target_arch = "wasm32"))]
             ocr_model_download: None,
             placed_signatures: Default::default(),
