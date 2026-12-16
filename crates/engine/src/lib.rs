@@ -146,7 +146,7 @@ pub use lantern_pdf_redact::patterns::{
 };
 pub use lantern_pdf_redact::redacted_file_name;
 pub use lantern_pdf_redact::sanitize::{HIDDEN, Hidden};
-pub use lantern_pdf_redact::user_regex::{UserRegex as RedactRegex, VALIDATORS as REDACT_VALIDATORS, Validator as RedactValidator};
+pub use lantern_pdf_redact::user_regex::{RegexError, UserRegex as RedactRegex, VALIDATORS as REDACT_VALIDATORS, Validator as RedactValidator};
 pub use lantern_pdf_redact::{Claim as RedactionClaim, Identification as RedactionIdentification};
 pub use lantern_pdf_sign as sign;
 pub use lantern_pdf_sign::{SignOptions, SignatureInfo, Status as SignatureStatus, StatusCaptions, TrustStore};

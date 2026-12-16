@@ -408,6 +408,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("optimize.audit", "Audit space usage…", None, None, Document, "gauge"),
     c("export.text", "Export to text…", FILE, None, Copying, "type"),
     c("export.docx", "Export to Word…", FILE, None, Copying, "file-text"),
+    c("export.xlsx", "Export tables to spreadsheet…", FILE, None, Copying, "file-spreadsheet"),
+    c("export.xlsx_per_page", "Export tables to one sheet per page…", FILE, None, Copying, "file-spreadsheet"),
     c("export.pptx", "Export to PowerPoint…", FILE, None, Copying, "presentation"),
     c("export.html", "Export to HTML…", FILE, None, Copying, "file-symlink"),
     c("export.rtf", "Export to RTF…", FILE, None, Copying, "file-text"),

@@ -15,7 +15,7 @@ impl LanternPdfApp {
     pub(crate) fn replace_found(&mut self, ctx: &egui::Context, i: usize, all: bool) {
         let Some(view) = self.views.get(i) else { return };
         let Some(find) = view.find.as_ref() else { return };
-        if find.case_query.trim().is_empty() {
+        if find.options.regex || find.case_query.trim().is_empty() {
             return;
         }
         let query = Replace {

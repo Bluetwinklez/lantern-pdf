@@ -1,0 +1,15 @@
+# English source keys added locally for the translation gaps report.
+	Use regular expressions	Use regular expressions
+	Invalid or too complex regular expression.	Invalid or too complex regular expression.
+	The regular expression is too long.	The regular expression is too long.
+	The regular expression must match at least one character.	The regular expression must match at least one character.
+	Too many matches on one page. Narrow the regular expression.	Too many matches on one page. Narrow the regular expression.
+	Spreadsheet (.xlsx)	Spreadsheet (.xlsx)
+	Export tables to spreadsheet…	Export tables to spreadsheet…
+	Export tables to one sheet per page…	Export tables to one sheet per page…
+	Couldn't read the document's tables.	Couldn't read the document's tables.
+	An export is already in progress.	An export is already in progress.
+	Couldn't create the spreadsheet.	Couldn't create the spreadsheet.
+	Exported to {path}	Exported to {path}
+	Exported to {path}. Some pages could only be read in part.	Exported to {path}. Some pages could only be read in part.
+	Couldn't write {name}: {e}	Couldn't write {name}: {e}

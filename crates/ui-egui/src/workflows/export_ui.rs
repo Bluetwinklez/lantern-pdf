@@ -16,6 +16,7 @@ use lantern::ui::dialog::{DialogResult, dialog_id};
 use lantern::ui::patterns::form_dialogs::{DialogFields, FieldValue, HostedParamDialog, Param, ParamDialog, ParamKind};
 use lantern::ui::runtime::env::Label;
 use lantern::ui::value_drag::SliderScale;
+use lantern_pdf_engine::compare::SpreadsheetSource;
 use lantern_pdf_engine::export::{ExportSource, Exporter, ImageFormat};
 
 use super::job_count::JobCount;
@@ -318,6 +319,10 @@ impl LanternPdfApp {
 
     /// Submits the export of `task` into `dir` (empty on the web).
     fn submit_export(&mut self, id: crate::DocId, task: ExportTask_, dir: PathBuf) {
+        if self.export_status.is_some() {
+            self.notify(tl!("An export is already in progress."));
+            return;
+        }
         let ExportTask_ { src, kind, dpi, format, min_side, pages, stem } = task;
         let count = Arc::new(JobCount::default());
         let job_count = count.clone();
@@ -332,6 +337,31 @@ impl LanternPdfApp {
             let msg = run(ExportTask { src, kind, dpi, format, min_side, pages, stem, status: &job_count, lang }, sink);
 
             if shown.is_empty() { msg } else { crate::i18n::fmt(tl!("{msg} to {dir}"), &[("msg", &msg), ("dir", &shown)]) }
+        });
+        self.export_status = Some(count);
+    }
+
+    pub(crate) fn submit_spreadsheet_export(&mut self, id: crate::DocId, source: SpreadsheetSource, per_page: bool, path: PathBuf) {
+        if self.export_status.is_some() {
+            self.notify(tl!("An export is already in progress."));
+            return;
+        }
+        let host = self.host.clone();
+        let lang = crate::i18n::current();
+        let count = Arc::new(JobCount::default());
+        count.set(0, 2);
+        self.export_jobs.submit(id, Priority::VISIBLE, move |_| {
+            crate::i18n::set_current(lang);
+            let export = match lantern_pdf_engine::guard(|| source.export(per_page)) {
+                Ok(export) if !export.bytes.is_empty() => export,
+                _ => return tl!("Couldn't create the spreadsheet.").to_owned(),
+            };
+            let shown = path.display().to_string();
+            match host.files().write(&path, &export.bytes, WriteIntent::SaveAs) {
+                Ok(_) if export.truncated_pages.is_empty() => crate::i18n::fmt(tl!("Exported to {path}"), &[("path", &shown)]),
+                Ok(_) => crate::i18n::fmt(tl!("Exported to {path}. Some pages could only be read in part."), &[("path", &shown)]),
+                Err(e) => crate::i18n::fmt(tl!("Couldn't write {name}: {e}"), &[("name", &shown), ("e", &e.to_string())]),
+            }
         });
         self.export_status = Some(count);
     }

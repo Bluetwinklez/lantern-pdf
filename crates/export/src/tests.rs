@@ -1226,6 +1226,8 @@ fn a_ruled_two_by_two_grid_is_a_table() {
     assert_eq!(found[0].rows.len(), 2);
     assert!(consumed.iter().all(|used| *used));
     let p = Page { width: 320.0, height: 300.0, blocks: blocks.clone(), rules: grid, ..Page::default() };
+    let sheet = part(&xlsx(std::slice::from_ref(&p), false), "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<row r=\"2\">") && sheet.contains(">Alpha</t>") && sheet.contains(">One</t>"), "{sheet}");
     let xml = part(&docx(std::slice::from_ref(&p), "Grid"), "word/document.xml");
     assert_eq!(xml.matches("<w:tbl>").count(), 1, "{xml}");
     assert!(xml.contains("w:val=\"single\"") && !xml.contains("w:val=\"nil\""), "{xml}");
@@ -1233,6 +1235,43 @@ fn a_ruled_two_by_two_grid_is_a_table() {
     assert!(tables(&blocks, &[]).0.is_empty(), "alignment alone does not make two by two a table");
     let underlines = [[20.0, 245.0, 300.0, 245.0]];
     assert!(tables(&blocks, &underlines).0.is_empty(), "a rule between the rows alone is no grid");
+}
+
+#[test]
+fn spreadsheet_package_keeps_borderless_table_spans_and_cell_types() {
+    let page = Page {
+        blocks: vec![
+            block("Items & prices", 25.0, 275.0, 220.0, 286.0),
+            block("00123", 25.0, 250.0, 55.0, 261.0),
+            block("12.35", 165.0, 250.0, 195.0, 261.0),
+            block("=1+2", 25.0, 225.0, 55.0, 236.0),
+            block("-1", 165.0, 225.0, 185.0, 236.0),
+            block("X", 25.0, 200.0, 55.0, 211.0),
+            block("1234567890123456", 165.0, 200.0, 257.0, 211.0),
+        ],
+        ..Page::default()
+    };
+    let pages = [page.clone(), page];
+    let book = xlsx(&pages, true);
+    for name in ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"] {
+        assert!(lantern_xml::parse(part(&book, name).as_bytes()).is_ok(), "invalid XML at {name}");
+    }
+    let workbook = part(&book, "xl/workbook.xml");
+    assert!(workbook.contains("name=\"2\" sheetId=\"2\" r:id=\"rId2\""));
+    let rels = part(&book, "xl/_rels/workbook.xml.rels");
+    assert!(rels.contains("Id=\"rId2\"") && rels.contains("Target=\"worksheets/sheet2.xml\""));
+    let types = part(&book, "[Content_Types].xml");
+    assert!(types.contains("PartName=\"/xl/worksheets/sheet2.xml\""));
+
+    let sheet = part(&book, "xl/worksheets/sheet2.xml");
+    assert!(sheet.contains("<mergeCell ref=\"A1:B1\"/>") && sheet.contains("Items &amp; prices"), "{sheet}");
+    assert!(sheet.contains("<c r=\"B2\"><v>12.35</v></c>") && sheet.contains("<c r=\"B3\"><v>-1</v></c>"), "{sheet}");
+    for (cell, value) in [("A2", "00123"), ("A3", "=1+2"), ("B4", "1234567890123456")] {
+        assert!(sheet.contains(&format!("<c r=\"{cell}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{value}</t>")), "{sheet}");
+    }
+    let combined = xlsx(&pages, false);
+    assert!(part(&combined, "xl/worksheets/sheet1.xml").contains("<mergeCell ref=\"A6:B6\"/>"));
+    assert!(!part(&combined, "xl/workbook.xml").contains("rId2"));
 }
 
 /// A grid drawn with inside lines only gets inside borders in Word, not a box the page never

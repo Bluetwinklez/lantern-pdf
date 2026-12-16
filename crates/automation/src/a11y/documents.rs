@@ -3,24 +3,47 @@ use super::{Args, Automation, Result, ToolError, Value, child, failed, json, wit
 
 impl Automation {
     pub(crate) fn doc_export_office(&self, a: &Args) -> Result<Value> {
+        use lantern_pdf_engine::compare::OfficeFormat;
         let path = self.resolve(a.str("path")?, true)?;
         let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
-        let format = lantern_pdf_engine::compare::OfficeFormat::from_extension(&ext)
-            .ok_or_else(|| ToolError::InvalidArgs(format!("unsupported extension {ext:?} (docx, pptx, html, rtf or md)")))?;
+        let format = OfficeFormat::from_extension(&ext)
+            .ok_or_else(|| ToolError::InvalidArgs(format!("unsupported extension {ext:?} (docx, pptx, xlsx, html, rtf or md)")))?;
         let html_mode = a.opt_str("html_mode")?.unwrap_or("rich");
         let format = match (format, html_mode) {
-            (lantern_pdf_engine::compare::OfficeFormat::Html, "rich") => lantern_pdf_engine::compare::OfficeFormat::Html,
-            (lantern_pdf_engine::compare::OfficeFormat::Html, "simple") => lantern_pdf_engine::compare::OfficeFormat::HtmlSimple,
+            (OfficeFormat::Html, "rich") => OfficeFormat::Html,
+            (OfficeFormat::Html, "simple") => OfficeFormat::HtmlSimple,
             (_, "rich") => format,
             (_, _) => return Err(ToolError::InvalidArgs("html_mode is only available for HTML exports (rich or simple)".into())),
         };
+        self.write_office_export(a, &path, format)
+    }
+
+    pub(crate) fn doc_export_spreadsheet(&self, a: &Args) -> Result<Value> {
+        use lantern_pdf_engine::compare::OfficeFormat;
+        let path = self.resolve(a.str("path")?, true)?;
+        let ext = path.extension().and_then(std::ffi::OsStr::to_str).unwrap_or_default();
+        if !ext.eq_ignore_ascii_case("xlsx") {
+            return Err(ToolError::InvalidArgs("spreadsheet export requires an .xlsx path".into()));
+        }
+        let format = if a.opt_bool("per_page")?.unwrap_or(false) { OfficeFormat::XlsxPerPage } else { OfficeFormat::Xlsx };
+        self.write_office_export(a, &path, format)
+    }
+
+    fn write_office_export(&self, a: &Args, path: &std::path::Path, format: lantern_pdf_engine::compare::OfficeFormat) -> Result<Value> {
+        use lantern_pdf_engine::compare::OfficeFormat;
         let export = self.doc_to_copy(a)?.export_office_checked(format);
-        write_atomic(&path, &export.bytes)?;
+        let spreadsheet = matches!(format, OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage);
+        if spreadsheet && export.bytes.is_empty() {
+            return Err(failed("Couldn't create the spreadsheet."));
+        }
+        write_atomic(path, &export.bytes)?;
         // Text left out to keep a hostile page bounded is said, not silent (#3120).
         let truncated: Vec<usize> = export.truncated_pages.iter().map(|p| p.saturating_add(1)).collect();
         let mut out = json!({ "path": path.to_string_lossy(), "bytes": export.bytes.len(), "format": format.extension(),
             "truncated": !truncated.is_empty(), "truncated_pages": truncated });
-        if !export.truncated_pages.is_empty() {
+        if spreadsheet && !export.truncated_pages.is_empty() {
+            out["warnings"] = json!(["Some pages could only be read in part."]);
+        } else if !export.truncated_pages.is_empty() {
             use lantern_pdf_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};
             out["warnings"] = json!([format!(
                 "pictures past what one export may hold or decode, or forms nested more than {MAX_FORM_DEPTH} deep, or past the first {MAX_FORM_VISITS} forms of a page (forms the page draws itself count too), were left out on the pages in truncated_pages: their text and images are missing from the export, although the viewer may still show them"

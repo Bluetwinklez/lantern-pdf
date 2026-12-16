@@ -837,6 +837,30 @@ impl LanternPdfApp {
         });
     }
 
+    pub(crate) fn export_spreadsheet_dialog(&mut self, ctx: &egui::Context, per_page: bool) {
+        if !self.commit_form_typing(ctx) {
+            return;
+        }
+        let Some((_, id)) = self.active_ids() else { return };
+        if !self.may_copy(id) {
+            return;
+        }
+        let Some(doc) = self.session.get(id) else { return };
+        let Some(source) = doc.spreadsheet_source() else {
+            self.notify(tl!("Couldn't read the document's tables."));
+            return;
+        };
+        let stem = doc.name.trim_end_matches(".pdf").trim_end_matches(".PDF");
+        let mut request = PickRequest::save("export.office")
+            .title(tl!("Save the spreadsheet"))
+            .filter(tl!("Spreadsheet (.xlsx)"), &["xlsx"])
+            .file_name(format!("{stem}.xlsx"));
+        if let Some(folder) = document_folder(doc.path.as_deref()) {
+            request = request.default_directory(folder);
+        }
+        self.pick_first(request, None, move |app, _, path| app.submit_spreadsheet_export(id, source, per_page, path));
+    }
+
     /// Forms ▸ Merge data files into spreadsheet: choose data files (FDF, XFDF or filled-in PDF
     /// forms), then where to save the CSV.
     pub fn merge_data_dialog(&mut self) {

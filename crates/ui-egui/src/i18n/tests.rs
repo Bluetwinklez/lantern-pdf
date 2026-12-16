@@ -617,7 +617,7 @@ fn english_keys() -> std::collections::BTreeSet<(String, String)> {
     lantern_pdf_engine::sign::AppearanceLabels::default().fields().into_iter().for_each(|(_, label)| add(label));
     // (context, source) keys; `@id` rows only reword a command label, which is in `plain`.
     let mut keys: BTreeSet<(String, String)> = plain.into_iter().map(|s| (String::new(), s)).collect();
-    for (_, _, app) in LANTERN_I18N {
+    for app in std::iter::once(include_str!("en.tsv")).chain(LANTERN_I18N.iter().map(|(_, _, app)| *app)) {
         keys.extend(rows(app).into_iter().filter(|(context, ..)| context != "@id").map(|(context, source, _)| (context, source)));
     }
     keys

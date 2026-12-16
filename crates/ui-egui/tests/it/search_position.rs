@@ -6,6 +6,7 @@
 
 use crate::support::AppHarness as _;
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use lantern_pdf_ui_egui::LanternPdfApp;
 use lantern_pdf_ui_egui::canvas::{Fit, PageDisplay};
 
@@ -69,6 +70,28 @@ fn fixture() -> Vec<u8> {
 
 fn needles() -> usize {
     pages().iter().map(|(_, n)| n.len()).sum()
+}
+
+#[test]
+fn find_bar_regex_searches_cached_pages_and_reports_invalid_patterns() {
+    let mut h = harness();
+    h.state_mut().views[0].find.as_mut().unwrap().query = "NEE[D]LE".into();
+    h.get_by_label("Use regular expressions").click();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while h.state().views[0].find.as_ref().unwrap().matches.len() != needles() || !h.state().views[0].find.as_ref().unwrap().options.regex {
+        assert!(std::time::Instant::now() < deadline, "regex Find did not finish");
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    settle(&mut h);
+    assert_match_shown(&h, "regular expression");
+
+    let view = &mut h.state_mut().views[0];
+    view.find.as_mut().unwrap().query = "[".into();
+    view.rerun_find();
+    settle(&mut h);
+    assert!(h.state().views[0].find.as_ref().unwrap().matches.matches().is_empty());
+    h.get_by_label("Invalid or too complex regular expression.");
 }
 
 /// The app with the fixture open and a search for the needle that has found every match.

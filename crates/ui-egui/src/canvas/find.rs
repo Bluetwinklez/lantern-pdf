@@ -8,6 +8,9 @@ use lantern::pages::ui::TextMark;
 use lantern::text::find::{FindMatches, FindOptions};
 use lantern::text::ui::find::{FindBar, FindBarState, FindRequest};
 use lantern::ui::canvas_controls::TaskBar;
+use lantern::ui::choice::Checkbox;
+use lantern::ui::contract::{Bind, Show as _};
+use lantern_pdf_engine::{RedactRegex, RegexError};
 
 use super::{DocView, Rect, ViewAction};
 
@@ -15,7 +18,7 @@ use super::{DocView, Rect, ViewAction};
 #[derive(Default)]
 pub struct Find {
     pub query: String,
-    /// Find options (Acrobat's: case-sensitive, whole words only).
+    /// Find options shared by the bar and the Search panel.
     pub options: FindOptions,
     /// The matches in document order and the current one; it owns following the search's start page.
     pub matches: FindMatches,
@@ -29,6 +32,9 @@ pub struct Find {
     pub replacing: bool,
     pub replacement: String,
     pub(super) pages: SearchPages,
+    regex: Option<RedactRegex>,
+    regex_error: Option<RegexError>,
+    pub(super) regex_pages: BTreeSet<usize>,
 }
 
 /// A single walk around the document, with separately invalidated pages to revisit.
@@ -136,6 +142,27 @@ impl VisibleMarks {
 }
 
 impl Find {
+    pub(crate) fn active(&self) -> bool {
+        !self.case_query.trim().is_empty() && self.regex_error.is_none()
+    }
+
+    pub(crate) fn searched(&self, extracted: usize, failed: usize) -> usize {
+        (if self.options.regex { self.regex_pages.len() } else { extracted }) + failed
+    }
+
+    pub(crate) fn regex_error(&self) -> Option<&'static str> {
+        match self.regex_error.as_ref()? {
+            RegexError::Empty | RegexError::Invalid(_) => Some(tl!("Invalid or too complex regular expression.")),
+            RegexError::TooLong(_) => Some(tl!("The regular expression is too long.")),
+            RegexError::MatchesEmpty => Some(tl!("The regular expression must match at least one character.")),
+            RegexError::TooManyMatches => Some(tl!("Too many matches on one page. Narrow the regular expression.")),
+        }
+    }
+
+    pub(super) fn regex_match_limit_reached(&self) -> bool {
+        matches!(self.regex_error, Some(RegexError::TooManyMatches))
+    }
+
     /// The matches as highlights for the page view's text marks, the current one stronger.
     pub fn marks(&self) -> Vec<TextMark> {
         let current = self.matches.current();
@@ -157,19 +184,32 @@ impl DocView {
         f.in_panel = false;
         f.replacing = true;
         f.bar.open_replace();
+        if std::mem::take(&mut f.options.regex) {
+            self.rerun_find();
+        }
     }
 
-    /// Re-run the search on all pages whose text is known (after the query changed).
+    /// Restart the search. Regex pages are matched in bounded batches by the text cache.
     pub fn rerun_find(&mut self) {
         let current = self.view.current;
         let Some(f) = self.find.as_mut() else { return };
         f.case_query = f.query.clone();
         f.pages = SearchPages::default();
+        f.regex = None;
+        f.regex_error = None;
+        f.regex_pages.clear();
         // Refining the query keeps the page the reader started searching from, even when an
         // automatic choice has already scrolled them to a match.
         let from = f.matches.from().unwrap_or(current);
         f.matches = FindMatches::new(from);
         if f.case_query.trim().is_empty() {
+            return;
+        }
+        if f.options.regex {
+            match RedactRegex::compile(&f.case_query, None, f.options.match_case) {
+                Ok(regex) => f.regex = Some(regex),
+                Err(error) => f.regex_error = Some(error),
+            }
             return;
         }
         let mut pages: Vec<usize> = self.session.texts.keys().copied().collect();
@@ -188,10 +228,31 @@ impl DocView {
 
     pub(super) fn refresh_find_page(&mut self, page: usize) {
         let (Some(f), Some(text)) = (self.find.as_mut(), self.session.texts.get(&page)) else { return };
-        if f.case_query.trim().is_empty() {
+        if !f.active() {
             return;
         }
-        let reveal = f.matches.set_page(page, text.find_opts(&f.case_query, f.options.match_case, f.options.whole_word));
+        let hits = if let Some(regex) = &f.regex {
+            if !f.regex_pages.insert(page) {
+                return;
+            }
+            let mut error = None;
+            let hits = text.find_with(|chars| match regex.find_opts(chars, f.options.whole_word) {
+                Ok(hits) => hits,
+                Err(problem) => {
+                    error = Some(problem);
+                    Vec::new()
+                }
+            });
+            if let Some(error) = error {
+                f.regex_error = Some(error);
+                f.matches = FindMatches::new(f.matches.from().unwrap_or(self.view.current));
+                return;
+            }
+            hits
+        } else {
+            text.find_opts(&f.case_query, f.options.match_case, f.options.whole_word)
+        };
+        let reveal = f.matches.set_page(page, hits);
         let target = f.matches.current_match().map(|m| m.page).filter(|_| reveal);
         if let Some(p) = target {
             self.flash_match(p);
@@ -283,23 +344,38 @@ impl DocView {
 /// Replace row: Replace changes the highlighted match, Replace all every match, each inside its own
 /// paragraph.
 pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bool, ui: &mut egui::Ui) {
-    let searched = view.session.texts.len() + view.session.text_failed.len();
     let key = view.pane.key;
     let Some(find) = view.find.as_mut() else { return };
     // The Search panel shows this search.
     if find.in_panel {
         return;
     }
+    let searched = find.searched(view.session.texts.len(), view.session.text_failed.len());
+    let before = find.options.regex;
     // One id per pane, so two panes' bars do not share a field id (and so the focus).
     let shown = ui
         .push_id(("find-bar", key), |ui| {
             TaskBar::at_edge(tl!("Find"), Align::End).show(ui, area.shrink2(egui::vec2(6.0, 12.0)), |ui, _cx| {
+                let error = find.regex_error();
                 let Find { query, options, matches, bar, replacement, replacing, .. } = &mut *find;
-                let mut find_bar = FindBar::new(query, options, matches).state(bar).progress(searched, pages);
+                if editing {
+                    options.regex = false;
+                }
+                let mut find_bar = FindBar::new(query, options, matches).state(bar);
+                if error.is_none() {
+                    find_bar = find_bar.progress(searched, pages);
+                }
                 if editing {
                     find_bar = find_bar.replace(replacement, replacing);
                 }
-                find_bar.show(ui)
+                let out = find_bar.show(ui);
+                if !editing {
+                    Checkbox::new(Bind::bound(&mut options.regex)).label(tl!("Use regular expressions").to_string()).show(ui);
+                    if let Some(error) = error {
+                        ui.colored_label(ui.visuals().error_fg_color, error);
+                    }
+                }
+                out
             })
         })
         .inner;
@@ -308,13 +384,17 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, editing: bo
         view.find = None;
         return;
     }
-    match out.request {
-        Some(FindRequest::Replace { .. }) => view.pending_action = Some(ViewAction::Replace { all: false }),
-        Some(FindRequest::ReplaceAll { .. }) => view.pending_action = Some(ViewAction::Replace { all: true }),
-        _ => {}
-    }
-    if out.search {
+    let mode_changed = before != find.options.regex;
+    if out.search || mode_changed {
         view.rerun_find();
+        ui.ctx().request_repaint();
+    }
+    if !mode_changed {
+        match out.request {
+            Some(FindRequest::Replace { .. }) => view.pending_action = Some(ViewAction::Replace { all: false }),
+            Some(FindRequest::ReplaceAll { .. }) => view.pending_action = Some(ViewAction::Replace { all: true }),
+            _ => {}
+        }
     }
     if out.stepped {
         // The bar already stepped the matches.

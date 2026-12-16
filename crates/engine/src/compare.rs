@@ -154,7 +154,7 @@ impl Session {
     }
 }
 
-/// Export a PDF ▸ Word, PowerPoint, HTML or RTF.
+/// Output format for document and table exports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OfficeFormat {
     Docx,
@@ -164,6 +164,8 @@ pub enum OfficeFormat {
     HtmlSimple,
     Rtf,
     Markdown,
+    Xlsx,
+    XlsxPerPage,
 }
 
 impl OfficeFormat {
@@ -175,6 +177,7 @@ impl OfficeFormat {
             OfficeFormat::HtmlSimple => "html",
             OfficeFormat::Rtf => "rtf",
             OfficeFormat::Markdown => "md",
+            OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage => "xlsx",
         }
     }
 
@@ -185,12 +188,13 @@ impl OfficeFormat {
             "html" | "htm" => Some(OfficeFormat::Html),
             "rtf" => Some(OfficeFormat::Rtf),
             "md" | "markdown" => Some(OfficeFormat::Markdown),
+            "xlsx" => Some(OfficeFormat::Xlsx),
             _ => None,
         }
     }
 }
 
-/// A Word, PowerPoint, HTML, RTF or Markdown export ([`crate::Document::export_office_checked`]).
+/// A document or table export ([`crate::Document::export_office_checked`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OfficeExport {
     /// The exported file.
@@ -203,6 +207,25 @@ pub struct OfficeExport {
     /// couldn't bake in; their other content is kept. A picture no format can encode (a JPX image,
     /// say) is left out of every format without being listed.
     pub truncated_pages: Vec<usize>,
+}
+
+/// Copy-on-write snapshot of the working content for a spreadsheet export job.
+pub struct SpreadsheetSource {
+    cos: lantern_pdf_cos::Document,
+    pages: Vec<lantern_pdf_render::PageInfo>,
+}
+
+impl SpreadsheetSource {
+    pub fn export(&self, per_page: bool) -> OfficeExport {
+        let (pages, truncated_pages) = crate::Document::export_pages_from(
+            &self.cos,
+            &self.pages,
+            false,
+            0,
+            &mut lantern_pdf_cos::ImageBudget::new(&self.cos),
+        );
+        OfficeExport { bytes: lantern_pdf_export::xlsx(&pages, per_page), truncated_pages }
+    }
 }
 
 /// An image object prepared for Office export: its file extension and encoded bytes, or why it is
@@ -248,13 +271,21 @@ impl crate::Document {
         image_work: &mut lantern_pdf_cos::ImageBudget,
     ) -> (Vec<lantern_pdf_export::Page>, Vec<usize>) {
         let Some(cos) = self.editor.as_ref().map(|e| &e.cos) else { return (Vec::new(), Vec::new()) };
+        Self::export_pages_from(cos, &self.info.pages, images, image_budget, image_work)
+    }
+
+    fn export_pages_from(
+        cos: &lantern_pdf_cos::Document,
+        page_info: &[lantern_pdf_render::PageInfo],
+        images: bool,
+        image_budget: usize,
+        image_work: &mut lantern_pdf_cos::ImageBudget,
+    ) -> (Vec<lantern_pdf_export::Page>, Vec<usize>) {
         let mut truncated = Vec::new();
         // Each image object is encoded once and shared by every place that draws it.
         let mut encoded: HashMap<ObjRef, PreparedImage> = HashMap::new();
         let mut image_bytes = image_budget;
-        let pages = self
-            .info
-            .pages
+        let pages = page_info
             .iter()
             .enumerate()
             .map(|(i, info)| {
@@ -325,7 +356,11 @@ impl crate::Document {
         (pages, truncated)
     }
 
-    /// The document as a Word, PowerPoint, HTML or RTF file.
+    pub fn spreadsheet_source(&self) -> Option<SpreadsheetSource> {
+        Some(SpreadsheetSource { cos: self.editor.as_ref()?.cos.clone(), pages: self.info.pages.to_vec() })
+    }
+
+    /// The document in the requested export format.
     pub fn export_office(&self, format: OfficeFormat) -> Vec<u8> {
         self.export_office_checked(format).bytes
     }
@@ -333,8 +368,8 @@ impl crate::Document {
     /// [`Self::export_office`], and the pages whose text it had to leave out
     /// ([`OfficeExport::truncated_pages`]).
     pub fn export_office_checked(&self, format: OfficeFormat) -> OfficeExport {
-        // Markdown leaves pictures out.
-        let (pages, mut truncated_pages) = self.export_pages_checked(!matches!(format, OfficeFormat::Markdown), MAX_EXPORT_IMAGE_BYTES);
+        let images = !matches!(format, OfficeFormat::Markdown | OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage);
+        let (pages, mut truncated_pages) = self.export_pages_checked(images, MAX_EXPORT_IMAGE_BYTES);
         let title = self.info.title.clone().unwrap_or_else(|| self.name.trim_end_matches(".pdf").to_string());
         // Word and HTML name the document's language (`/Lang`), so spelling is checked in it.
         let language = self.initial_view().language;
@@ -351,6 +386,7 @@ impl crate::Document {
                 rtf.into_bytes()
             }
             OfficeFormat::Markdown => lantern_pdf_export::markdown(&pages).into_bytes(),
+            OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage => lantern_pdf_export::xlsx(&pages, format == OfficeFormat::XlsxPerPage),
         };
         OfficeExport { bytes, truncated_pages }
     }

@@ -848,6 +848,8 @@ impl LanternPdfApp {
                 }
             }
             "export.docx" => self.export_office_dialog(ctx, lantern_pdf_engine::compare::OfficeFormat::Docx),
+            "export.xlsx" => self.export_spreadsheet_dialog(ctx, false),
+            "export.xlsx_per_page" => self.export_spreadsheet_dialog(ctx, true),
             "export.pptx" => self.export_office_dialog(ctx, lantern_pdf_engine::compare::OfficeFormat::Pptx),
             "export.html" => self.export_office_dialog(ctx, lantern_pdf_engine::compare::OfficeFormat::Html),
             "export.rtf" => self.export_office_dialog(ctx, lantern_pdf_engine::compare::OfficeFormat::Rtf),

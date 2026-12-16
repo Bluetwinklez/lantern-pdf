@@ -124,6 +124,10 @@ pub struct UserRegex {
 
 impl UserRegex {
     pub fn new(source: &str, validator: Option<Validator>) -> Result<Self, RegexError> {
+        Self::compile(source, validator, true)
+    }
+
+    pub fn compile(source: &str, validator: Option<Validator>, match_case: bool) -> Result<Self, RegexError> {
         if source.is_empty() {
             return Err(RegexError::Empty);
         }
@@ -131,6 +135,7 @@ impl UserRegex {
             return Err(RegexError::TooLong(source.len()));
         }
         let re = RegexBuilder::new(source)
+            .case_insensitive(!match_case)
             .size_limit(SIZE_LIMIT)
             .dfa_size_limit(SIZE_LIMIT)
             .nest_limit(NEST_LIMIT)
@@ -147,6 +152,10 @@ impl UserRegex {
     /// Fails with [`RegexError::TooManyMatches`] when more than [`MAX_MATCHES_PER_TEXT`] matches
     /// are kept, instead of returning a partial list the caller would take for complete.
     pub fn find(&self, text: &[char]) -> Result<Vec<Range<usize>>, RegexError> {
+        self.find_opts(text, false)
+    }
+
+    pub fn find_opts(&self, text: &[char], whole_words: bool) -> Result<Vec<Range<usize>>, RegexError> {
         let s: String = text.iter().collect();
         // Char index of every byte offset that starts a char (and of the end).
         let mut byte_to_char = vec![usize::MAX; s.len().saturating_add(1)];
@@ -167,6 +176,10 @@ impl UserRegex {
                 && a < b
                 && b != usize::MAX
             {
+                let word = |c: &char| c.is_alphanumeric() || *c == '_';
+                if whole_words && (a.checked_sub(1).and_then(|i| text.get(i)).is_some_and(word) || text.get(b).is_some_and(word)) {
+                    continue;
+                }
                 if out.len() >= MAX_MATCHES_PER_TEXT {
                     return Err(RegexError::TooManyMatches);
                 }
@@ -203,6 +216,15 @@ mod tests {
         assert_eq!(r.find(&t).unwrap().len(), 1);
         assert!(Validator::Mod97.check("98") && !Validator::Mod97.check("99"));
         assert!(!Validator::Luhn.check("12a4") && !Validator::Mod97.check("é1") && !Validator::Luhn.check("0"));
+    }
+
+    #[test]
+    fn search_options_keep_character_offsets_and_case() {
+        let text = chars("é AB12 éab34 AB56_ ab78");
+        let re = UserRegex::compile(r"ab\d+", None, false).unwrap();
+        assert_eq!(re.find_opts(&text, true).unwrap(), vec![2..6, 19..23]);
+        let re = UserRegex::compile(r"ab\d+", None, true).unwrap();
+        assert_eq!(re.find_opts(&text, true).unwrap(), vec![19..23]);
     }
 
     #[test]

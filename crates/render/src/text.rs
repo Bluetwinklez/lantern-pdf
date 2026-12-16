@@ -165,7 +165,7 @@ impl PageText {
 
     /// Glyph ranges of the matches a character matcher finds in the page text (words and lines
     /// separated by one space, original case). Used for pattern search (Search & Redact).
-    pub fn find_with(&self, matcher: impl Fn(&[char]) -> Vec<std::ops::Range<usize>>) -> Vec<std::ops::Range<usize>> {
+    pub fn find_with(&self, matcher: impl FnOnce(&[char]) -> Vec<std::ops::Range<usize>>) -> Vec<std::ops::Range<usize>> {
         let mut chars: Vec<char> = Vec::new();
         // `None` is a word or line separator inserted between glyphs. It is not part of either
         // glyph, so a match that starts or ends on it must not take the neighbouring glyph.

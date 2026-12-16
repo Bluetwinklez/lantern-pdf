@@ -59,7 +59,6 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) -> PanelResult {
     let Some((index, id)) = app.active_ids() else { return result };
     let pages = app.session.get(id).map_or(0, |d| d.info.pages.len());
     let Some(view) = app.views.get_mut(index) else { return result };
-    let searched = view.session.texts.len() + view.session.text_failed.len();
     let Some(find) = view.find.as_mut() else { return result };
     find.in_panel = true;
     Text::new(tl!("What word or phrase would you like to search for?").to_string()).show(ui);
@@ -68,18 +67,22 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) -> PanelResult {
     if find.bar.taken() {
         focus::request(ui.ctx(), FocusTarget::Id(field.response.id));
     }
-    let before = (find.options.whole_word, find.options.match_case);
+    let before = find.options;
     Row::new().show(ui, |ui, _| {
         Checkbox::new(Bind::bound(&mut find.options.whole_word)).label(tl!("Whole words only").to_string()).show(ui);
         Checkbox::new(Bind::bound(&mut find.options.match_case)).label(tl!("Case-sensitive").to_string()).show(ui);
     });
-    if before != (find.options.whole_word, find.options.match_case) {
-        find.case_query.clear();
-    }
-    if find.query != find.case_query {
+    Checkbox::new(Bind::bound(&mut find.options.regex)).label(tl!("Use regular expressions").to_string()).show(ui);
+    if before != find.options || find.query != find.case_query {
         view.rerun_find();
+        ui.ctx().request_repaint();
     }
     let Some(find) = view.find.as_ref() else { return result };
+    if let Some(error) = find.regex_error() {
+        ui.colored_label(ui.visuals().error_fg_color, error);
+        return result;
+    }
+    let searched = find.searched(view.session.texts.len(), view.session.text_failed.len());
     let matches = find.matches.matches();
     let status = if find.query.trim().is_empty() {
         String::new()

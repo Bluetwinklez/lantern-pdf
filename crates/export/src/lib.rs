@@ -22,6 +22,7 @@ mod as_html;
 mod as_markdown;
 mod as_rtf;
 mod as_word;
+mod as_xlsx;
 mod clip;
 mod flow;
 mod layout;
@@ -35,6 +36,7 @@ pub use as_markdown::markdown;
 #[cfg(test)]
 use as_markdown::{emphasis, paragraph};
 pub use as_rtf::{rtf, rtf_with_title, rtf_with_title_checked};
+pub use as_xlsx::xlsx;
 pub use clip::{ClipBuilder, ClipSpan, ClipStyle, ClipText, MAX_CLIP_HTML_BYTES, MAX_CLIP_SPANS, MAX_CLIP_TEXT_BYTES, clip_html, font_family};
 pub(crate) use lantern_html::standalone::esc;
 #[cfg(test)]

@@ -74,6 +74,10 @@ impl DocView {
         if let Some(f) = self.find.as_mut() {
             f.matches = FindMatches::new(current);
             f.pages = Default::default();
+            f.regex_pages.clear();
+        }
+        if self.find.as_ref().is_some_and(|f| f.regex_match_limit_reached()) {
+            self.rerun_find();
         }
     }
 
@@ -86,6 +90,13 @@ impl DocView {
         self.session.text_links.remove(&page);
         if let Some(f) = self.find.as_mut() {
             f.pages.invalidate(page);
+            if f.options.regex {
+                f.regex_pages.remove(&page);
+                f.matches.set_page(page, Vec::new());
+            }
+        }
+        if self.find.as_ref().is_some_and(|f| f.regex_match_limit_reached()) {
+            self.rerun_find();
         }
         if let Some(queue) = &self.session.text_queue {
             let _dropped = queue.reprioritize(|(queued, _), priority| (*queued != page).then_some(priority));
@@ -180,7 +191,8 @@ impl DocView {
         for &page in rest {
             submit(page, Priority::BACKGROUND);
         }
-        if let Some(f) = self.find.as_mut().filter(|f| !f.case_query.trim().is_empty()) {
+        let mut cached = Vec::new();
+        if let Some(f) = self.find.as_mut().filter(|f| f.active()) {
             let counts = queue.counts();
             let mut available = SEARCH_BATCH.saturating_sub(counts.queued + counts.running + counts.finished);
             for _ in 0..SEARCH_BATCH {
@@ -188,7 +200,9 @@ impl DocView {
                     break;
                 }
                 let Some(page) = f.pages.next(self.view.current, self.page_count) else { break };
-                if submit(page, Priority::BACKGROUND) {
+                if f.options.regex && self.session.texts.contains_key(&page) {
+                    cached.push(page);
+                } else if submit(page, Priority::BACKGROUND) {
                     available -= 1;
                 }
             }
@@ -200,6 +214,9 @@ impl DocView {
         #[cfg(target_arch = "wasm32")]
         if queue.counts().queued != 0 {
             ctx.request_repaint();
+        }
+        for page in cached {
+            self.refresh_find_page(page);
         }
     }
 
@@ -213,7 +230,7 @@ impl DocView {
         if self.session.texts.len() <= MAX_CACHED_TEXT_PAGES {
             return;
         }
-        if self.find.as_ref().is_some_and(|f| !f.case_query.trim().is_empty()) {
+        if self.find.as_ref().is_some_and(|f| f.active()) {
             return;
         }
         let mut keep: HashSet<usize> = visible.iter().copied().collect();

@@ -263,6 +263,22 @@ fn save_as_writes_on_a_later_frame_including_edits_made_meanwhile() {
 }
 
 #[test]
+fn spreadsheet_export_runs_after_the_save_picker() {
+    let mut h = harness(&[2]);
+    let out = std::path::PathBuf::from("tables.xlsx");
+    assert!(h.execute("export.xlsx_per_page"));
+    h.steps(2);
+    assert_eq!(h.files.open(), 1);
+    assert!(h.files.file(&out).is_none());
+    h.answer(Picked::Paths(vec![out.clone()]));
+    let files = h.files.clone();
+    settle(&mut h, "spreadsheet export", |_| files.file(&out).is_some());
+    let bytes = files.file(&out).unwrap();
+    assert!(bytes.starts_with(b"PK"));
+    assert!(bytes.windows(b"xl/worksheets/sheet2.xml".len()).any(|w| w == b"xl/worksheets/sheet2.xml"));
+}
+
+#[test]
 fn save_on_close_closes_the_tab_only_once_the_file_is_written() {
     let dir = scratch("save-close");
     let out = dir.join("closed.pdf");
