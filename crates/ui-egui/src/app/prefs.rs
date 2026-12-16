@@ -189,6 +189,8 @@ impl LanternPdfApp {
             language: Some(self.language.clone()),
             flatten_fill_sign: Some(self.flatten_fill_sign_on_save),
             ask_to_lock_signatures: Some(self.ask_to_lock_signatures),
+            timestamp_online: self.timestamp_online.then_some(true),
+            timestamp_endpoint: (!self.timestamp_endpoint.is_empty()).then(|| self.timestamp_endpoint.clone()),
             fill_text_size: Some(self.fill_text_size),
             fill_text_color: Some(self.fill_text_color),
             show_page_edge_shadows: Some(self.show_page_edge_shadows),
@@ -505,6 +507,8 @@ impl LanternPdfApp {
         if let Some(on) = b.ask_to_lock_signatures {
             self.ask_to_lock_signatures = on;
         }
+        self.timestamp_online = b.timestamp_online.unwrap_or(false);
+        self.timestamp_endpoint = b.timestamp_endpoint.clone().unwrap_or_default();
         if let Some(size) = b.fill_text_size.and_then(fill_sign::valid_text_size) {
             self.fill_text_size = size;
         }

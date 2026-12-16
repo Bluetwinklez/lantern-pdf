@@ -32,6 +32,15 @@ impl Session {
         self.write_new(&lantern_pdf_create::from_images(images)?)
     }
 
+    /// Create a new PDF from an ordered scan source.
+    pub fn create_from_scan_source(
+        &self,
+        source: &mut dyn lantern_pdf_create::ScanSource,
+        resolution: ImageResolution,
+    ) -> Result<Arc<Vec<u8>>, EditError> {
+        self.write_new(&lantern_pdf_create::from_scan_source(source, resolution)?)
+    }
+
     /// Create image pages at embedded resolution or a fixed dpi, without resampling.
     pub fn create_from_images_with_resolution(&self, images: &[(String, Vec<u8>)], resolution: ImageResolution) -> Result<Arc<Vec<u8>>, EditError> {
         self.write_new(&lantern_pdf_create::from_images_with_resolution(images, resolution)?)

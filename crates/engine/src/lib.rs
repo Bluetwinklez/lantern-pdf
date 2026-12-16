@@ -98,7 +98,8 @@ pub use lantern_pdf_organize::view::{InitialView, Layout as InitialLayout, Magni
 
 pub use lantern_pdf_cos::{Algorithm, civil_from_days};
 pub use lantern_pdf_create::{
-    CONVERTIBLE, CreateError, IMAGE_EXTENSIONS, ImageResolution, OFFICE_EXTENSIONS, SourceKind, TEXT_EXTENSIONS, decode_text, source_kind,
+    CONVERTIBLE, CreateError, IMAGE_EXTENSIONS, ImageResolution, ImportedScans, OFFICE_EXTENSIONS, ScanImage, ScanSource, SourceKind, TEXT_EXTENSIONS,
+    decode_text, source_kind,
 };
 pub use lantern_pdf_edit::added::{
     CHAR_SPACING_LIMIT as ADDED_CHAR_SPACING_LIMIT, paste_place as added_paste_place, paste_rect as added_paste_rect, text_rect as added_text_rect,
@@ -173,7 +174,7 @@ use pictures::{embed_image, fit_picture, mark_source, model_poster};
 use protection::unrestricted;
 pub use protection::{Changes, Printing, Protection, SecuritySummary};
 pub use rename::{RenameError, new_file_name, rename_target};
-pub use session::{PreparedSave, RecoverySource, SaveSnapshot, Session};
+pub use session::{PreparedSave, RecoverySource, SaveSnapshot, Session, TimestampJob};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sources::office_to_pdf_cancellable;
 pub use sources::{CombineSource, Combined, combine_source_check, office_to_pdf, source_page_count};

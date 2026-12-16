@@ -90,6 +90,8 @@ struct PrefsDraft {
     hide_empty_highlight_hover: bool,
     flatten_fill_sign_on_save: bool,
     ask_to_lock_signatures: bool,
+    timestamp_online: bool,
+    timestamp_endpoint: String,
     date_format: String,
     date_language: Option<String>,
     javascript: bool,
@@ -127,6 +129,8 @@ impl PrefsDraft {
             hide_empty_highlight_hover: app.comment_prefs.hide_empty_highlight_hover,
             flatten_fill_sign_on_save: app.flatten_fill_sign_on_save,
             ask_to_lock_signatures: app.ask_to_lock_signatures,
+            timestamp_online: app.timestamp_online,
+            timestamp_endpoint: app.timestamp_endpoint.clone(),
             date_format: app.session.date_format().to_string(),
             date_language: app.session.date_language().map(str::to_string),
             javascript: app.session.javascript(),
@@ -169,6 +173,8 @@ impl PrefsDraft {
             hide_empty_highlight_hover: prefs.hide_empty_highlight_hover,
             flatten_fill_sign_on_save: false,
             ask_to_lock_signatures: true,
+            timestamp_online: false,
+            timestamp_endpoint: String::new(),
             date_format: engine.date_format().to_string(),
             date_language: engine.date_language().map(str::to_string),
             javascript: engine.javascript(),
@@ -415,7 +421,15 @@ fn date_language_picker_name(ctx: &egui::Context, l: &lantern_pdf_engine::dates:
 
 impl PreferencesModel for Prefs<'_> {
     fn pages(&self) -> Vec<PageSpec<'_>> {
-        vec![self.general_page(), self.appearance_page(), self.documents_page(), self.comment_page(), self.fill_sign_page(), self.javascript_page()]
+        vec![
+            self.general_page(),
+            self.appearance_page(),
+            self.documents_page(),
+            self.comment_page(),
+            self.fill_sign_page(),
+            self.timestamp_page(),
+            self.javascript_page(),
+        ]
     }
 
     fn set(&mut self, key: &str, value: PrefValue) {
@@ -490,6 +504,8 @@ impl PreferencesModel for Prefs<'_> {
             ("comment.hide_hover", PrefValue::Bool(v)) => d.hide_empty_highlight_hover = v,
             ("fill.flatten", PrefValue::Bool(v)) => d.flatten_fill_sign_on_save = v,
             ("fill.ask_lock", PrefValue::Bool(v)) => d.ask_to_lock_signatures = v,
+            ("timestamp.online", PrefValue::Bool(v)) => d.timestamp_online = v,
+            ("timestamp.endpoint", PrefValue::Text(v)) => d.timestamp_endpoint = v,
             ("fill.date_preset", PrefValue::Choice(id)) => {
                 if id != self.texts.date_custom_id {
                     d.date_format = id;
@@ -583,6 +599,10 @@ impl PreferencesModel for Prefs<'_> {
                 d.author = fresh.author;
                 d.hide_empty_highlight_hover = fresh.hide_empty_highlight_hover;
             }
+            "timestamp" => {
+                d.timestamp_online = fresh.timestamp_online;
+                d.timestamp_endpoint = fresh.timestamp_endpoint;
+            }
             "fill" => {
                 d.flatten_fill_sign_on_save = fresh.flatten_fill_sign_on_save;
                 d.ask_to_lock_signatures = fresh.ask_to_lock_signatures;
@@ -664,6 +684,14 @@ impl PreferencesDraft for Prefs<'_> {
         self.app.comment_prefs.hide_empty_highlight_hover = d.hide_empty_highlight_hover;
         self.app.flatten_fill_sign_on_save = d.flatten_fill_sign_on_save;
         self.app.ask_to_lock_signatures = d.ask_to_lock_signatures;
+        #[cfg(not(target_arch = "wasm32"))]
+        if (self.app.timestamp_online != d.timestamp_online || self.app.timestamp_endpoint.trim() != d.timestamp_endpoint.trim())
+            && let Some(pending) = &self.app.timestamp_pending
+        {
+            pending.cancel();
+        }
+        self.app.timestamp_online = d.timestamp_online;
+        self.app.timestamp_endpoint.clone_from(&d.timestamp_endpoint);
 
         self.app.session.set_javascript(d.javascript);
         self.app.apply_selection(std::mem::take(&mut *self.selection));
@@ -838,6 +866,23 @@ impl Prefs<'_> {
             RowSpec::new("fill.date_language", tl!("Language"), RowKind::choice(language, languages)).keywords(tl!("Date format")),
         ];
         PageSpec::new("fill", tl!("Fill & Sign"), rows)
+    }
+
+    fn timestamp_page(&self) -> PageSpec<'_> {
+        let d = &*self.draft;
+        let native = !cfg!(target_arch = "wasm32");
+        let rows = vec![
+            RowSpec::new("timestamp.online", tl!("Allow online document timestamps"), RowKind::Bool(native && d.timestamp_online))
+                .enabled(native)
+                .help(if native {
+                    tl!("Timestamp document sends a document fingerprint to the server below.")
+                } else {
+                    tl!("Online document timestamps are available in the desktop app.")
+                }),
+            RowSpec::new("timestamp.endpoint", tl!("Timestamp server HTTPS URL"), RowKind::Text(d.timestamp_endpoint.as_str()))
+                .enabled(native && d.timestamp_online),
+        ];
+        PageSpec::new("timestamp", tl!("Document timestamps"), rows)
     }
 
     fn javascript_page(&self) -> PageSpec<'_> {

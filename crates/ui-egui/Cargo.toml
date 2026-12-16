@@ -62,6 +62,8 @@ skrifa = "0.44"
 # (`dialogs`) sit on rfd's blocking panels and threads, so they are native too; the web saves through the
 # platform's BrowserFiles (`editing/save.rs`).
 lantern = { workspace = true, features = ["update", "platform-clipboard-system", "dialogs"] }
+# RFC 3161 transport. Already locked through the native updater.
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
 # Control-channel tokens.
 getrandom = "0.4"
 # Create ▸ Clipboard (images; already in the tree through egui-winit).

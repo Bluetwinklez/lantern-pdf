@@ -23,7 +23,7 @@ use crate::{
 mod editing;
 mod files;
 mod save;
-pub use save::{PreparedSave, RecoverySource, SaveSnapshot};
+pub use save::{PreparedSave, RecoverySource, SaveSnapshot, TimestampJob};
 mod view;
 
 #[derive(Default)]

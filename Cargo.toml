@@ -6,7 +6,7 @@ exclude = ["vendor"]
 default-members = ["crates/*", "apps/lantern-pdf", "apps/lantern-pdf-cli", "xtask"]
 
 [workspace.package]
-version = "0.23.8"
+version = "0.23.9"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"

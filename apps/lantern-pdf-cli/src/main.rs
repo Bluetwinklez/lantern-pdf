@@ -86,6 +86,7 @@ lantern-pdf-cli audit  <file.pdf> [--password PW]            find faux redaction
 lantern-pdf-cli batch <files or dirs...> --steps convert,ocr,optimize --out-dir DIR
                       [--recursive] [--root DIR] [--stop-on-error]
                       [--ppi 150] [--quality 60] [--dpi 300] [--language en] [--ocr-all-pages]
+                      [--auto-rotate] [--deskew] [--despeckle]
 lantern-pdf-cli tools                                       automation tools and their JSON Schemas
 lantern-pdf-cli run    <tool> [key=value …] [--root DIR] [--out image.png]
 lantern-pdf-cli run    --script steps.json [--root DIR] [--report]

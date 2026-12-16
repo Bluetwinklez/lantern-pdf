@@ -245,6 +245,8 @@ const DPI_CHOICES: [u32; 4] = [600, 300, 150, 72];
 
 /// The action the Output folder row's Choose… button files.
 const CHOOSE_FOLDER: &str = "output_folder.choose";
+#[cfg(not(target_arch = "wasm32"))]
+const CHOOSE_LANGUAGE_PACKS: &str = "ocr.language_packs";
 
 /// The folder pick for the searchable copies of a multiple-file run and for the dialog's Output folder.
 #[cfg(not(target_arch = "wasm32"))]
@@ -396,7 +398,8 @@ fn recognize_dialog(fields: &mut DialogFields, count: usize, current: usize) -> 
         }
     };
 
-    let params = vec![
+    #[allow(unused_mut)] // The desktop build adds an action for missing models.
+    let mut params = vec![
         PageRangeOptions::param("pages", tl!("Pages"), count, current, PageRangeChoices::CurrentFromTo),
         Param::section(tl!("Settings")),
         Param::new("language", tl!("Document language"), ParamKind::choice(languages, None)),
@@ -452,6 +455,18 @@ fn recognize_dialog(fields: &mut DialogFields, count: usize, current: usize) -> 
             .response
         }),
     ];
+
+    #[cfg(not(target_arch = "wasm32"))]
+    if engine != EngineChoice::Tesseract && !lantern_pdf_engine::ocr::builtin_models_available() {
+        params.push(Param::custom("language_packs", tl!("OCR language packs"), |ui, _, cx| {
+            ui.horizontal(|ui| {
+                if clicked(&Button::new(Label::from(tl!("Open language-pack setup…"))).show(ui)) {
+                    cx.request_action(CHOOSE_LANGUAGE_PACKS);
+                }
+            })
+            .response
+        }));
+    }
 
     // The web build has no model files: it downloads the models the first time they're needed.
     #[cfg(target_arch = "wasm32")]
@@ -520,14 +535,17 @@ impl LanternPdfApp {
                 crate::ocr_web::start(self.wake.clone());
             }
         }
-        // The Output folder row's Choose… asks for a folder; the answer fills the row.
         #[cfg(not(target_arch = "wasm32"))]
-        if self.dialogs.get_mut_by_id::<HostedParamDialog>(dialog_id).and_then(|d| d.take_action()).is_some_and(|action| action == CHOOSE_FOLDER) {
-            self.pick_first(output_folder_request(), None, |app, _, dir| {
-                if let Some(dialog) = app.dialogs.get_mut_by_id::<HostedParamDialog>(lantern::ui::dialog::dialog_id("ocr.recognize")) {
-                    dialog.answer_path("output_folder", dir);
-                }
-            });
+        if let Some(action) = self.dialogs.get_mut_by_id::<HostedParamDialog>(dialog_id).and_then(|d| d.take_action()) {
+            if action == CHOOSE_FOLDER {
+                self.pick_first(output_folder_request(), None, |app, _, dir| {
+                    if let Some(dialog) = app.dialogs.get_mut_by_id::<HostedParamDialog>(lantern::ui::dialog::dialog_id("ocr.recognize")) {
+                        dialog.answer_path("output_folder", dir);
+                    }
+                });
+            } else if action == CHOOSE_LANGUAGE_PACKS {
+                self.open_ocr_language_packs(ctx);
+            }
         }
         let Some(confirmed) = self.dialogs.get_mut_by_id::<HostedParamDialog>(dialog_id).and_then(|d| d.take_ok()) else { return };
         let count = self.active_ids().and_then(|(_, id)| self.session.get(id)).map_or(1, |d| d.info.pages.len().max(1));

@@ -474,6 +474,7 @@ impl LanternPdfApp {
             "create.multiple" => self.create_multiple_dialog(),
             "create.multiple_separate" => self.create_multiple_separate_dialog(),
             "create.images" => self.create_from_images_dialog(),
+            "create.scanner" => self.open_scanner_setup(ctx),
             "create.clipboard" => self.create_from_clipboard(),
             "optimize.reduce" => self.reduce_file_size(ctx),
             "help.shortcuts" => self.open_shortcuts(ctx),
@@ -788,6 +789,7 @@ impl LanternPdfApp {
             "export.image" => crate::export_ui::open(self, ctx, crate::export_ui::ExportKind::Image),
             "export.text" => crate::export_ui::open(self, ctx, crate::export_ui::ExportKind::Text),
             "ocr.recognize" => self.open_recognize_text(ctx),
+            "ocr.language_packs" => self.open_ocr_language_packs(ctx),
             "ocr.enhance" => self.open_enhance_scan(ctx),
             "ocr.recognize_batch" => self.ocr_files_dialog(),
             "ocr.correct" => self.ocr_verify.open = true,
@@ -908,6 +910,7 @@ impl LanternPdfApp {
                 let n = active.and_then(|i| self.session.get(self.views[i].id)).map_or(0, |d| d.info.pages.len());
                 self.apply_edit(ctx, Edit::SetTabOrder { pages: (0..n).collect(), order });
             }
+            "sign.timestamp" => self.open_timestamp(ctx),
             "sign.digital" | "sign.certify" => {
                 let certify = id == "sign.certify";
                 self.quick_tool = crate::QuickTool::SignArea { certify };

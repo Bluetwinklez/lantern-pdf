@@ -362,6 +362,16 @@ impl LanternPdfApp {
             applied_title_bar: None,
             flatten_fill_sign_on_save: false,
             ask_to_lock_signatures: true,
+            timestamp_online: false,
+            timestamp_endpoint: String::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            timestamps: queue(&host, &wake, "lantern-pdf-timestamp"),
+            #[cfg(not(target_arch = "wasm32"))]
+            timestamp_pending: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            ocr_model_downloads: queue(&host, &wake, "lantern-pdf-ocr-models"),
+            #[cfg(not(target_arch = "wasm32"))]
+            ocr_model_download: None,
             placed_signatures: Default::default(),
             pending_lock: None,
             lock_answered: None,
@@ -887,6 +897,10 @@ impl LanternPdfApp {
         self.poll_ocr(ctx);
         self.poll_optimize();
         self.poll_scan_clean();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_timestamp(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_ocr_models();
         self.poll_action();
         // The OCR Verify screen's runs and re-reads may have finished while no frame was drawn.
         let verify = self.verify_jobs.counts();

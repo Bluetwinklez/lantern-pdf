@@ -16,6 +16,9 @@ const OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--dpi", takes_value: true },
     OptionSpec { name: "--language", takes_value: true },
     OptionSpec { name: "--ocr-all-pages", takes_value: false },
+    OptionSpec { name: "--auto-rotate", takes_value: false },
+    OptionSpec { name: "--deskew", takes_value: false },
+    OptionSpec { name: "--despeckle", takes_value: false },
 ];
 
 pub(super) fn run(args: &[String]) -> Result<(), CliError> {
@@ -50,6 +53,11 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
     }
     if let Some(lang) = flag(args, "--language") {
         params["language"] = json!(lang);
+    }
+    for (option, key) in [("--auto-rotate", "auto_rotate"), ("--deskew", "deskew"), ("--despeckle", "denoise")] {
+        if seen.contains(option) {
+            params[key] = json!(true);
+        }
     }
     if seen.contains("--ocr-all-pages") {
         params["skip_text_pages"] = json!(false);

@@ -262,12 +262,19 @@ struct EngineCache {
 /// The engines built so far (see [`recognizers`] and [`install`]).
 static ENGINES: Mutex<Option<EngineCache>> = Mutex::new(None);
 
+// The desktop probes model availability on the frame thread. Loading the ordinary models
+// holds ENGINES on the recognition worker, so an explicitly installed model has its own flag.
+#[cfg(not(target_arch = "wasm32"))]
+static MODELS_INSTALLED_EXPLICITLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Share an ocrs recogniser loaded some other way than from the model files [`Models::find`]
 /// looks for: the web build downloads the models and loads them with [`Ocr::from_bytes`]. From
 /// then on [`recognizers`] hands it out and the engine counts as available.
 pub fn install(ocr: Ocr) -> Arc<dyn Recognizer> {
     let ocrs: Arc<dyn Recognizer> = Arc::new(lantern_pdf_ocr::OcrsRecognizer::from_ocr(ocr));
     ENGINES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| EngineCache { ocrs: None }).ocrs = Some(ocrs.clone());
+    #[cfg(not(target_arch = "wasm32"))]
+    MODELS_INSTALLED_EXPLICITLY.store(true, std::sync::atomic::Ordering::Release);
     ocrs
 }
 
@@ -414,7 +421,10 @@ fn cache_lookup(slot: Option<&CachedTesseract>, configured: Option<&str>, now: I
 /// Whether the ocrs models are installed, remembered like the Tesseract probe (found: for the
 /// session; missing: for [`NEGATIVE_TTL`]), so per-frame UI checks do not search the disk.
 #[cfg(not(target_arch = "wasm32"))]
-fn models_installed_cached() -> bool {
+pub fn builtin_models_available() -> bool {
+    if MODELS_INSTALLED_EXPLICITLY.load(std::sync::atomic::Ordering::Acquire) {
+        return true;
+    }
     static MODELS: Mutex<Option<(bool, Instant)>> = Mutex::new(None);
     let mut slot = MODELS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((found, at)) = *slot
@@ -430,7 +440,7 @@ fn models_installed_cached() -> bool {
 /// The web build has no model files: the models count as installed once [`install`] has
 /// loaded the ones it downloaded.
 #[cfg(target_arch = "wasm32")]
-fn models_installed_cached() -> bool {
+pub fn builtin_models_available() -> bool {
     ocrs_loaded()
 }
 
@@ -600,7 +610,7 @@ pub fn available() -> bool {
 /// first Tesseract probe lands the choice reads as "still checking" (see
 /// [`engine_probe_running`], to ask for another frame meanwhile).
 pub fn engine_unavailable_reason(engine: EngineChoice) -> Option<String> {
-    let ocrs = models_installed_cached();
+    let ocrs = builtin_models_available();
     #[cfg(not(target_arch = "wasm32"))]
     let tesseract = {
         let configured = std::env::var_os("LANTERN_PDF_TESSERACT").map(|v| v.to_string_lossy().into_owned());

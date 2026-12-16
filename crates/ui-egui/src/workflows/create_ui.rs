@@ -15,10 +15,12 @@ use crate::LanternPdfApp;
 
 /// The dialog key of the image import: the id its result is taken by.
 const IMAGES_DIALOG: &str = "create.images";
+const SCANNER_DIALOG: &str = "create.scanner";
 
 /// The images staged for the resolution dialog; no document exists until the dialog confirms.
 pub struct ImageImport {
     pub images: Vec<(String, Vec<u8>)>,
+    scans: bool,
 }
 
 /// What Create ▸ Clipboard found on the clipboard.
@@ -56,7 +58,7 @@ pub(crate) fn converted_name(name: &str) -> String {
 
 /// The resolution dialog over `count` staged images. The values are the host's; `build` makes the dialog over them
 /// each pass.
-fn image_import_dialog(ctx: &egui::Context, count: usize) -> HostedParamDialog {
+fn image_import_dialog(ctx: &egui::Context, count: usize, scans: bool) -> HostedParamDialog {
     let mut fields = DialogFields::new();
     fields.set("resolution", FieldValue::Text("image".into()));
     fields.set("dpi", FieldValue::Int(300));
@@ -66,12 +68,22 @@ fn image_import_dialog(ctx: &egui::Context, count: usize) -> HostedParamDialog {
             ("72".to_string(), tl!("Use 72 DPI (one point per pixel)").into()),
             ("custom".to_string(), tl!("Use custom DPI").into()),
         ];
-        let params = vec![
+        let mut params = vec![
             Param::read_only_text("count", tl!("Images"), crate::i18n::fmt(tl!("Selected image files: {count}"), &[("count", &count.to_string())])),
             Param::new("resolution", tl!("Resolution"), ParamKind::radio(options, Some("image".to_string()))),
             Param::read_only_text("embedded", tl!("Image resolution"), tl!("Use each image's embedded DPI; use 72 DPI when it is absent.")),
             Param::new("dpi", tl!("DPI"), ParamKind::int(Some(1), Some(1200), 300)).enabled_when("resolution", FieldValue::Text("custom".into())),
         ];
+        if scans {
+            let mut actions = vec![
+                ("none".to_string(), tl!("No further action").into()),
+                ("enhance".to_string(), tl!("Enhance scanned file").into()),
+            ];
+            if !cfg!(target_arch = "wasm32") || lantern_pdf_engine::ocr::builtin_models_available() {
+                actions.push(("ocr".to_string(), tl!("Recognize Text").into()));
+            }
+            params.push(Param::new("scan_next", tl!("After creating the PDF"), ParamKind::choice(actions, Some("none".to_string()))));
+        }
         ParamDialog::new(IMAGES_DIALOG, tl!("Create PDF from Images"), params)
             .values(Bind::bound(fields))
             .ok_label(tl!("Create").into())
@@ -81,7 +93,10 @@ fn image_import_dialog(ctx: &egui::Context, count: usize) -> HostedParamDialog {
 
 /// Takes the image dialog's answer once it has finished: OK creates the document at the chosen resolution, Cancel
 /// creates nothing. Either way the staged images are released.
-pub(crate) fn pass(app: &mut LanternPdfApp) {
+pub(crate) fn pass(app: &mut LanternPdfApp, ctx: &egui::Context) {
+    if let Some(DialogResult::Ok(_)) = app.dialogs.take_by_id::<HostedParamDialog>(dialog_id(SCANNER_DIALOG)) {
+        app.pick_import_images(true);
+    }
     let Some(result) = app.dialogs.take_by_id::<HostedParamDialog>(dialog_id(IMAGES_DIALOG)) else { return };
     let Some(draft) = app.image_import.take() else { return };
     let DialogResult::Ok(answer) = result else { return };
@@ -90,7 +105,21 @@ pub(crate) fn pass(app: &mut LanternPdfApp) {
         Some("custom") => lantern_pdf_engine::ImageResolution::Dpi(answer.fields.int("dpi").unwrap_or(300) as f64),
         _ => lantern_pdf_engine::ImageResolution::Embedded,
     };
-    app.create_from_images_with_resolution(draft.images, resolution);
+    if !draft.scans {
+        app.create_from_images_with_resolution(draft.images, resolution);
+        return;
+    }
+    let mut source = lantern_pdf_engine::ImportedScans::new(draft.images);
+    let created = app.session.create_from_scan_source(&mut source, resolution).map_err(|e| crate::i18n::t(&e.to_string()).to_string());
+    if let Err(e) = created.and_then(|bytes| app.open_new_document(tl!("Scanned pages.pdf"), bytes)) {
+        app.notify_fmt("Couldn't create a PDF: {e}", &[("e", &e)]);
+        return;
+    }
+    match answer.fields.text("scan_next") {
+        Some("enhance") => app.open_enhance_scan(ctx),
+        Some("ocr") => app.open_recognize_text(ctx),
+        _ => {}
+    }
 }
 
 impl LanternPdfApp {
@@ -174,10 +203,37 @@ impl LanternPdfApp {
         }
     }
 
+    pub(crate) fn open_scanner_setup(&mut self, ctx: &egui::Context) {
+        let dialog = HostedParamDialog::new(ctx, SCANNER_DIALOG, DialogFields::new(), |_| {
+            let params = vec![
+                Param::read_only_text(
+                    "acquisition",
+                    String::new(),
+                    tl!("Use your scanner software to save scans as image files. Then import the files into one PDF."),
+                )
+                .full_width(),
+                Param::read_only_text(
+                    "ordering",
+                    String::new(),
+                    tl!("Pages follow the file picker's order. You can choose a DPI and open scan enhancement or text recognition after import."),
+                )
+                .full_width(),
+            ];
+            ParamDialog::new(SCANNER_DIALOG, tl!("Scanner setup"), params).ok_label(tl!("Choose scanned images…").into())
+        });
+        crate::dialogs::host::open(self, dialog);
+    }
+
     /// Create ▸ Images: several images, one page each, in one new document.
     pub(crate) fn create_from_images_dialog(&mut self) {
-        let request = PickRequest::open_many("create.images")
-            .title(tl!("Choose images"))
+        self.pick_import_images(false);
+    }
+
+    fn pick_import_images(&mut self, scans: bool) {
+        let key = if scans { SCANNER_DIALOG } else { IMAGES_DIALOG };
+        let title = if scans { tl!("Choose scanned images…") } else { tl!("Choose images") };
+        let request = PickRequest::open_many(key)
+            .title(title)
             .filter(tl!("Images"), &["png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp", "jp2", "j2k", "jpx"]);
         self.pick_file(request, None, move |app, ctx, picked| {
             let images = match picked {
@@ -199,7 +255,7 @@ impl LanternPdfApp {
                 // Save answers (a failed write, a download) never come to an open pick.
                 Picked::Cancelled | Picked::Unavailable(_) | Picked::Failed(_) | Picked::Downloaded(_) => return,
             };
-            app.begin_image_import(ctx, images);
+            app.stage_image_import(ctx, images, scans);
         });
     }
 
@@ -227,11 +283,15 @@ impl LanternPdfApp {
 
     /// Stage selected images for the DPI chooser; no document is created until confirmed.
     pub fn begin_image_import(&mut self, ctx: &egui::Context, images: Vec<(String, Vec<u8>)>) {
+        self.stage_image_import(ctx, images, false);
+    }
+
+    fn stage_image_import(&mut self, ctx: &egui::Context, images: Vec<(String, Vec<u8>)>, scans: bool) {
         if images.is_empty() {
             return;
         }
-        let dialog = image_import_dialog(ctx, images.len());
-        self.image_import = Some(ImageImport { images });
+        let dialog = image_import_dialog(ctx, images.len(), scans);
+        self.image_import = Some(ImageImport { images, scans });
         crate::dialogs::host::open(self, dialog);
     }
 

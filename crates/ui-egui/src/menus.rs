@@ -120,7 +120,7 @@ const FILE: &[&str] = &[
     "print.dialog",
     QUIT,
 ];
-const CREATE: &[&str] = &["create.file", "create.multiple", "create.multiple_separate", "create.images", "create.clipboard"];
+const CREATE: &[&str] = &["create.file", "create.multiple", "create.multiple_separate", "create.images", "create.scanner", "create.clipboard"];
 const EXPORT: &[&str] = &[
     "export.docx", "export.xlsx", "export.xlsx_per_page", "export.pptx", "export.rtf", "export.html", "export.text", SEP, "export.image",
     "export.all_images",
@@ -214,6 +214,7 @@ const SIGN: &[&str] = &[
     "sign.fill.initials.remove",
     SEP,
     "sign.digital",
+    "sign.timestamp",
     "sign.certify",
     "sign.certify_invisible",
     "form.add.signature",

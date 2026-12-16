@@ -7,4 +7,5 @@
 
 pub mod crypto_env;
 pub mod desktop_theme;
+pub mod scan;
 pub mod zone;

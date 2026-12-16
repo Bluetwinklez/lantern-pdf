@@ -38,6 +38,8 @@ pub enum ProgressKey {
     Open,
     #[cfg(not(target_arch = "wasm32"))]
     OfficeImport,
+    #[cfg(not(target_arch = "wasm32"))]
+    OcrModels,
 }
 
 /// A background job's progress, shown on its card until the job is done.
@@ -75,6 +77,8 @@ pub fn title(key: ProgressKey) -> String {
         ProgressKey::Open => tl!("Opening").to_owned(),
         #[cfg(not(target_arch = "wasm32"))]
         ProgressKey::OfficeImport => tl!("Converting files").to_owned(),
+        #[cfg(not(target_arch = "wasm32"))]
+        ProgressKey::OcrModels => tl!("OCR language packs").to_owned(),
     }
 }
 
@@ -200,6 +204,8 @@ fn route(app: &mut LanternPdfApp, end: &NoticeEnd) {
         ProgressKey::Ocr => app.cancel_ocr(),
         #[cfg(not(target_arch = "wasm32"))]
         ProgressKey::OfficeImport => app.cancel_office_import(),
+        #[cfg(not(target_arch = "wasm32"))]
+        ProgressKey::OcrModels => app.cancel_ocr_models(),
         // These jobs offer no Cancel.
         ProgressKey::Export
         | ProgressKey::Action

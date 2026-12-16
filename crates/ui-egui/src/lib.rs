@@ -369,6 +369,16 @@ pub struct LanternPdfApp {
     /// Ask on the first save after Fill & Sign places a signature or initials whether to lock
     /// them into the page (#2149). Off once the user says not to ask again.
     pub ask_to_lock_signatures: bool,
+    pub timestamp_online: bool,
+    pub timestamp_endpoint: String,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) timestamps: Queue<DocId, workflows::timestamp_ui::TimestampResult>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) timestamp_pending: Option<std::sync::Arc<JobCount>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) ocr_model_downloads: Queue<(), Result<lantern_pdf_ocr::Ocr, ()>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) ocr_model_download: Option<workflows::ocr_packs::OcrDownload>,
     /// Documents with a Fill & Sign signature placed since their last save, asked about on
     /// saving (#2149). Not part of the recovery data: a recovered document isn't asked.
     pub(crate) placed_signatures: std::collections::HashSet<lantern_pdf_engine::DocId>,

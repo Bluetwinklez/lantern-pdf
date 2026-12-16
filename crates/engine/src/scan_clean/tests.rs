@@ -462,3 +462,49 @@ fn only_the_chosen_pages_scan_is_cleaned() {
         assert_eq!(s.get(id).unwrap().can_undo(), Some("Enhance scanned file"));
     }
 }
+
+#[test]
+fn scan_source_preserves_feed_order_and_its_pages_can_be_enhanced() {
+    use crate::{ImageResolution, ScanImage, ScanSource};
+
+    struct Feeder {
+        images: std::vec::IntoIter<ScanImage>,
+        jammed: bool,
+    }
+
+    impl ScanSource for Feeder {
+        fn next_image(&mut self) -> std::io::Result<Option<ScanImage>> {
+            match self.images.next() {
+                Some(image) => Ok(Some(image)),
+                None if self.jammed => Err(std::io::Error::other("mock feeder jam")),
+                None => Ok(None),
+            }
+        }
+    }
+
+    let encode = |name: &str, width: usize, height: usize| {
+        let mut bytes = Vec::new();
+        image::ImageEncoder::write_image(
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 95),
+            &scan_pixels(1),
+            width as u32,
+            height as u32,
+            image::ExtendedColorType::L8,
+        )
+        .unwrap();
+        ScanImage { name: name.into(), bytes }
+    };
+
+    let mut s = Session::new();
+    let sides = vec![encode("front.jpg", W, H), encode("back.jpg", H, W)];
+    let mut feed = Feeder { images: sides.into_iter(), jammed: false };
+    let bytes = s.create_from_scan_source(&mut feed, ImageResolution::Dpi(72.0)).unwrap();
+    let id = s.open("scan.pdf", None, bytes, None).unwrap();
+    let sizes: Vec<_> = s.get(id).unwrap().info.pages.iter().map(|p| (p.width as usize, p.height as usize)).collect();
+    assert_eq!(sizes, vec![(W, H), (H, W)]);
+    let report = s.enhance_scanned_pages(id, &[], ScanCleanSettings::at(100)).unwrap();
+    assert_eq!(report.pages, vec![0, 1]);
+
+    let mut jam = Feeder { images: vec![encode("front.jpg", W, H)].into_iter(), jammed: true };
+    assert!(s.create_from_scan_source(&mut jam, ImageResolution::Embedded).is_err());
+}

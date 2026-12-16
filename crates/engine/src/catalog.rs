@@ -167,6 +167,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
                 item("Multiple files", "files", "create.multiple", Ready),
                 item("Separate PDFs", "files", "create.multiple_separate", Ready),
                 item("Images", "image", "create.images", Ready),
+                item("Scanner…", "scan", "create.scanner", Ready),
                 item("Clipboard", "copy-plus", "create.clipboard", Ready),
                 item("Blank page", "file-plus-2", "create.blank", Ready),
             ],
@@ -265,6 +266,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
             title: "Recognize text",
             items: &[
                 item("In this file", "scan-text", "ocr.recognize", Ready),
+                item("OCR language packs…", "settings", "ocr.language_packs", Ready),
                 item("In multiple files", "files", "ocr.recognize_batch", Ready),
                 item("Enhance scanned file", "sparkles", "ocr.enhance", Ready),
                 item("Enhance camera image", "camera", "ocr.enhance_camera", Ready),
@@ -391,7 +393,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
             title: "Certificates",
             items: &[
                 item("Digitally sign", "signature", "sign.digital", Ready),
-                item("Timestamp", "clock-3", "sign.timestamp", Planned("M9")),
+                item("Timestamp document…", "clock-3", "sign.timestamp", Ready),
                 item("Validate all signatures", "badge-check", "sign.validate", Ready),
                 item("Certify (visible signature)", "badge-check", "sign.certify", Ready),
                 item("Certify (invisible signature)", "badge-check", "sign.certify_invisible", Ready),

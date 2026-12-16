@@ -692,6 +692,24 @@ pub enum ImageResolution {
     Dpi(f64),
 }
 
+pub use lantern_pdf_platform::scan::{ImportedScans, ScanImage, ScanSource};
+
+/// Collect an acquisition in source order, then build the PDF only after the source finishes.
+pub fn from_scan_source(source: &mut dyn ScanSource, resolution: ImageResolution) -> Result<Document, CreateError> {
+    const MAX_INPUTS: usize = 10_000;
+    const MAX_BYTES: usize = 512 * 1024 * 1024;
+    let mut images = Vec::new();
+    let mut bytes = 0usize;
+    while let Some(image) = source.next_image().map_err(|e| CreateError::Invalid(e.to_string()))? {
+        bytes = bytes.saturating_add(image.bytes.len());
+        if images.len() == MAX_INPUTS || bytes > MAX_BYTES {
+            return Err(CreateError::Invalid("The scan exceeds the import limits.".into()));
+        }
+        images.push((image.name, image.bytes));
+    }
+    from_images_with_resolution(&images, resolution)
+}
+
 /// One page per image, each the size of its image at the image's resolution.
 pub fn from_images(images: &[(String, Vec<u8>)]) -> Result<Document, CreateError> {
     from_images_with_resolution(images, ImageResolution::Embedded)

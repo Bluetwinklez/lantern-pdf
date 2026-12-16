@@ -40,3 +40,41 @@
 	Page {n} has resources that can paint transparently.	Page {n} has resources that can paint transparently.
 	PDF, images, text and Office documents	PDF, images, text and Office documents
 	Not added: {names}. Combine takes PDFs, images, text files and Office documents.	Not added: {names}. Combine takes PDFs, images, text files and Office documents.
+	Timestamp document…	Timestamp document…
+	Allow online document timestamps	Allow online document timestamps
+	Timestamp document sends a document fingerprint to the server below.	Timestamp document sends a document fingerprint to the server below.
+	Online document timestamps are available in the desktop app.	Online document timestamps are available in the desktop app.
+	Timestamp server HTTPS URL	Timestamp server HTTPS URL
+	Document timestamps	Document timestamps
+	The timestamp server did not return an RFC 3161 response.	The timestamp server did not return an RFC 3161 response.
+	Enable online document timestamps and enter a valid HTTPS server URL.	Enable online document timestamps and enter a valid HTTPS server URL.
+	Open a PDF to timestamp it.	Open a PDF to timestamp it.
+	A document timestamp is already in progress.	A document timestamp is already in progress.
+	Choose where to save the timestamped PDF	Choose where to save the timestamped PDF
+	Timestamp settings changed. Run Timestamp document again.	Timestamp settings changed. Run Timestamp document again.
+	Could not timestamp the PDF: {e}	Could not timestamp the PDF: {e}
+	Requesting a document timestamp…	Requesting a document timestamp…
+	Saved the timestamped PDF.	Saved the timestamped PDF.
+	OCR language packs…	OCR language packs…
+	OCR language packs	OCR language packs
+	The browser uses the built-in English OCR models. Use the desktop app to manage language packs.	The browser uses the built-in English OCR models. Use the desktop app to manage language packs.
+	An OCR model download is already in progress.	An OCR model download is already in progress.
+	The built-in English OCR models are ready. Additional built-in languages are unavailable.	The built-in English OCR models are ready. Additional built-in languages are unavailable.
+	Download the built-in English models from their publisher for this session. Recognition runs offline once the files are verified.	Download the built-in English models from their publisher for this session. Recognition runs offline once the files are verified.
+	Download English models (online)	Download English models (online)
+	OCR model download cancelled.	OCR model download cancelled.
+	The English OCR models are ready for this session.	The English OCR models are ready for this session.
+	The English OCR models could not be downloaded or verified.	The English OCR models could not be downloaded or verified.
+	Scanner…	Scanner…
+	Create PDF from scanner…	Create PDF from scanner…
+	No further action	No further action
+	After creating the PDF	After creating the PDF
+	Scanned pages.pdf	Scanned pages.pdf
+	Use your scanner software to save scans as image files. Then import the files into one PDF.	Use your scanner software to save scans as image files. Then import the files into one PDF.
+	Pages follow the file picker's order. You can choose a DPI and open scan enhancement or text recognition after import.	Pages follow the file picker's order. You can choose a DPI and open scan enhancement or text recognition after import.
+	Scanner setup	Scanner setup
+	Choose scanned images…	Choose scanned images…
+	The scan exceeds the import limits.	The scan exceeds the import limits.
+	{name} (timestamped).pdf	{name} (timestamped).pdf
+	Open language-pack setup…	Open language-pack setup…
+	Enhance scanned file	Enhance scanned file

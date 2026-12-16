@@ -65,6 +65,25 @@ impl PreparedSave {
     }
 }
 
+/// Owned inputs to a document timestamp operation, suitable for a background worker.
+pub struct TimestampJob {
+    cos: CosDocument,
+    date: String,
+    password: Option<String>,
+    pages: usize,
+    keys: Keys,
+}
+
+impl TimestampJob {
+    pub fn run(self, tsa: &dyn lantern_pdf_sign::TimestampAuthority) -> Result<Arc<Vec<u8>>, EditError> {
+        let cos = writable(&self.cos)?;
+        let bytes = Arc::new(lantern_pdf_sign::timestamp_document(&cos, tsa, &self.date)?);
+        reopen_save(&bytes, &self.keys)?;
+        check_saved_pages(&bytes, self.password.as_deref(), self.pages)?;
+        Ok(bytes)
+    }
+}
+
 /// Owned inputs for producing a recovery copy, which must omit typed password fields.
 pub struct RecoverySource {
     doc: DocId,
@@ -467,13 +486,15 @@ impl Session {
     /// Append a standalone document timestamp (RFC 3161, `/ETSI.RFC3161`) covering the file's
     /// current state. An empty `date` takes the session clock; the transport is the caller's.
     pub fn timestamp_document(&self, doc: DocId, tsa: &dyn lantern_pdf_sign::TimestampAuthority, date: String) -> Result<Arc<Vec<u8>>, EditError> {
+        self.timestamp_job(doc, date)?.run(tsa)
+    }
+
+    /// Capture the current document for a deferred document timestamp.
+    pub fn timestamp_job(&self, doc: DocId, date: String) -> Result<TimestampJob, EditError> {
         let d = self.get(doc).ok_or(EditError::NoDocument)?;
         let editor = d.editor.as_ref().ok_or_else(|| EditError::ReadOnly(d.read_only_reason.clone().unwrap_or_default()))?;
         let date = if date.is_empty() { self.signing_date() } else { date };
-        let cos = writable(&editor.cos)?;
-        let stamped = Arc::new(lantern_pdf_sign::timestamp_document(&cos, tsa, &date)?);
-        self.check_save(doc, &stamped)?;
-        Ok(stamped)
+        Ok(TimestampJob { cos: editor.cos.clone(), date, password: d.password.clone(), pages: d.info.pages.len(), keys: editor.keys.clone() })
     }
 
     /// Embed revocation evidence into the catalog's `/DSS` with `/VRI` entries per signature
