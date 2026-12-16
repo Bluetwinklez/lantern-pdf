@@ -17,5 +17,26 @@
 	Wait for the Office documents to finish converting	Wait for the Office documents to finish converting
 	Converting 1 Office document…	Converting 1 Office document…
 	Converting {n} Office documents…	Converting {n} Office documents…
+	Converting files	Converting files
+	Preparing selected files…	Preparing selected files…
+	File conversion cancelled	File conversion cancelled
+	The insert destination changed while files were converting. No pages were inserted.	The insert destination changed while files were converting. No pages were inserted.
+	None of these files could be converted: {names}	None of these files could be converted: {names}
+	Fix reading order	Fix reading order
+	Reading order within this group	Reading order within this group
+	Select a tag that has siblings to change its reading order.	Select a tag that has siblings to change its reading order.
+	{n}. {tag}	{n}. {tag}
+	Check PDF/X…	Check PDF/X…
+	PDF/X checks	PDF/X checks
+	PDF/X profile	PDF/X profile
+	PDF/X-1a	PDF/X-1a
+	PDF/X-4	PDF/X-4
+	The document could not be read for PDF/X checks.	The document could not be read for PDF/X checks.
+	Checks cover encryption, output intent and transparency resources. Full conformance requires a PDF/X validator.	Checks cover encryption, output intent and transparency resources. Full conformance requires a PDF/X validator.
+	The document is encrypted.	The document is encrypted.
+	The document has no PDF/X output intent.	The document has no PDF/X output intent.
+	The PDF/X output intent includes a profile stream.	The PDF/X output intent includes a profile stream.
+	The PDF/X output intent has no embedded profile stream.	The PDF/X output intent has no embedded profile stream.
+	Page {n} has resources that can paint transparently.	Page {n} has resources that can paint transparently.
 	PDF, images, text and Office documents	PDF, images, text and Office documents
 	Not added: {names}. Combine takes PDFs, images, text files and Office documents.	Not added: {names}. Combine takes PDFs, images, text files and Office documents.

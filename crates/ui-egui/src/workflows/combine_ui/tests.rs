@@ -255,7 +255,7 @@ fn a_password_answered_after_combine_opens_behind_the_combine_tab() {
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
 fn office_documents_convert_in_the_background_and_join_the_list() {
-    fn stand_in(name: &str, _: &Arc<Vec<u8>>) -> Result<Arc<Vec<u8>>, String> {
+    fn stand_in(name: &str, _: &Arc<Vec<u8>>, _: &dyn Fn() -> bool) -> Result<Arc<Vec<u8>>, String> {
         if name.ends_with(".xlsx") {
             return Err("no converter here".into());
         }

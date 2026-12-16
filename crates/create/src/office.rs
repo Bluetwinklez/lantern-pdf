@@ -56,12 +56,26 @@ pub fn office_to_pdf(name: &str, _bytes: &[u8]) -> Result<Vec<u8>, CreateError> 
 /// Convert the Office document `bytes` named `name` to PDF bytes with LibreOffice.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn office_to_pdf(name: &str, bytes: &[u8]) -> Result<Vec<u8>, CreateError> {
+    office_to_pdf_cancellable(name, bytes, &|| false)
+}
+
+/// Convert on a desktop worker, stopping the converter's process tree on cancellation.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn office_to_pdf_cancellable(name: &str, bytes: &[u8], cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, CreateError> {
+    if cancelled() {
+        return Err(cancelled_error(name));
+    }
     let program = native::libreoffice().ok_or_else(|| {
         CreateError::Office(format!(
             "{name}: opening Word, Excel and PowerPoint files needs LibreOffice, which isn't installed (get it free from libreoffice.org)"
         ))
     })?;
-    native::convert_with(&program, name, bytes, TIMEOUT)
+    native::convert_capped(&program, name, bytes, TIMEOUT, MAX_PDF, cancelled)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn cancelled_error(name: &str) -> CreateError {
+    CreateError::Office(format!("{name}: conversion cancelled"))
 }
 
 /// Where LibreOffice is installed, if it is: `LANTERN_PDF_SOFFICE`, then the `PATH`, then the
@@ -73,7 +87,7 @@ pub fn libreoffice() -> Option<std::path::PathBuf> {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
-    use super::{CreateError, MAX_PDF, office_extension};
+    use super::{CreateError, office_extension};
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, ExitStatus, Stdio};
@@ -287,6 +301,7 @@ mod native {
     pub(super) enum Run {
         Exited(ExitStatus),
         TimedOut,
+        Cancelled,
         /// The watched folder grew past its limit while the command ran.
         TooLarge,
     }
@@ -309,7 +324,19 @@ mod native {
     /// document that converts to an enormous PDF can't fill the disk before it is checked).
     /// `soffice` hands the conversion to its own child, `soffice.bin`, which would
     /// otherwise outlive the kill, holding the profile folder and its memory.
-    pub(super) fn run_limited(mut command: Command, timeout: Duration, watch: Option<(&Path, u64)>) -> std::io::Result<Run> {
+    pub(super) fn run_limited(command: Command, timeout: Duration, watch: Option<(&Path, u64)>) -> std::io::Result<Run> {
+        run_limited_until(command, timeout, watch, &|| false)
+    }
+
+    pub(super) fn run_limited_until(
+        mut command: Command,
+        timeout: Duration,
+        watch: Option<(&Path, u64)>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> std::io::Result<Run> {
+        if cancelled() {
+            return Ok(Run::Cancelled);
+        }
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -326,6 +353,10 @@ mod native {
                     kill_tree(&mut child);
                     return Err(error);
                 }
+            }
+            if cancelled() {
+                kill_tree(&mut child);
+                return Ok(Run::Cancelled);
             }
             if watch.is_some_and(|(dir, limit)| folder_size(dir) > limit) {
                 kill_tree(&mut child);
@@ -371,13 +402,20 @@ mod native {
     }
 
     /// Convert with the LibreOffice at `program`, giving up after `timeout`.
+    #[cfg(test)]
     pub(super) fn convert_with(program: &Path, name: &str, bytes: &[u8], timeout: Duration) -> Result<Vec<u8>, CreateError> {
-        convert_capped(program, name, bytes, timeout, MAX_PDF)
+        convert_capped(program, name, bytes, timeout, super::MAX_PDF, &|| false)
     }
 
-    /// [`convert_with`] with the converted PDF's size limit given: the output folder is watched
-    /// while LibreOffice runs, and the finished file is checked again.
-    pub(super) fn convert_capped(program: &Path, name: &str, bytes: &[u8], timeout: Duration, max_pdf: u64) -> Result<Vec<u8>, CreateError> {
+    /// The output folder is watched while LibreOffice runs, and the finished file is checked again.
+    pub(super) fn convert_capped(
+        program: &Path,
+        name: &str,
+        bytes: &[u8],
+        timeout: Duration,
+        max_pdf: u64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<u8>, CreateError> {
         let too_large = || format!("the converted PDF is larger than {} MB", max_pdf / (1024 * 1024));
         let failed = |why: String| CreateError::Office(format!("{name}: {why}"));
         let ext = office_extension(name).ok_or_else(|| failed("this isn't a Word, Excel or PowerPoint file".into()))?;
@@ -414,12 +452,16 @@ mod native {
             // CREATE_NO_WINDOW: no console window flashes up during the conversion.
             command.creation_flags(0x0800_0000);
         }
-        let status = match run_limited(command, timeout, Some((&out, max_pdf))) {
+        let status = match run_limited_until(command, timeout, Some((&out, max_pdf)), cancelled) {
             Ok(Run::Exited(status)) => status,
+            Ok(Run::Cancelled) => return Err(super::cancelled_error(name)),
             Ok(Run::TooLarge) => return Err(failed(format!("{}; LibreOffice was stopped", too_large()))),
             Ok(Run::TimedOut) => return Err(failed(format!("LibreOffice took longer than {} seconds and was stopped", timeout.as_secs()))),
             Err(e) => return Err(failed(format!("couldn't start LibreOffice ({}): {e}", program.display()))),
         };
+        if cancelled() {
+            return Err(super::cancelled_error(name));
+        }
         let pdf = out.join("document.pdf");
         let size = match std::fs::metadata(&pdf) {
             Ok(meta) => meta.len(),
@@ -550,6 +592,18 @@ mod tests {
             command.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
             let started = std::time::Instant::now();
             assert!(matches!(run_limited(command, Duration::from_millis(500), None), Ok(Run::TimedOut)));
+            assert!(started.elapsed() < Duration::from_secs(30));
+        }
+
+        #[test]
+        fn cancelling_a_running_converter_stops_it_before_the_timeout() {
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command.args(["--ignored", "--exact", "office::tests::native::sleeps_for_a_minute"]);
+            command.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+            let checked = std::cell::Cell::new(false);
+            let started = std::time::Instant::now();
+            let outcome = run_limited_until(command, Duration::from_secs(60), None, &|| checked.replace(true));
+            assert!(matches!(outcome, Ok(Run::Cancelled)));
             assert!(started.elapsed() < Duration::from_secs(30));
         }
 

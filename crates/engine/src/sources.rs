@@ -26,6 +26,18 @@ pub fn office_to_pdf(name: &str, bytes: &Arc<Vec<u8>>) -> Result<Arc<Vec<u8>>, E
     Ok(pdf)
 }
 
+/// Desktop worker variant of [`office_to_pdf`] that can stop a running converter.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn office_to_pdf_cancellable(name: &str, bytes: &Arc<Vec<u8>>, cancelled: &dyn Fn() -> bool) -> Result<Arc<Vec<u8>>, EditError> {
+    let pdf = lantern_pdf_create::office_to_pdf_cancellable(name, bytes, cancelled);
+    if cancelled() {
+        return Err(EditError::Cancelled);
+    }
+    let pdf = Arc::new(pdf?);
+    open_source(name, &pdf)?;
+    Ok(pdf)
+}
+
 /// Parse another PDF to copy pages from.
 pub(crate) fn open_source(name: &str, bytes: &Arc<Vec<u8>>) -> Result<lantern_pdf_cos::Document, EditError> {
     open_source_with(name, bytes, None)

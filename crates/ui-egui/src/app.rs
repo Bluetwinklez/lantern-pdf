@@ -487,6 +487,8 @@ impl LanternPdfApp {
             combine_tab: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             combine_office: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            office_import: Default::default(),
             combine_columns: Default::default(),
             combine_view: Default::default(),
             combine_zoom: 1.0,
@@ -826,6 +828,7 @@ impl LanternPdfApp {
             self.poll_pending_destinations();
             self.poll_save_work(ctx);
             self.poll_combine_office();
+            self.poll_office_import(ctx);
         }
         self.check_restored_recent();
         // Showing a document hides the Combine files tab.

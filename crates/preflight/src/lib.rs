@@ -28,6 +28,7 @@ mod gstate;
 mod header;
 pub mod icc;
 mod limits;
+pub mod pdfx;
 mod spot;
 mod trailer;
 mod transparency;

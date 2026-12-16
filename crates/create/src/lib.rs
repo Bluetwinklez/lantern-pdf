@@ -18,6 +18,8 @@ mod office;
 #[cfg(not(target_arch = "wasm32"))]
 pub use office::libreoffice;
 pub use office::{OFFICE_EXTENSIONS, is_office, office_to_pdf};
+#[cfg(not(target_arch = "wasm32"))]
+pub use office::office_to_pdf_cancellable;
 use lantern_pdf_fonts::wrap_with;
 use text_font::TextFont;
 

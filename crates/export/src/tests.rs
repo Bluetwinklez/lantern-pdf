@@ -267,6 +267,45 @@ fn word_rotated_pages_keep_separate_page_sizes_and_unique_shapes() {
     assert!(!ids.is_empty() && unique.len() == ids.len(), "{ids:?}");
 }
 
+#[test]
+fn docx_repeating_margin_lines_become_shared_header_and_footer_parts() {
+    let pages: Vec<Page> = (1..=3)
+        .map(|n| Page {
+            width: 612.0,
+            height: 792.0,
+            blocks: vec![
+                Block { bold: true, color: [0.0, 0.0, 1.0], ..block("Quarterly review", 72.0, 745.0, 180.0, 757.0) },
+                block(&format!("Body for page {n}"), 72.0, 609.0, 182.0, 621.0),
+                Block { italic: true, ..block("Operations team", 250.0, 28.0, 362.0, 40.0) },
+            ],
+            ..Page::default()
+        })
+        .collect();
+    let zip = docx(&pages, "Quarterly review");
+    let body = part(&zip, "word/document.xml");
+    assert_eq!(body.matches("<w:headerReference").count(), 3);
+    assert_eq!(body.matches("<w:footerReference").count(), 3);
+    assert!(!body.contains("Quarterly review") && !body.contains("Operations team"));
+    for n in 1..=3 {
+        assert!(body.contains(&format!("Body for page {n}")));
+    }
+    let header = part(&zip, "word/header1.xml");
+    let footer = part(&zip, "word/footer1.xml");
+    assert!(header.contains("Quarterly review") && header.contains("<w:b") && header.contains("0000FF"), "{header}");
+    assert!(footer.contains("Operations team") && footer.contains("<w:i"), "{footer}");
+    let decoded = lantern_docx::read(&zip).unwrap();
+    assert_eq!(decoded.sections().len(), 3);
+    assert!(decoded.last_section.headers.default.is_some() && decoded.last_section.footers.default.is_some());
+
+    let mut varied = pages;
+    varied[1].blocks[0].text = "Appendix".into();
+    let zip = docx(&varied, "Different headings");
+    let body = part(&zip, "word/document.xml");
+    assert!(!body.contains("<w:headerReference"));
+    assert!(body.contains("Quarterly review") && body.contains("Appendix"));
+    assert_eq!(body.matches("<w:footerReference").count(), 3);
+}
+
 /// #2992: pages that share a background colour get it as the Word document's page colour
 /// (with the setting that makes Word show it); differing or white backgrounds don't.
 #[test]

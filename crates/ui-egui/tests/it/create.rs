@@ -239,7 +239,7 @@ fn mixed_files(app: &LanternPdfApp) -> Vec<(String, Vec<u8>)> {
     let pdf = app.session.create_from_text("a", "from a pdf").unwrap();
     vec![
         ("notes.txt".into(), b"from text".to_vec()),
-        ("report.docx".into(), b"PK\x03\x04".to_vec()),
+        ("report.mp4".into(), b"unsupported".to_vec()),
         ("a.pdf".into(), pdf.to_vec()),
         ("photo.png".into(), png()),
     ]
@@ -264,7 +264,7 @@ fn separate_batch_creates_one_pdf_per_source_without_replacing_existing_files() 
         assert!(files.file(&dir.join(name)).unwrap_or_default().starts_with(b"%PDF-"), "{name}");
     }
     assert!(files.file(&dir.join("a (2).pdf")).is_none(), "an already-PDF input is skipped");
-    assert!(files.file(&dir.join("report.pdf")).is_none(), "an invalid Office file is skipped");
+    assert!(files.file(&dir.join("report.pdf")).is_none(), "an unsupported file is skipped");
     assert!(h.state().views.is_empty(), "batch conversion must not open PDF tabs");
 }
 
@@ -303,10 +303,10 @@ fn multiple_files_open_as_one_document_in_the_page_grid() {
         let doc = app.session.get(app.views[0].id).unwrap();
         assert_eq!(doc.name, "Combined.pdf");
         assert!(doc.dirty && doc.path.is_none(), "unsaved until the user saves it");
-        assert_eq!(doc.info.pages.len(), 3, "the Word file can't be converted and is left out");
+        assert_eq!(doc.info.pages.len(), 3, "the unsupported file is left out");
         assert_eq!(doc.info.outline.iter().map(|o| o.title.as_str()).collect::<Vec<_>>(), ["notes", "a", "photo"]);
     }
-    h.get_by_label_contains("left out: report.docx");
+    h.get_by_label_contains("left out: report.mp4");
     h.get_by_label("Insert a file before page 2");
     if let Ok(path) = std::env::var("LANTERN_PDF_CREATE_MULTIPLE_SHOT") {
         let _gpu = crate::gpu();
@@ -333,7 +333,7 @@ fn multiple_files_that_cannot_be_converted_open_nothing() {
     let mut h = scripted(files, jobs, egui::vec2(1000.0, 720.0), |_| {});
     h.run_steps(2);
     let ctx_h = h.ctx.clone();
-    h.state_mut().use_files(&ctx_h, lantern_pdf_ui_egui::FilePurpose::CreateMultiple, vec![("report.docx".into(), b"PK\x03\x04".to_vec())]);
+    h.state_mut().use_files(&ctx_h, lantern_pdf_ui_egui::FilePurpose::CreateMultiple, vec![("report.mp4".into(), b"unsupported".to_vec())]);
     h.run_steps(3);
     assert!(h.state().views.is_empty());
     // PLAN: assumed `support::shown_notice(&Harness<LanternPdfApp>) -> Option<String>` (pdf-chrome-w9)

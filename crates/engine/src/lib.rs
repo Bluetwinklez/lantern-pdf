@@ -174,6 +174,8 @@ use protection::unrestricted;
 pub use protection::{Changes, Printing, Protection, SecuritySummary};
 pub use rename::{RenameError, new_file_name, rename_target};
 pub use session::{PreparedSave, RecoverySource, SaveSnapshot, Session};
+#[cfg(not(target_arch = "wasm32"))]
+pub use sources::office_to_pdf_cancellable;
 pub use sources::{CombineSource, Combined, combine_source_check, office_to_pdf, source_page_count};
 use sources::{open_source, open_source_with};
 #[cfg(test)]

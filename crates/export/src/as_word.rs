@@ -9,7 +9,7 @@ mod pictures;
 
 use super::as_docx::{rgb8, room_for};
 use super::as_html::{allowed, language_tag};
-use super::layout::{Image, Item, Page, Table, body_size, items, reading_order};
+use super::layout::{self, Image, Item, Page, Table, body_items, body_size, items, reading_order};
 use lantern_wordmodel::para::{Anchor, Float, ShapeKind, Wrap};
 use lantern_wordmodel::props::{Border, BorderStyle, Borders, CellProps, LineSpacing, TableProps};
 use lantern_wordmodel::{Block, CharProps, Document, InlineObject, ParaProps, Paragraph, PartKind, Rgb, SectionProps, Style, StyleSheet, TextColor};
@@ -455,19 +455,102 @@ fn positioned_page<'a>(b: &mut Builder<'a>, page: &'a Page) {
     b.body.push(Block::Para(anchor));
 }
 
+/// One isolated, single-line candidate, entirely inside the outer page margin. A second line,
+/// picture or rule in that band makes its layout too ambiguous to lift into a text story.
+fn running_line(page: &Page, header: bool) -> Option<usize> {
+    let margin = (page.height / 8.0).min(72.0);
+    let inside = |r: [f64; 4]| if header { r[3] > page.height - margin } else { r[1] < margin };
+    let mut lines = page.blocks.iter().enumerate().filter(|(_, block)| inside(block.rect));
+    let (at, block) = lines.next()?;
+    let [left, bottom, right, top] = block.rect;
+    let distance = if header { page.height - top } else { bottom };
+    let depth = if header { page.height - bottom } else { top };
+    let text = block.text.trim();
+    if !block.rect.iter().all(|v| v.is_finite())
+        || !(0.0 <= left && left < right && right <= page.width && bottom < top)
+        || !(2.0..=margin - 6.0).contains(&distance)
+        || depth + 6.0 > margin
+        || !(6.0..=14.0).contains(&block.size)
+        || text.len() > 160
+        || !text.chars().any(char::is_alphabetic)
+        || text.contains(['\r', '\n'])
+        || lines.next().is_some()
+        || page.images.iter().any(|image| inside(image.rect))
+        || page.rules.iter().any(|rule| inside(*rule))
+        || !page.blocks.iter().any(|b| b.rect[1] >= margin && b.rect[3] <= page.height - margin)
+    {
+        return None;
+    }
+    Some(at)
+}
+
+/// Require the same text, position and formatting on every page of a uniform document. Word
+/// then shares the story across its sections, with no accidental inheritance into other pages.
+fn running_indices(pages: &[Page], header: bool) -> Option<Vec<usize>> {
+    let first = pages.first()?;
+    let indices: Vec<usize> = pages.iter().map(|p| running_line(p, header)).collect::<Option<_>>()?;
+    let sample = first.blocks.get(*indices.first()?)?;
+    let same = |page: &Page, at: usize| {
+        let block = &page.blocks[at];
+        page.width == first.width
+            && page.height == first.height
+            && block.text.trim() == sample.text.trim()
+            && block.size == sample.size
+            && block.bold == sample.bold
+            && block.italic == sample.italic
+            && block.color == sample.color
+            && block.rect.iter().zip(sample.rect).all(|(a, b)| (a - b).abs() <= 1.0)
+    };
+    pages.iter().zip(&indices).all(|(page, &at)| same(page, at)).then_some(indices)
+}
+
+fn running_part(doc: &mut Document, block: &layout::Block, kind: PartKind, sec: &SectionProps) -> u32 {
+    let mut p = Paragraph::new();
+    p.props.space_before = Some(0.0);
+    p.props.space_after = Some(0.0);
+    if (block.rect[0] + block.rect[2] - f64::from(sec.page_w)).abs() <= 4.0 {
+        p.props.align = Some(lantern_wordmodel::Align::Center);
+    } else {
+        p.props.indent_left = Some(block.rect[0] as f32 - sec.margin_left);
+    }
+    push_text(&mut p, block.text.trim(), chr(block.size, block.bold, block.italic, block.color));
+    doc.add_part(kind, vec![lantern_wordmodel::para_block(p)])
+}
+
 /// The pages as a Word document: a page that can't flow ([`positioned`]) keeps its layout as
 /// positioned text boxes and pictures, and the others flow as paragraphs, tables and pictures.
 /// Each page is a section of its own size, and its headings are told from its own body size.
 pub(crate) fn word_doc(pages: &[Page], meta: &Meta) -> Document {
     let mut b = Builder::new(pages, meta, None);
     let mut last = SectionProps::default();
+    let positioned: Vec<bool> = pages.iter().map(positioned).collect();
+    let can_lift = pages.len() >= 3 && !positioned.iter().any(|&value| value);
+    let header = can_lift.then(|| running_indices(pages, true)).flatten();
+    let footer = can_lift.then(|| running_indices(pages, false)).flatten();
+    let mut add_part = |indices: &Vec<usize>, kind| {
+        let page = &pages[0];
+        let line = &page.blocks[indices[0]];
+        let distance = if kind == PartKind::Header { page.height - line.rect[3] } else { line.rect[1] };
+        (running_part(&mut b.doc, line, kind, &section(page)), distance as f32)
+    };
+    let header_part = header.as_ref().map(|indices| add_part(indices, PartKind::Header));
+    let footer_part = footer.as_ref().map(|indices| add_part(indices, PartKind::Footer));
     for (i, page) in pages.iter().enumerate() {
         b.page = i;
-        let sec = section(page);
-        if positioned(page) {
+        let mut sec = section(page);
+        if let Some((id, distance)) = header_part {
+            sec.headers.default = Some(id);
+            sec.header = distance;
+        }
+        if let Some((id, distance)) = footer_part {
+            sec.footers.default = Some(id);
+            sec.footer = distance;
+        }
+        if positioned[i] {
             positioned_page(&mut b, page);
         } else {
-            for it in items(std::slice::from_ref(page)) {
+            let skip: Vec<usize> = [header.as_ref(), footer.as_ref()].into_iter().flatten().map(|indices| indices[i]).collect();
+            for it in body_items(page, &skip) {
                 b.flow(it, &sec);
             }
         }

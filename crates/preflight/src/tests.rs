@@ -48,6 +48,29 @@ fn clauses(issues: &[Issue]) -> Vec<&'static str> {
 }
 
 #[test]
+fn pdfx_inspection_finds_print_intent_and_transparent_page_resources() {
+    let catalog = "<< /Type /Catalog /Pages 2 0 R /OutputIntents [5 0 R 6 0 R] >>";
+    let pages = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>";
+    let plain = "<< /Type /Page /Parent 2 0 R >>";
+    let alpha = "<< /Type /Page /Parent 2 0 R /Resources << /ExtGState << /G << /ca 0.5 >> >> >> >>";
+    let archival = "<< /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile 7 0 R >>";
+    let print = "<< /Type /OutputIntent /S /GTS_PDFX /DestOutputProfile 7 0 R >>";
+    let profile = "<< /N 4 /Length 4 >>\nstream\ndata\nendstream";
+    let doc = build(&[catalog, pages, plain, alpha, archival, print, profile], "");
+    assert_eq!(
+        pdfx::inspect(&doc),
+        pdfx::Inspection { encrypted: false, has_print_intent: true, has_embedded_profile: true, transparent_page: Some(1) }
+    );
+
+    let print_without_profile = "<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (Registered condition) >>";
+    let doc = build(&[catalog, pages, plain, plain, archival, print_without_profile, profile], "");
+    assert_eq!(pdfx::inspect(&doc), pdfx::Inspection { has_print_intent: true, ..pdfx::Inspection::default() });
+
+    let doc = build(&[catalog, pages, plain, plain, archival, archival, profile], "");
+    assert_eq!(pdfx::inspect(&doc), pdfx::Inspection::default());
+}
+
+#[test]
 fn verify_reports_what_breaks_pdfa() {
     let issues = verify(&messy(), Level::A2b);
     let msgs: Vec<&str> = issues.iter().map(|i| i.message.as_str()).collect();

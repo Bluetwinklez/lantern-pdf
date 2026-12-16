@@ -99,10 +99,14 @@ pub(crate) fn count_lookup_steps(_n: usize) {
 
 /// The body text size: the size most of the document's characters are set in.
 pub(crate) fn body_size(pages: &[Page]) -> f64 {
+    body_size_of(pages.iter().flat_map(|p| &p.blocks))
+}
+
+fn body_size_of<'a>(blocks: impl IntoIterator<Item = &'a Block>) -> f64 {
     // Sizes in first-seen order (which breaks ties), and where each one is in it.
     let mut by: Vec<(i64, usize)> = Vec::new();
     let mut slot: HashMap<i64, usize> = HashMap::new();
-    for b in pages.iter().flat_map(|p| &p.blocks) {
+    for b in blocks {
         let k = (b.size * 2.0).round() as i64;
         count_lookup_steps(1);
         let i = *slot.entry(k).or_insert_with(|| {
@@ -383,8 +387,17 @@ fn ruled(blocks: &[Block], rules: &[[f64; 4]], rows: &[Vec<usize>], edges: &[f64
 /// are a table only when `rules` (the page's ruled lines) draw its grid. Returns the tables and,
 /// per block, whether a table consumed it (so `items` can drop it from the paragraph flow).
 pub(crate) fn tables(blocks: &[Block], rules: &[[f64; 4]]) -> (Vec<Table>, Vec<bool>) {
+    tables_skipping(blocks, rules, &[])
+}
+
+fn tables_skipping(blocks: &[Block], rules: &[[f64; 4]], skip: &[usize]) -> (Vec<Table>, Vec<bool>) {
     let mut budget = RULE_BUDGET;
     let mut consumed = vec![false; blocks.len()];
+    for &i in skip {
+        if let Some(block) = consumed.get_mut(i) {
+            *block = true;
+        }
+    }
     // A list's bullets are not cells: beside their items' text they read as a two-column table.
     let mut bullet = vec![false; blocks.len()];
     for (i, _) in super::flow::bullet_items(blocks) {
@@ -392,7 +405,7 @@ pub(crate) fn tables(blocks: &[Block], rules: &[[f64; 4]]) -> (Vec<Table>, Vec<b
             *b = true;
         }
     }
-    let cell_like = |i: usize, b: &Block| is_cell_like(b) && !bullet.get(i).copied().unwrap_or(false);
+    let cell_like = |i: usize, b: &Block| !skip.contains(&i) && is_cell_like(b) && !bullet.get(i).copied().unwrap_or(false);
     // Candidate columns: cluster the left edges of cell-like blocks.
     let mut xs: Vec<(f64, usize)> = blocks.iter().enumerate().filter(|(i, b)| cell_like(*i, b)).map(|(i, b)| (b.rect[0], i)).collect();
     xs.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -702,21 +715,31 @@ pub(crate) fn items(pages: &[Page]) -> Vec<Item<'_>> {
         if i > 0 {
             out.push(Item::PageBreak);
         }
-        let (tables, consumed) = tables(&p.blocks, &p.rules);
-        // A paragraph sits where its first run does: its other runs follow along its line and the
-        // lines it wraps onto.
-        let mut parts: Vec<([f64; 4], f64, Item)> = flowing_paragraphs(&p.blocks, &consumed, body)
-            .into_iter()
-            .filter_map(|runs| {
-                let first = runs.first()?.block;
-                let x1 = runs.iter().map(|r| r.block.rect[2]).fold(first.rect[2], f64::max);
-                let lvl = para_level(&runs, body);
-                Some(([first.rect[0], first.rect[1], x1, first.rect[3]], first.size, Item::Para(runs, lvl)))
-            })
-            .collect();
-        parts.extend(tables.into_iter().map(|t| (t.rect, body, Item::Table(t))));
-        parts.extend(p.images.iter().map(|im| (im.rect, (im.rect[3] - im.rect[1]).max(body), Item::Img(im))));
-        out.extend(reading_order(p, parts));
+        out.extend(page_items(p, body, &[]));
     }
     out
+}
+
+/// The page's body flow, excluding blocks already emitted in a running header or footer.
+pub(crate) fn body_items<'a>(page: &'a Page, skip: &[usize]) -> Vec<Item<'a>> {
+    let body = body_size_of(page.blocks.iter().enumerate().filter(|(i, _)| !skip.contains(i)).map(|(_, block)| block));
+    page_items(page, body, skip)
+}
+
+fn page_items<'a>(page: &'a Page, body: f64, skip: &[usize]) -> Vec<Item<'a>> {
+    let (tables, consumed) = tables_skipping(&page.blocks, &page.rules, skip);
+    // A paragraph sits where its first run does: its other runs follow along its line and the
+    // lines it wraps onto.
+    let mut parts: Vec<([f64; 4], f64, Item)> = flowing_paragraphs(&page.blocks, &consumed, body)
+        .into_iter()
+        .filter_map(|runs| {
+            let first = runs.first()?.block;
+            let x1 = runs.iter().map(|r| r.block.rect[2]).fold(first.rect[2], f64::max);
+            let lvl = para_level(&runs, body);
+            Some(([first.rect[0], first.rect[1], x1, first.rect[3]], first.size, Item::Para(runs, lvl)))
+        })
+        .collect();
+    parts.extend(tables.into_iter().map(|t| (t.rect, body, Item::Table(t))));
+    parts.extend(page.images.iter().map(|im| (im.rect, (im.rect[3] - im.rect[1]).max(body), Item::Img(im))));
+    reading_order(page, parts)
 }

@@ -11,7 +11,11 @@ use lantern::host::{PickRequest, Picked, WriteIntent};
 use lantern::ui::contract::OsFile;
 use lantern_pdf_engine::{DocId, Edit, SplitBy};
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::office_import;
 use crate::LanternPdfApp;
+
+pub(super) type InputFile = Result<(String, Vec<u8>), (String, String)>;
 
 /// Why files were picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,18 +82,18 @@ fn picker_request(purpose: FilePurpose, multiple: bool) -> PickRequest {
         FilePurpose::TextFont { .. } => request.filter("TrueType / OpenType font", &["ttf", "otf"]),
         FilePurpose::RedactWords => request.filter(tl!("Text"), &["txt"]),
         FilePurpose::CreateMultiple | FilePurpose::CreateMultipleSeparate | FilePurpose::InsertPages | FilePurpose::Combine => {
-            // Combine converts Office documents in the background on the desktop (`combine_ui/office.rs`).
+            // Office documents are converted in the background on the desktop.
             #[cfg(not(target_arch = "wasm32"))]
-            if matches!(purpose, FilePurpose::Combine) {
+            {
                 let office = lantern_pdf_engine::OFFICE_EXTENSIONS;
                 let all: Vec<&str> = std::iter::once("pdf").chain(lantern_pdf_engine::CONVERTIBLE).chain(office.iter().copied()).collect();
-                return request
-                    .filter(tl!("PDF, images, text and Office documents"), &all)
-                    .filter("PDF", &["pdf"])
-                    .filter(tl!("Office documents"), office);
+                request.filter(tl!("PDF, images, text and Office documents"), &all).filter("PDF", &["pdf"]).filter(tl!("Office documents"), office)
             }
-            let all: Vec<&str> = std::iter::once("pdf").chain(lantern_pdf_engine::CONVERTIBLE).collect();
-            request.filter(tl!("PDF, images and text"), &all).filter("PDF", &["pdf"])
+            #[cfg(target_arch = "wasm32")]
+            {
+                let all: Vec<&str> = std::iter::once("pdf").chain(lantern_pdf_engine::CONVERTIBLE).collect();
+                request.filter(tl!("PDF, images and text"), &all).filter("PDF", &["pdf"])
+            }
         }
         _ => request.filter("PDF", &["pdf"]),
     }
@@ -234,17 +238,20 @@ impl LanternPdfApp {
         if purpose == FilePurpose::CreateMultiple {
             // Each file is read when its turn comes, so the selection's bytes are not all held at once.
             if !paths.is_empty() {
+                let has_office = paths.iter().any(|p| office_import::office_name(&name_of(p)));
                 let host = self.host.clone();
-                self.stage_create_multiple(paths.iter().map(|p| read_named(&host, p)));
+                let paths = paths.to_vec();
+                self.stage_create_multiple(paths.into_iter().map(move |p| read_named(&host, &p)), has_office);
             }
             return;
         }
         if purpose == FilePurpose::CreateMultipleSeparate {
             if !paths.is_empty() {
+                let has_office = paths.iter().any(|p| office_import::office_name(&name_of(p)));
                 let host = self.host.clone();
                 // The reads run once the folder is chosen, so the iterator owns the paths.
                 #[allow(clippy::unnecessary_to_owned)]
-                self.ask_separate_folder(paths.to_vec().into_iter().map(move |p| read_named(&host, &p)));
+                self.ask_separate_folder(paths.to_vec().into_iter().map(move |p| read_named(&host, &p)), has_office);
             }
             return;
         }
@@ -293,18 +300,18 @@ impl LanternPdfApp {
 
     /// Ask for the folder the separate PDFs go to, then convert `sources` into it. Where there
     /// is no folder to choose (the web) they are downloaded at once.
-    pub(crate) fn ask_separate_folder<I>(&mut self, sources: I)
+    pub(crate) fn ask_separate_folder<I>(&mut self, sources: I, has_office: bool)
     where
-        I: IntoIterator<Item = Result<(String, Vec<u8>), (String, String)>> + 'static,
+        I: IntoIterator<Item = InputFile> + Send + 'static,
     {
         #[cfg(not(target_arch = "wasm32"))]
         self.pick_file(PickRequest::folder("export.separate").title(tl!("Choose a folder for the exported files")), None, move |app, _, picked| {
             if let Some(dir) = picked.first_path() {
-                app.stage_create_separate(sources, Some(dir));
+                app.stage_create_separate(sources, Some(dir), has_office);
             }
         });
         #[cfg(target_arch = "wasm32")]
-        self.stage_create_separate(sources, None);
+        self.stage_create_separate(sources, None, has_office);
     }
 
     /// Files dropped on the Combine files tab join its list in the order dropped (see
@@ -346,14 +353,18 @@ impl LanternPdfApp {
     /// Whether a pick for `target` may still be used: the document is still the active one and
     /// unedited. Tells the user when not.
     pub(crate) fn still_pick_target(&mut self, target: Option<PickTarget>) -> bool {
-        let Some(t) = target else { return true };
-        let active = self.active_ids().map(|(_, id)| id);
-        let generation = self.session.get(t.doc).map(|d| d.edit_generation());
-        if active == Some(t.doc) && generation == t.generation {
+        if self.still_file_target(target) {
             return true;
         }
         self.notify_tr("The document changed while you were choosing a file, so nothing was changed.");
         false
+    }
+
+    fn still_file_target(&self, target: Option<PickTarget>) -> bool {
+        let Some(t) = target else { return true };
+        let active = self.active_ids().map(|(_, id)| id);
+        let generation = self.session.get(t.doc).map(|d| d.edit_generation());
+        active == Some(t.doc) && generation == t.generation
     }
 
     /// Use picked files (also the entry point for tests and automation).
@@ -424,8 +435,19 @@ impl LanternPdfApp {
                 }
             }
             FilePurpose::Ocr => self.ocr_files(ctx, files),
-            FilePurpose::CreateMultiple => self.stage_create_multiple(files.into_iter().map(Ok)),
-            FilePurpose::CreateMultipleSeparate => self.ask_separate_folder(files.into_iter().map(Ok)),
+            FilePurpose::CreateMultiple | FilePurpose::CreateMultipleSeparate => {
+                #[cfg(not(target_arch = "wasm32"))]
+                let has_office =
+                    files.iter().any(|(name, bytes)| lantern_pdf_engine::source_kind(name, bytes) == Some(lantern_pdf_engine::SourceKind::Office));
+                #[cfg(target_arch = "wasm32")]
+                let has_office = false;
+                let sources = files.into_iter().map(Ok);
+                if purpose == FilePurpose::CreateMultiple {
+                    self.stage_create_multiple(sources, has_office);
+                } else {
+                    self.ask_separate_folder(sources, has_office);
+                }
+            }
             FilePurpose::RedactWords => {
                 let Some((name, bytes)) = files.into_iter().next() else { return };
                 if bytes.len() > crate::redact_ui::MAX_WORD_LIST_BYTES {
@@ -448,7 +470,7 @@ impl LanternPdfApp {
         self.pick_files(FilePurpose::ReplacePages, false);
     }
 
-    /// Insert the pages of `files` (PDFs, images, text), in order, at the gap a "+" in the page
+    /// Insert the pages of `files` (PDFs, images, text and desktop Office documents), in order, at the gap a "+" in the page
     /// grid chose, or else after the selection (or the current page); then select them.
     pub fn insert_files(&mut self, ctx: &egui::Context, files: Vec<(String, Vec<u8>)>) {
         self.insert_each(ctx, files.into_iter().map(Ok));
@@ -458,13 +480,58 @@ impl LanternPdfApp {
     /// and named.
     pub(crate) fn insert_each<I>(&mut self, ctx: &egui::Context, files: I)
     where
-        I: IntoIterator<Item = Result<(String, Vec<u8>), (String, String)>>,
+        I: IntoIterator<Item = InputFile>,
     {
         let Some(view) = self.active.and_then(|i| self.views.get_mut(i)) else { return };
         let (id, chosen) = (view.id, view.insert_at.take());
         let after = view.target_pages().last().map_or(0, |p| p + 1);
         let count = self.session.get(id).map_or(0, |d| d.info.pages.len());
         let start = chosen.unwrap_or(after).min(count);
+        #[cfg(not(target_arch = "wasm32"))]
+        let files = {
+            let files: Vec<InputFile> = files.into_iter().collect();
+            let is_office = |name: &str, bytes: &[u8]| lantern_pdf_engine::source_kind(name, bytes) == Some(lantern_pdf_engine::SourceKind::Office);
+            if files.iter().any(|file| file.as_ref().is_ok_and(|(name, bytes)| is_office(name, bytes))) {
+                let target = self.pick_target(Some(id));
+                self.start_office_import(
+                    move |convert, failed, cancelled| {
+                        files
+                            .into_iter()
+                            .take_while(|_| !cancelled())
+                            .map(|file| match file {
+                                Ok((name, bytes)) if is_office(&name, &bytes) => {
+                                    match office_import::convert_office(convert, failed, &name, &Arc::new(bytes), cancelled) {
+                                        Ok(pdf) => Ok((name, pdf)),
+                                        Err(error) => Err((name, error)),
+                                    }
+                                }
+                                Ok((name, bytes)) => Ok((name, Arc::new(bytes))),
+                                Err(error) => Err(error),
+                            })
+                            .collect::<Vec<_>>()
+                    },
+                    move |app, ctx, files| {
+                        if app.still_file_target(target) && !app.modal_open() {
+                            app.insert_prepared(ctx, id, start, files);
+                        } else {
+                            app.notify_tr("The insert destination changed while files were converting. No pages were inserted.");
+                        }
+                    },
+                );
+                return;
+            }
+            files
+        };
+        self.insert_prepared(ctx, id, start, files.into_iter().map(|file| file.map(|(name, bytes)| (name, Arc::new(bytes)))));
+    }
+
+    fn insert_prepared(
+        &mut self,
+        ctx: &egui::Context,
+        id: DocId,
+        start: usize,
+        files: impl IntoIterator<Item = Result<(String, Arc<Vec<u8>>), (String, String)>>,
+    ) {
         let mut at = start;
         for file in files {
             let (name, bytes) = match file {
@@ -474,7 +541,7 @@ impl LanternPdfApp {
                     continue;
                 }
             };
-            match self.session.insert_source_inline(id, &name, &Arc::new(bytes)) {
+            match self.session.insert_source_inline(id, &name, &bytes) {
                 Ok((pages, bytes)) => {
                     if self.apply_edit(
                         ctx,

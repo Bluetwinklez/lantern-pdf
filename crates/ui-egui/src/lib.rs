@@ -646,6 +646,8 @@ pub struct LanternPdfApp {
     /// Office documents added to Combine files, converting in the background.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) combine_office: combine_ui::OfficeImports,
+    #[cfg(not(target_arch = "wasm32"))]
+    office_import: workflows::office_import::OfficeImport,
     /// The Combine files table's column order and widths (kept in the settings).
     pub combine_columns: lantern::ui::contract::ColumnLayout,
     /// Combine files as thumbnails or as the table (kept in the settings).

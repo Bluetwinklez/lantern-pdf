@@ -45,6 +45,24 @@ fn right_click(h: &mut Harness<'static, LanternPdfApp>, label: &str) {
 }
 
 #[test]
+fn pdfx_command_shows_a_read_only_inspection_for_the_active_document() {
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = crate::control::new_app();
+        app.set_option(&cc.egui_ctx, "language", "en").unwrap();
+        app.open_bytes(&cc.egui_ctx, "notes.pdf", None, FIXTURE.to_vec()).unwrap();
+        app
+    });
+    crate::support::settle(&mut h);
+    assert!(h.execute("standards.pdfx"));
+    assert!(crate::support::step_until(&mut h, |h| h.query_by_label("The document has no PDF/X output intent.").is_some()));
+    h.get_by_role_and_label(Role::Dialog, "PDF/X checks");
+    let app = h.state();
+    let doc = app.session.get(app.views[0].id).unwrap();
+    assert!(!doc.dirty && doc.can_undo().is_none());
+}
+
+#[test]
 fn automatic_text_tagging_opens_reviewable_tags() {
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
@@ -391,7 +409,7 @@ fn tags_panel_edits_a_tag_property_and_undoes_it() {
 }
 
 #[test]
-fn tags_panel_moves_a_tag_within_its_siblings() {
+fn reading_order_command_moves_a_tag_within_its_siblings() {
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
@@ -401,13 +419,18 @@ fn tags_panel_moves_a_tag_within_its_siblings() {
             app
         }
     });
-    h.run_steps(4);
-    assert!(h.execute("a11y.tags"));
+    crate::support::settle(&mut h);
+    assert!(h.execute("a11y.reading_order"));
     h.run_steps(2);
     h.get_by_label("Photo · 8").click();
-    h.run_steps(1);
-    h.get_by_label("Move tag earlier").click();
-    h.run_steps(3);
+    assert!(crate::support::step_until(&mut h, |h| h.query_by_label("2. Photo").is_some()));
+    h.get_by_label("2. Photo").click();
+    h.step();
+    crate::support::input::native_input(
+        &mut h,
+        [egui::Event::Key { key: egui::Key::ArrowUp, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::ALT }],
+    );
+    assert!(crate::support::step_until(&mut h, |h| h.query_by_label("1. Photo").is_some()));
     let s = h.state();
     let doc = s.session.get(s.views[0].id).unwrap();
     assert_eq!(doc.tags().into_iter().map(|tag| tag.object.num).collect::<Vec<_>>(), [6, 8, 7]);

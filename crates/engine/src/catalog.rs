@@ -483,7 +483,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
                 item("Open accessibility report", "file-text", "a11y.report", Ready),
                 item("Add alternate text", "image", "a11y.alt_text", Ready),
                 item("Tags panel", "tag", "a11y.tags", Ready),
-                item("Fix reading order", "list_numbered", "a11y.reading_order", Planned("M12")),
+                item("Fix reading order", "list_numbered", "a11y.reading_order", Ready),
             ],
         }],
     },
@@ -498,7 +498,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
             title: "Standards",
             items: &[
                 item("Save as PDF/A", "file-check", "standards.pdfa", Ready),
-                item("Save as PDF/X", "file-check", "standards.pdfx", Planned("M11")),
+                item("Check PDF/X…", "file-check", "standards.pdfx", Ready),
                 item("Save as PDF/UA", "accessibility", "standards.pdfua", Planned("M11")),
                 item("Preflight", "file-check", "preflight.run", Planned("M11")),
             ],

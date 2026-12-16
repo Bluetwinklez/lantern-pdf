@@ -27,7 +27,7 @@ use files::CombineList;
 pub(crate) use files::Incoming;
 pub use files::{CombineFile, CombineView, ConflictPreview, Lock, SortKey};
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use office::OfficeImports;
+pub(crate) use office::{Convert, OfficeImports};
 pub(crate) use files::{CombineKey, Preview, RowAction, UnlockAsk};
 pub(crate) use parts::range_of;
 #[cfg(test)]

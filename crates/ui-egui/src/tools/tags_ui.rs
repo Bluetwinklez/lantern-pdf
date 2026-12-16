@@ -4,22 +4,26 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use lantern::behavior::{DisplayOrder, ItemSource, Selection, SelectionChange};
+use egui::Ui;
+use lantern::behavior::item_source::keyed;
+use lantern::behavior::{DisplayOrder, EditEvent, ItemSource, ReorderKeys, Selection, SelectionChange};
 use lantern::theme::variant::Tone;
 use lantern::ui::buttons::Button;
-use lantern::ui::contract::{Bind, CollectionEvent, Outcome as _, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _};
+use lantern::ui::contract::{
+    Bind, CollectionEvent, Outcome as _, Props as _, ReorderRule, SelectMode, Show as _, ShowCollection as _, ShowContainer as _,
+};
 use lantern::ui::display::{Shade, Text};
 use lantern::ui::form::{Field, FieldGroup};
 use lantern::ui::list::{List, ListRow};
 use lantern::ui::notices::Notice;
 use lantern::ui::text::TextField;
-use egui::Ui;
 use lantern_pdf_cos::ObjRef;
 use lantern_pdf_engine::a11y::{TagContentItem, TagInfo, TagPlacement, TagProperty};
 use lantern_pdf_engine::{DocId, Edit};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct State {
+    pub(crate) reading_order: bool,
     doc: Option<DocId>,
     selected: Option<ObjRef>,
     collapsed: BTreeSet<ObjRef>,
@@ -264,6 +268,21 @@ pub(crate) fn panel(
         }
     }
     let Some(tag) = state.selected.and_then(|r| tags.iter().find(|t| t.object == r)) else { return (page, None) };
+    if state.reading_order {
+        let siblings: Vec<&TagInfo> = tags.iter().filter(|other| other.parent == tag.parent).collect();
+        if let Some(action) = reading_order(ui, &siblings, tag.object, can_edit && !dirty) {
+            match action {
+                OrderAction::Select(object) => {
+                    if let Some(tag) = siblings.iter().find(|tag| tag.object == object) {
+                        state.selected = Some(object);
+                        state.draft = Draft::from_tag(tag);
+                        return (tag.page.or(page), None);
+                    }
+                }
+                OrderAction::Move(edit) => return (page, Some(edit)),
+            }
+        }
+    }
     Text::new(format!("{} {} R", tag.object.num, tag.object.generation)).shade(Shade::Muted).show(ui);
     if let Some(p) = tag.page
         && Button::new(crate::i18n::fmt(tl!("Go to page {p}"), &[("p", &(p + 1).to_string())])).show(ui).response().clicked()
@@ -328,6 +347,58 @@ pub(crate) fn panel(
             None
         },
     )
+}
+
+enum OrderAction {
+    Select(ObjRef),
+    Move(Edit),
+}
+
+/// The list supplies `to` in the order with the dragged row already removed. Keep the
+/// operation in terms of the stable sibling references the engine validates against `/K`.
+fn order_move(siblings: &[&TagInfo], object: ObjRef, to: usize) -> Option<Edit> {
+    let from = siblings.iter().position(|tag| tag.object == object)?;
+    if to == from || to >= siblings.len() {
+        return None;
+    }
+    let anchor = siblings.get(to)?.object;
+    let placement = if to < from { TagPlacement::Before } else { TagPlacement::After };
+    Some(Edit::MoveTag { object, anchor, placement })
+}
+
+fn reading_order(ui: &mut Ui, siblings: &[&TagInfo], selected: ObjRef, editable: bool) -> Option<OrderAction> {
+    Text::new(tl!("Reading order within this group")).show(ui);
+    if siblings.len() < 2 {
+        Text::new(tl!("Select a tag that has siblings to change its reading order.")).shade(Shade::Muted).show(ui);
+        return None;
+    }
+    let mut selection = Selection::single(selected);
+    let source = keyed(siblings, |tag: &&TagInfo| tag.object);
+    let mut list =
+        List::new(tl!("Reading order within this group")).natural_height(true).select(SelectMode::Single).selection(Bind::bound(&mut selection));
+    if editable {
+        list = list.reorder(ReorderRule::new().keys(ReorderKeys::AltArrows));
+    }
+    let shown = list.show_items(ui, &source, &mut |_, cx| {
+        let Some(tag) = siblings.get(cx.at) else { return ListRow::new("") };
+        let title = tag.title.as_deref().filter(|s| !s.is_empty()).unwrap_or(&tag.kind);
+        ListRow::new(crate::i18n::fmt(tl!("{n}. {tag}"), &[("n", &(cx.at + 1).to_string()), ("tag", title)]))
+    });
+    let mut selection = None;
+    for event in shown.events {
+        match event {
+            CollectionEvent::Reorder(EditEvent::Set { after, .. } | EditEvent::Commit { after, .. }) if editable => {
+                if let [object] = after.keys.as_slice()
+                    && let Some(edit) = order_move(siblings, *object, after.to)
+                {
+                    return Some(OrderAction::Move(edit));
+                }
+            }
+            CollectionEvent::Selection(SelectionChange::Set(keys)) if editable => selection = keys.last().copied(),
+            _ => {}
+        }
+    }
+    selection.map(OrderAction::Select)
 }
 
 fn visible_tags<'a>(tags: &'a [TagInfo], query: &str, collapsed: &BTreeSet<ObjRef>) -> Vec<&'a TagInfo> {

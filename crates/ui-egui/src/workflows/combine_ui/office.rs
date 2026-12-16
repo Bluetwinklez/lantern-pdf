@@ -15,13 +15,13 @@ use super::files::Incoming;
 use crate::LanternPdfApp;
 
 /// Converts an Office document (its name and bytes) to PDF bytes, or says why it couldn't.
-pub(crate) type Convert = fn(&str, &Arc<Vec<u8>>) -> Result<Arc<Vec<u8>>, String>;
+pub(crate) type Convert = fn(&str, &Arc<Vec<u8>>, &dyn Fn() -> bool) -> Result<Arc<Vec<u8>>, String>;
 
 /// The converter the app uses: the engine's, which runs the installed office suite as a
 /// separate process (without network access where the system has a sandbox for it) and checks
 /// the PDF it makes opens.
-fn installed_converter(name: &str, bytes: &Arc<Vec<u8>>) -> Result<Arc<Vec<u8>>, String> {
-    lantern_pdf_engine::office_to_pdf(name, bytes).map_err(|e| {
+fn installed_converter(name: &str, bytes: &Arc<Vec<u8>>, cancelled: &dyn Fn() -> bool) -> Result<Arc<Vec<u8>>, String> {
+    lantern_pdf_engine::office_to_pdf_cancellable(name, bytes, cancelled).map_err(|e| {
         // The engine's message names the file, which the row already shows.
         let e = match e {
             lantern_pdf_engine::EditError::Source(m) => m,
@@ -102,7 +102,7 @@ impl LanternPdfApp {
                     return Err(String::new());
                 }
                 // A converter that panics on a damaged document fails that document only.
-                lantern_pdf_engine::guard(|| convert(&job_name, &job_bytes)).unwrap_or_else(|_| Err(panicked))
+                lantern_pdf_engine::guard(|| convert(&job_name, &job_bytes, &|| cancel.is_cancelled())).unwrap_or_else(|_| Err(panicked))
             });
             self.combine_office.waiting.push(Waiting { key, name, source: bytes, modified, note, open_doc });
         }

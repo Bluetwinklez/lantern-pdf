@@ -33,6 +33,11 @@ impl crate::Document {
         self.editor.as_ref().map(|e| lantern_pdf_preflight::verify(&e.cos, level)).unwrap_or_default()
     }
 
+    /// A read-only PDF/X screening result, when the document's objects could be opened.
+    pub fn pdfx_inspect(&self) -> Option<lantern_pdf_preflight::pdfx::Inspection> {
+        self.editor.as_ref().map(|editor| lantern_pdf_preflight::pdfx::inspect(&editor.cos))
+    }
+
     /// The standards the document declares (Standards panel).
     pub fn standards(&self) -> lantern_pdf_preflight::Declared {
         self.editor.as_ref().map(|e| lantern_pdf_preflight::declared(&e.cos)).unwrap_or_default()

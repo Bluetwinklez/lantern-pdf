@@ -12,9 +12,78 @@ use lantern::ui::patterns::form_dialogs::FormDialog;
 use lantern::ui::pickers::Select;
 use lantern::ui::sections::{DialogRole, FooterButton};
 use egui::Ui;
+use lantern_pdf_engine::pdfa::pdfx::Inspection;
 use lantern_pdf_engine::pdfa::{Issue, Level};
 
 use crate::LanternPdfApp;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum PrintProfile {
+    X1a,
+    #[default]
+    X4,
+}
+
+struct PdfxDialog {
+    id: DialogId,
+    profile: PrintProfile,
+    inspection: Inspection,
+}
+
+impl LanternPdfApp {
+    pub(crate) fn open_pdfx(&mut self) {
+        let Some(inspection) = self.active_ids().and_then(|(_, id)| self.session.get(id)).and_then(|doc| doc.pdfx_inspect()) else {
+            self.notify_tr("The document could not be read for PDF/X checks.");
+            return;
+        };
+        crate::dialogs::host::open(self, PdfxDialog { id: dialog_id("pdfx"), profile: PrintProfile::default(), inspection });
+    }
+}
+
+impl StackDialog for PdfxDialog {
+    type Result = ();
+
+    fn id(&self) -> DialogId {
+        self.id
+    }
+
+    fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<()>> {
+        let Self { profile, inspection, .. } = self;
+        let close = FooterButton::new(tl!("Close").to_string(), DialogRole::Cancel);
+        let out = FormDialog::new(tl!("PDF/X checks").to_string(), Bind::bound(profile)).shaped(|dialog| dialog.buttons([close])).show(
+            ui,
+            |ui, _, profile| {
+                let choices = [Entry::new(PrintProfile::X1a, tl!("PDF/X-1a").to_string()), Entry::new(PrintProfile::X4, tl!("PDF/X-4").to_string())];
+                let label = tl!("PDF/X profile");
+                Field::new(label).show(ui, |ui, _| {
+                    if let Some(value) = Select::new(label, Bind::given(*profile), &choices).show(ui).value().copied() {
+                        *profile = value;
+                    }
+                });
+                Text::new(tl!("Checks cover encryption, output intent and transparency resources. Full conformance requires a PDF/X validator."))
+                    .show(ui);
+                if inspection.encrypted {
+                    Text::new(tl!("The document is encrypted.")).show(ui);
+                }
+                if !inspection.has_print_intent {
+                    Text::new(tl!("The document has no PDF/X output intent.")).show(ui);
+                } else if inspection.has_embedded_profile {
+                    Text::new(tl!("The PDF/X output intent includes a profile stream.")).show(ui);
+                } else {
+                    Text::new(tl!("The PDF/X output intent has no embedded profile stream.")).show(ui);
+                }
+                if *profile == PrintProfile::X1a
+                    && let Some(page) = inspection.transparent_page
+                {
+                    Text::new(crate::i18n::fmt(tl!("Page {n} has resources that can paint transparently."), &[("n", &(page + 1).to_string())]))
+                        .show(ui);
+                }
+                true
+            },
+        );
+        out.closed.map(|_| DialogResult::Cancel)
+    }
+}
 
 /// The dialog's remembered choice: the level.
 #[derive(Clone, Debug, PartialEq)]

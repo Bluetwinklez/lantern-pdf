@@ -465,6 +465,7 @@ impl LanternPdfApp {
             "optimize.audit" => crate::optimize_ui::open_space_audit(self, ctx, false),
             "doc.compare" => crate::compare_ui::open_compare_dialog(self, ctx),
             "standards.pdfa" => self.open_pdfa(),
+            "standards.pdfx" => self.open_pdfx(),
             "actions.wizard" => crate::actions_ui::open_wizard(self, ctx, None),
             "actions.distribution" => crate::actions_ui::open_wizard(self, ctx, Some("Prepare for Distribution")),
             "actions.optimize_scans" => crate::actions_ui::open_wizard(self, ctx, Some("Optimize Scanned Documents")),
@@ -990,7 +991,10 @@ impl LanternPdfApp {
             }
             "a11y.alt_text" => crate::a11y_ui::open_alt_text(self, ctx),
             "a11y.autotag_fields" => self.autotag_form_fields(ctx),
-            "a11y.tags" => self.choose_right_panel(Some(RightPanel::Tags)),
+            "a11y.tags" | "a11y.reading_order" => {
+                self.tags_state.reading_order = id == "a11y.reading_order";
+                self.choose_right_panel(Some(RightPanel::Tags));
+            }
             "a11y.reading_options" => self.open_properties(ctx, PropsTab::Advanced),
             "redact.mark" => {
                 self.quick_tool = crate::QuickTool::Redact;

@@ -36,6 +36,8 @@ pub enum ProgressKey {
     Autosave,
     /// Native file intake and import.
     Open,
+    #[cfg(not(target_arch = "wasm32"))]
+    OfficeImport,
 }
 
 /// A background job's progress, shown on its card until the job is done.
@@ -71,6 +73,8 @@ pub fn title(key: ProgressKey) -> String {
         ProgressKey::Reload(_) => tl!("Reloading").to_owned(),
         ProgressKey::Autosave => tl!("Autosaving").to_owned(),
         ProgressKey::Open => tl!("Opening").to_owned(),
+        #[cfg(not(target_arch = "wasm32"))]
+        ProgressKey::OfficeImport => tl!("Converting files").to_owned(),
     }
 }
 
@@ -194,6 +198,8 @@ fn route(app: &mut LanternPdfApp, end: &NoticeEnd) {
         ProgressKey::ScanClean => app.cancel_scan_clean(),
         ProgressKey::Ocr if app.ocr_batch.is_some() => app.cancel_ocr_batch(),
         ProgressKey::Ocr => app.cancel_ocr(),
+        #[cfg(not(target_arch = "wasm32"))]
+        ProgressKey::OfficeImport => app.cancel_office_import(),
         // These jobs offer no Cancel.
         ProgressKey::Export
         | ProgressKey::Action
