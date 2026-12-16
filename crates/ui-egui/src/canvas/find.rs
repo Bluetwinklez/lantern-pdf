@@ -9,7 +9,7 @@ use lantern::text::find::{FindMatches, FindOptions};
 use lantern::text::ui::find::{FindBar, FindBarState, FindRequest};
 use lantern::ui::canvas_controls::TaskBar;
 use lantern::ui::choice::Checkbox;
-use lantern::ui::contract::{Bind, Show as _};
+use lantern::ui::contract::{Bind, Props as _, Show as _};
 use lantern_pdf_engine::{RedactRegex, RegexError};
 
 use super::{DocView, Rect, ViewAction};
