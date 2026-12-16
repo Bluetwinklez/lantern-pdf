@@ -37,19 +37,22 @@ pub(super) fn combinable_in(dir: &std::path::Path, recursive: bool) -> (Vec<std:
     (found, more)
 }
 
-/// Whether a file with extension `ext` can join the list: a PDF, or an image or text file that
-/// becomes one.
+/// Whether a file with extension `ext` can join the list: a PDF, or an image, text file or Office
+/// document that becomes one.
 fn combinable(ext: &str) -> bool {
-    std::iter::once("pdf").chain(lantern_pdf_engine::CONVERTIBLE).any(|c| ext.eq_ignore_ascii_case(c))
+    std::iter::once("pdf")
+        .chain(lantern_pdf_engine::CONVERTIBLE)
+        .chain(lantern_pdf_engine::OFFICE_EXTENSIONS.iter().copied())
+        .any(|c| ext.eq_ignore_ascii_case(c))
 }
 
 /// Whether Combine takes a file by what it is: a PDF (by its header or its name) or an image or
-/// text file it converts, as `Session::as_pdf_inline` tells them apart. Not an Office document:
-/// converting one runs LibreOffice for seconds, which Combine can't do on the frame thread, so
-/// it is left out and named rather than listed as a file that can't be read.
+/// text file it converts, as `Session::as_pdf_inline` tells them apart. An Office document only
+/// on the desktop, which converts it in the background (`office.rs`); the web has no converter,
+/// so there it is left out and named rather than listed as a file that can't be read.
 pub(super) fn takes(name: &str, bytes: &[u8]) -> bool {
     match lantern_pdf_engine::source_kind(name, bytes) {
-        Some(lantern_pdf_engine::SourceKind::Office) => false,
+        Some(lantern_pdf_engine::SourceKind::Office) => cfg!(not(target_arch = "wasm32")),
         Some(_) => true,
         None => name.to_ascii_lowercase().ends_with(".pdf"),
     }

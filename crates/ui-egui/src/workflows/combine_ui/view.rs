@@ -9,6 +9,10 @@ use lantern::ui::choice::Segmented;
 use lantern::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _, Trigger};
 use lantern::ui::dialog::Prompt;
 use lantern::ui::display::Text;
+#[cfg(not(target_arch = "wasm32"))]
+use lantern::ui::display::Spinner;
+#[cfg(not(target_arch = "wasm32"))]
+use lantern::ui::layout_components::Row;
 use lantern::ui::menu::Menu;
 use lantern::ui::notices::{Notice, NoticeAction};
 use lantern::ui::patterns::form_dialogs::{PasswordDialog, PasswordPurpose};
@@ -67,6 +71,10 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     let count = selected.iter().filter(|s| **s).count();
     let pages_picked = app.combine_tab.selection.items.iter().filter(|k| matches!(k, CombineKey::Page(..))).count();
     let blocker = blocker(&app.combine_draft, &checks);
+    // Combining now would leave out the Office documents still converting.
+    #[cfg(not(target_arch = "wasm32"))]
+    let blocker =
+        blocker.or_else(|| (app.combine_office_waiting() > 0).then(|| tl!("Wait for the Office documents to finish converting").to_string()));
     let grid = app.combine_view == CombineView::Grid;
 
     let mut action: Option<RowAction> = None;
@@ -144,6 +152,9 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
             }
         });
 
+        #[cfg(not(target_arch = "wasm32"))]
+        office_progress(app, ui);
+
         // The list; files dropped over the window join it.
         DropVeil::new(tl!("Drop to add the files")).show_with_files(ui, |ui, files| {
             if let Some(files) = files {
@@ -218,6 +229,31 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
         }
     }
     skip_prompt(app, ui);
+}
+
+/// How many Office documents are still converting, with a way to stop them.
+#[cfg(not(target_arch = "wasm32"))]
+fn office_progress(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
+    let waiting = app.combine_office_waiting();
+    if waiting == 0 {
+        return;
+    }
+    let text = if waiting == 1 {
+        tl!("Converting 1 Office document…").to_string()
+    } else {
+        crate::i18n::fmt(tl!("Converting {n} Office documents…"), &[("n", &waiting.to_string())])
+    };
+    let mut cancel = false;
+    Row::new().show(ui, |ui, _| {
+        Spinner::new().show(ui);
+        Text::new(text.clone()).show(ui);
+        if Button::new(tl!("Cancel")).show(ui).clicked() {
+            cancel = true;
+        }
+    });
+    if cancel {
+        app.cancel_combine_office();
+    }
 }
 
 /// "Add files…" with a menu of the other ways to add: folders (desktop).

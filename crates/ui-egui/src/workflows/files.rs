@@ -78,6 +78,16 @@ fn picker_request(purpose: FilePurpose, multiple: bool) -> PickRequest {
         FilePurpose::TextFont { .. } => request.filter("TrueType / OpenType font", &["ttf", "otf"]),
         FilePurpose::RedactWords => request.filter(tl!("Text"), &["txt"]),
         FilePurpose::CreateMultiple | FilePurpose::CreateMultipleSeparate | FilePurpose::InsertPages | FilePurpose::Combine => {
+            // Combine converts Office documents in the background on the desktop (`combine_ui/office.rs`).
+            #[cfg(not(target_arch = "wasm32"))]
+            if matches!(purpose, FilePurpose::Combine) {
+                let office = lantern_pdf_engine::OFFICE_EXTENSIONS;
+                let all: Vec<&str> = std::iter::once("pdf").chain(lantern_pdf_engine::CONVERTIBLE).chain(office.iter().copied()).collect();
+                return request
+                    .filter(tl!("PDF, images, text and Office documents"), &all)
+                    .filter("PDF", &["pdf"])
+                    .filter(tl!("Office documents"), office);
+            }
             let all: Vec<&str> = std::iter::once("pdf").chain(lantern_pdf_engine::CONVERTIBLE).collect();
             request.filter(tl!("PDF, images and text"), &all).filter("PDF", &["pdf"])
         }

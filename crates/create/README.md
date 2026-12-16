@@ -43,8 +43,14 @@ folder. Where `/snap/bin` is on the `PATH` it can still be found there, so point
 `LANTERN_PDF_SOFFICE` at a non-snap install if conversions fail. It takes seconds, so callers keep it
 off the frame thread. On the web it returns an error.
 
-Impress has no setting for linked content, and the profile settings are LibreOffice's own:
-Lantern PDF doesn't sandbox the process's network access. Converting test documents whose linked
+On Linux and macOS the process also runs without network access where the system allows it:
+in an empty network namespace through bubblewrap (`--unshare-net`) or `unshare --user --net`, or
+under `sandbox-exec` with a profile that denies IP networking. The first wrapper that runs `true`
+successfully is used for the rest of the run; none working (user namespaces turned off, say), or
+`LANTERN_PDF_SOFFICE_SANDBOX=off`, runs LibreOffice as before. Windows has no network sandbox
+here yet (it needs a restricted token or AppContainer, i.e. native code this crate doesn't have).
+
+Impress has no setting for linked content, and the profile settings are LibreOffice's own. Converting test documents whose linked
 sections, pictures and external cell references point at a local listener made no connection,
 with or without the Writer and Calc settings (LibreOffice 26.8.1, Windows, 2026-10-26), so the settings are a
 second line of defence rather than a measured fix.

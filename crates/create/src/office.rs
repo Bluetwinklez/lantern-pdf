@@ -5,7 +5,11 @@
 //!
 //! Detection ([`is_office`]) is pure and works everywhere. Conversion ([`office_to_pdf`]) runs
 //! only on desktop builds: each run gets its own temporary folder and a fresh LibreOffice
-//! profile with macros and untrusted links turned off, and is stopped after [`TIMEOUT`].
+//! profile with macros and untrusted links turned off, and is stopped after [`TIMEOUT`]. Where
+//! the system offers one, LibreOffice runs without network access: in a network namespace of its
+//! own on Linux (bubblewrap, or `unshare`), under a `sandbox-exec` profile on macOS. A sandbox
+//! that doesn't work on this machine is skipped, and `LANTERN_PDF_SOFFICE_SANDBOX=off` turns it
+//! off. Windows has no such wrapper without new native code, so there it runs as before.
 
 use crate::CreateError;
 
@@ -132,6 +136,90 @@ mod native {
         .iter()
         .map(PathBuf::from)
         .collect()
+    }
+
+    /// A program that runs another without network access: `program args… <converter> …`.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub(super) struct Sandbox {
+        pub(super) program: PathBuf,
+        pub(super) args: Vec<OsString>,
+    }
+
+    impl Sandbox {
+        /// The command that runs `inner` inside the sandbox; its arguments follow.
+        pub(super) fn wrap(&self, inner: &Path) -> Command {
+            let mut command = Command::new(&self.program);
+            command.args(&self.args).arg(inner);
+            command
+        }
+    }
+
+    /// The macOS sandbox profile: everything LibreOffice does normally, except reaching or
+    /// listening on an IP address (local pipes and Unix sockets stay usable).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(super) const MACOS_PROFILE: &str =
+        r#"(version 1)(allow default)(deny network-outbound (remote ip "*:*"))(deny network-inbound (local ip "*:*"))"#;
+
+    /// The sandboxes to try, best first, given a way to find a program by name. On Linux, a
+    /// network namespace with nothing in it: bubblewrap, then `unshare` (both need user
+    /// namespaces, which some systems turn off; the probe finds out).
+    #[cfg(target_os = "linux")]
+    pub(super) fn sandbox_candidates(find: &dyn Fn(&str) -> Option<PathBuf>) -> Vec<Sandbox> {
+        let os = |args: &[&str]| args.iter().map(OsString::from).collect::<Vec<_>>();
+        let mut out = Vec::new();
+        if let Some(program) = find("bwrap") {
+            // The whole file system as it is (the work folder included), no network.
+            out.push(Sandbox { program, args: os(&["--dev-bind", "/", "/", "--unshare-net", "--die-with-parent"]) });
+        }
+        if let Some(program) = find("unshare") {
+            out.push(Sandbox { program, args: os(&["--user", "--map-current-user", "--net", "--"]) });
+        }
+        out
+    }
+
+    /// The sandboxes to try, best first: the system's `sandbox-exec` with [`MACOS_PROFILE`].
+    #[cfg(target_os = "macos")]
+    pub(super) fn sandbox_candidates(_find: &dyn Fn(&str) -> Option<PathBuf>) -> Vec<Sandbox> {
+        vec![Sandbox { program: PathBuf::from("/usr/bin/sandbox-exec"), args: vec![OsString::from("-p"), OsString::from(MACOS_PROFILE)] }]
+    }
+
+    /// No sandbox wrapper here: LibreOffice runs as it always has.
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    pub(super) fn sandbox_candidates(_find: &dyn Fn(&str) -> Option<PathBuf>) -> Vec<Sandbox> {
+        Vec::new()
+    }
+
+    /// `name` in a folder of `path`, then in the system's own program folders.
+    pub(super) fn find_program(name: &str, path: Option<OsString>) -> Option<PathBuf> {
+        let folders: Vec<PathBuf> = path.map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        folders.into_iter().chain(["/usr/bin", "/bin"].map(PathBuf::from)).map(|dir| dir.join(name)).find(|p| p.is_absolute() && p.is_file())
+    }
+
+    /// Whether a sandbox was asked for: anything but `off` (or `0`, `false`, `no`) in
+    /// `LANTERN_PDF_SOFFICE_SANDBOX`.
+    pub(super) fn sandbox_wanted(setting: Option<OsString>) -> bool {
+        setting.is_none_or(|v| !["off", "0", "false", "no"].iter().any(|off| v.to_string_lossy().trim().eq_ignore_ascii_case(off)))
+    }
+
+    /// Whether `sandbox` works here: it runs `true` and that succeeds.
+    pub(super) fn sandbox_works(sandbox: &Sandbox) -> bool {
+        let mut command = sandbox.wrap(Path::new("true"));
+        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        matches!(run_limited(command, Duration::from_secs(10), None), Ok(Run::Exited(status)) if status.success())
+    }
+
+    /// The sandbox conversions run in: the first candidate that works, found once per run.
+    pub(super) fn sandbox() -> Option<Sandbox> {
+        static CHOSEN: std::sync::OnceLock<Option<Sandbox>> = std::sync::OnceLock::new();
+        if !sandbox_wanted(std::env::var_os("LANTERN_PDF_SOFFICE_SANDBOX")) {
+            return None;
+        }
+        CHOSEN
+            .get_or_init(|| {
+                let path = std::env::var_os("PATH");
+                sandbox_candidates(&|name| find_program(name, path.clone())).into_iter().find(sandbox_works)
+            })
+            .clone()
     }
 
     /// The fresh profile's settings: no macros at all, no links to untrusted locations, and
@@ -304,7 +392,14 @@ mod native {
             .and_then(|()| std::fs::create_dir(&out));
         prepared.map_err(|e| failed(format!("couldn't prepare the conversion: {e}")))?;
 
-        let mut command = Command::new(program);
+        // A sandbox wrapper would start even without the converter: say so as for no sandbox.
+        if let Err(e) = std::fs::metadata(program) {
+            return Err(failed(format!("couldn't start LibreOffice ({}): {e}", program.display())));
+        }
+        let mut command = match sandbox() {
+            Some(sandbox) => sandbox.wrap(program),
+            None => Command::new(program),
+        };
         command
             .arg(format!("-env:UserInstallation={}", file_url(&profile)))
             .args(["--headless", "--invisible", "--nologo", "--norestore", "--nodefault", "--nolockcheck", "--convert-to", "pdf", "--outdir"])
@@ -555,6 +650,69 @@ mod tests {
                 file.write_all(&chunk).unwrap();
                 std::thread::sleep(Duration::from_millis(10));
             }
+        }
+
+        #[test]
+        fn a_sandbox_runs_the_converter_after_its_own_arguments() {
+            let sandbox = Sandbox { program: PathBuf::from("/usr/bin/wrapper"), args: vec![OsString::from("--no-net")] };
+            let command = sandbox.wrap(Path::new("/opt/soffice"));
+            assert_eq!(command.get_program().to_string_lossy(), "/usr/bin/wrapper");
+            let args: Vec<String> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+            assert_eq!(args, ["--no-net", "/opt/soffice"]);
+        }
+
+        #[test]
+        fn the_sandbox_can_be_turned_off() {
+            assert!(sandbox_wanted(None));
+            assert!(sandbox_wanted(Some(OsString::from("on"))));
+            for off in ["off", "OFF", " 0 ", "false", "no"] {
+                assert!(!sandbox_wanted(Some(OsString::from(off))), "{off:?}");
+            }
+        }
+
+        #[test]
+        fn a_sandbox_that_cannot_start_is_not_used() {
+            let missing = Sandbox { program: std::env::temp_dir().join("lantern-pdf-no-such-sandbox").join("wrapper"), args: Vec::new() };
+            assert!(!sandbox_works(&missing));
+            assert_eq!(find_program("lantern-pdf-no-such-program", None), None);
+        }
+
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn linux_sandboxes_take_the_network_away() {
+            let found = sandbox_candidates(&|name| Some(PathBuf::from("/usr/bin").join(name)));
+            let programs: Vec<PathBuf> = found.iter().map(|s| s.program.clone()).collect();
+            assert_eq!(programs, [PathBuf::from("/usr/bin/bwrap"), PathBuf::from("/usr/bin/unshare")]);
+            let has = |s: &Sandbox, arg: &str| s.args.iter().any(|a| a == arg);
+            assert!(has(&found[0], "--unshare-net") && has(&found[0], "--die-with-parent"));
+            assert!(has(&found[1], "--net") && has(&found[1], "--user"));
+            assert!(sandbox_candidates(&|_| None).is_empty(), "nothing to wrap with: no sandbox");
+        }
+
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn the_macos_sandbox_denies_ip_networking() {
+            let found = sandbox_candidates(&|_| None);
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].program, PathBuf::from("/usr/bin/sandbox-exec"));
+            assert_eq!(found[0].args.first().map(|a| a.to_string_lossy().into_owned()).as_deref(), Some("-p"));
+            assert!(MACOS_PROFILE.contains("(allow default)"));
+            assert!(MACOS_PROFILE.contains("(deny network-outbound (remote ip"));
+            assert!(MACOS_PROFILE.contains("(deny network-inbound (local ip"));
+        }
+
+        /// Where a sandbox is chosen, the converter still runs inside it: this test binary stands
+        /// in for LibreOffice and is reported as one that made no PDF, not as one that couldn't start.
+        #[test]
+        fn a_converter_runs_inside_the_chosen_sandbox() {
+            let Some(sandbox) = sandbox() else {
+                eprintln!("skipped: no sandbox works here");
+                return;
+            };
+            assert!(sandbox_works(&sandbox));
+            let program = std::env::current_exe().unwrap();
+            let error = convert_with(&program, "Report.docx", DOCX_HEAD, Duration::from_secs(60)).unwrap_err();
+            assert!(!error.to_string().contains("couldn't start"), "{error}");
         }
 
         #[test]

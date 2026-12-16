@@ -485,6 +485,8 @@ impl LanternPdfApp {
             combine_draft: Vec::new(),
             combine_conflicts: Default::default(),
             combine_tab: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            combine_office: Default::default(),
             combine_columns: Default::default(),
             combine_view: Default::default(),
             combine_zoom: 1.0,
@@ -823,6 +825,7 @@ impl LanternPdfApp {
             self.poll_pending_opens(ctx);
             self.poll_pending_destinations();
             self.poll_save_work(ctx);
+            self.poll_combine_office();
         }
         self.check_restored_recent();
         // Showing a document hides the Combine files tab.

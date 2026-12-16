@@ -143,6 +143,7 @@ fn bookmarks_are_named_without_the_extension_of_a_converted_file() {
     assert_eq!(title_of("REPORT.PDF"), "REPORT");
     assert_eq!(title_of("scan.2024.JPG"), "scan.2024");
     assert_eq!(title_of("notes.txt"), "notes");
+    assert_eq!(title_of("Budget 2026.XLSX"), "Budget 2026", "an Office document");
     assert_eq!(title_of("v1.2"), "v1.2", "not a known extension");
     assert_eq!(title_of(".png"), ".png", "nothing would be left");
 }
@@ -247,4 +248,49 @@ fn a_password_answered_after_combine_opens_behind_the_combine_tab() {
     app.password_prompt.as_mut().unwrap().then = Some("export.text");
     app.combine_paths(&egui::Context::default(), &[]);
     assert!(app.password_prompt.as_ref().unwrap().activate, "a tool's open keeps its focus");
+}
+
+/// PDF-6: Office documents convert in the background and join the list as each finishes; one
+/// that can't be converted joins with why, and closing the tab cancels what is still converting.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn office_documents_convert_in_the_background_and_join_the_list() {
+    fn stand_in(name: &str, _: &Arc<Vec<u8>>) -> Result<Arc<Vec<u8>>, String> {
+        if name.ends_with(".xlsx") {
+            return Err("no converter here".into());
+        }
+        lantern_pdf_engine::Session::new().create_blank(200.0, 300.0, 2).map_err(|e| e.to_string())
+    }
+    let docx = b"PK\x03\x04\x14\x00\x06\x00report".to_vec();
+    let xlsx = b"PK\x03\x04\x14\x00\x06\x00budget".to_vec();
+    assert!(super::parts::takes("Report.docx", &docx), "a dropped Office document is taken on the desktop");
+
+    let mut app = LanternPdfApp::for_unit_tests();
+    app.combine_office.convert = stand_in;
+    app.stage_combine(vec![("Report.docx".into(), docx.clone()), ("first.pdf".into(), locked()), ("Budget.xlsx".into(), xlsx)]);
+    let names: Vec<&str> = app.combine_draft.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["first.pdf"], "the PDF joins at once");
+    assert_eq!(app.combine_office_waiting(), 2);
+    app.finish_combine_office();
+    assert_eq!(app.combine_office_waiting(), 0);
+    assert_eq!(app.combine_draft.len(), 3);
+    assert_eq!(app.combine_draft[0].name, "first.pdf", "converted documents join after the files already listed");
+    let report = app.combine_draft.iter().find(|f| f.name == "Report.docx").expect("the converted document joined");
+    assert_eq!(report.pages, 2);
+    assert!(report.problem.is_none(), "{:?}", report.problem);
+    assert!(report.bytes.starts_with(b"%PDF-"));
+    assert_eq!(*report.source, docx, "duplicates compare the document as added");
+    let budget = app.combine_draft.iter().find(|f| f.name == "Budget.xlsx").expect("the failed document joined");
+    assert!(budget.problem.as_deref().is_some_and(|p| p.contains("no converter here")), "{:?}", budget.problem);
+    assert!(budget.unreadable(), "Combine asks before leaving it out");
+
+    // Closing the tab cancels what is still converting: nothing joins afterwards.
+    let mut app = LanternPdfApp::for_unit_tests();
+    app.combine_office.convert = stand_in;
+    app.stage_combine(vec![("Report.docx".into(), docx)]);
+    assert_eq!(app.combine_office_waiting(), 1);
+    app.close_combine_tab(&egui::Context::default());
+    assert_eq!(app.combine_office_waiting(), 0);
+    app.poll_combine_office();
+    assert!(app.combine_draft.is_empty());
 }

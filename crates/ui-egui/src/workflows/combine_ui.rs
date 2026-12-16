@@ -3,7 +3,8 @@
 //! (all, or a range such as "1-3, 6"), its size, when it was modified and anything that stops it
 //! being combined. Rows are selected like files in a file manager (click, Ctrl/⌘+click,
 //! Shift+click), moved with the toolbar, the keyboard or by dragging, and sorted by clicking a
-//! column heading; PDFs dropped on the tab join the list. Every change to the list can be undone.
+//! column heading; PDFs dropped on the tab join the list (Office documents once converted, on the
+//! desktop). Every change to the list can be undone.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -15,6 +16,8 @@ use crate::combine_grid::OpenDocuments;
 
 mod actions;
 mod files;
+#[cfg(not(target_arch = "wasm32"))]
+mod office;
 mod parts;
 mod session;
 mod table;
@@ -23,6 +26,8 @@ mod view;
 use files::CombineList;
 pub(crate) use files::Incoming;
 pub use files::{CombineFile, CombineView, ConflictPreview, Lock, SortKey};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use office::OfficeImports;
 pub(crate) use files::{CombineKey, Preview, RowAction, UnlockAsk};
 pub(crate) use parts::range_of;
 #[cfg(test)]

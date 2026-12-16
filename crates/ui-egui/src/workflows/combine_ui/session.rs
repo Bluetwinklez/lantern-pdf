@@ -15,6 +15,10 @@ use lantern::docpath::names::natural_cmp;
 use lantern::host::PickRequest;
 use lantern::ui::patterns::form_dialogs::Secret;
 
+/// A file joining the list, with the file as the user added it when its bytes are a PDF made
+/// from it (compared for duplicates), or why it couldn't be made into one.
+pub(super) type Staged = (Incoming, Option<Arc<Vec<u8>>>, Option<String>);
+
 impl LanternPdfApp {
     /// Show the Combine files tab (File ▸ Combine files…), opening it if needed.
     pub fn open_combine_tab(&mut self) {
@@ -281,6 +285,9 @@ impl LanternPdfApp {
     pub fn close_combine_tab(&mut self, ctx: &egui::Context) {
         let showing = self.combine_showing();
         crate::combine_grid::release_thumbnails(ctx, &self.combine_tab);
+        // Documents still converting would otherwise join a list that is gone.
+        #[cfg(not(target_arch = "wasm32"))]
+        self.cancel_combine_office();
         // (Revisions keep counting: a drag begun before can never match a list made after.)
         let revision = self.combine_tab.revision.wrapping_add(1);
         self.combine_tab = CombineTab { revision, ..CombineTab::default() };
@@ -302,17 +309,30 @@ impl LanternPdfApp {
         let (taken, refused): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| takes(&f.name, &f.bytes));
         if !refused.is_empty() {
             let names: Vec<&str> = refused.iter().map(|f| f.name.as_str()).collect();
-            self.notify_fmt("Not added: {names}. Combine takes PDFs, images and text files.", &[("names", &names.join(", "))]);
+            #[cfg(not(target_arch = "wasm32"))]
+            let message = "Not added: {names}. Combine takes PDFs, images, text files and Office documents.";
+            #[cfg(target_arch = "wasm32")]
+            let message = "Not added: {names}. Combine takes PDFs, images and text files.";
+            self.notify_fmt(message, &[("names", &names.join(", "))]);
         }
         if !taken.is_empty() {
             self.stage_combine_with(taken);
         }
     }
 
-    /// Add files to the Combine files list, with what can be known about them up front.
+    /// Add files to the Combine files list, with what can be known about them up front. On the
+    /// desktop, Office documents are converted in the background and join the list once
+    /// converted (`office.rs`).
     pub(crate) fn stage_combine_with(&mut self, files: Vec<Incoming>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let files = self.combine_convert_office(files);
+        self.stage_combine_files(files.into_iter().map(|f| (f, None, None)).collect());
+    }
+
+    /// Add files to the list, each with what [`Staged`] says of it.
+    pub(super) fn stage_combine_files(&mut self, files: Vec<Staged>) {
         let mut added = Vec::new();
-        for Incoming { name, bytes, modified, note, open_doc } in files {
+        for (Incoming { name, bytes, modified, note, open_doc }, original, failed) in files {
             // Images and text files become PDFs as they join the list (#569): from then on they
             // are ordinary files, with pages, thumbnails and page ranges.
             // A file that can't be read joins the list all the same, with why (the Warnings
@@ -324,8 +344,8 @@ impl LanternPdfApp {
                 lock: None,
                 notes: Vec::new(),
             };
-            let source = bytes.clone();
-            let (bytes, assessed) = match self.session.as_pdf_inline(&name, &bytes) {
+            let source = original.unwrap_or_else(|| bytes.clone());
+            let (bytes, assessed) = match self.combine_source_pdf(&name, &bytes, failed) {
                 Ok(pdf) => {
                     let assessed = assess(&pdf, None);
                     (pdf, assessed)
@@ -385,6 +405,14 @@ impl LanternPdfApp {
             });
         }
         self.open_combine_tab();
+    }
+
+    /// A file joining the list as PDF bytes; `failed` says why it couldn't be converted already.
+    fn combine_source_pdf(&self, name: &str, bytes: &Arc<Vec<u8>>, failed: Option<String>) -> Result<Arc<Vec<u8>>, lantern_pdf_engine::EditError> {
+        match failed {
+            Some(why) => Err(lantern_pdf_engine::EditError::Source(why)),
+            None => self.session.as_pdf_inline(name, bytes),
+        }
     }
 
     /// Open Unlock…'s password dialog for `rows`.

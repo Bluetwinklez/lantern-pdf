@@ -13,3 +13,9 @@
 	Exported to {path}	Exported to {path}
 	Exported to {path}. Some pages could only be read in part.	Exported to {path}. Some pages could only be read in part.
 	Couldn't write {name}: {e}	Couldn't write {name}: {e}
+	the document could not be converted	the document could not be converted
+	Wait for the Office documents to finish converting	Wait for the Office documents to finish converting
+	Converting 1 Office document…	Converting 1 Office document…
+	Converting {n} Office documents…	Converting {n} Office documents…
+	PDF, images, text and Office documents	PDF, images, text and Office documents
+	Not added: {names}. Combine takes PDFs, images, text files and Office documents.	Not added: {names}. Combine takes PDFs, images, text files and Office documents.
