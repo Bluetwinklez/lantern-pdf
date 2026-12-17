@@ -18,6 +18,7 @@ pub const RELEASES_PAGE: &str = "https://github.com/Bluetwinklez/lantern-pdf/rel
 
 impl LanternPdfApp {
     /// Whether the app asks for a newer release on its first frame (off until the desktop app turns it on).
+    /// Even then it asks only when the user has turned on [`Self::update_check_at_start`], which is off by default.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_startup_update_check(&mut self, on: bool) {
         self.startup_check = on;

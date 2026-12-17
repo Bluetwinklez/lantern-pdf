@@ -143,21 +143,31 @@ fn run_until_asked(h: &mut Harness<'static, LanternPdfApp>, calls: &AtomicUsize,
 }
 
 /// Whether the settings the app would save have the check at start on; an app that saved no value
-/// has the default, which is on.
+/// has the default, which is off.
 fn check_at_start_saved(app: &LanternPdfApp) -> bool {
-    app.settings_snapshot().layout.update_check_at_start.unwrap_or(true)
+    app.settings_snapshot().layout.update_check_at_start.unwrap_or(false)
 }
 
 #[test]
 fn the_preference_keeps_the_check_at_start_from_reaching_the_network() {
     let calls = Arc::new(AtomicUsize::new(0));
-    assert!(check_at_start_saved(&app_asking(counting_source(&calls))), "on by default");
+    let fresh = app_asking(counting_source(&calls));
+    assert!(!fresh.update_check_at_start, "off by default (opt-in)");
+    assert!(!check_at_start_saved(&fresh), "off by default in the saved settings");
 
-    // The same start with the preference left on does ask, so a count of none below means
+    // The same start with the preference turned on does ask, so a count of none below means
     // the preference held the check back and not that it hadn't run yet.
-    let (mut h, calls) = started_with("{}");
+    let (mut h, calls) = started_with(r#"{"update_check_at_start": true}"#);
     run_until_asked(&mut h, &calls, std::time::Duration::from_secs(30));
     assert_eq!(calls.load(SeqCst), 1, "on, the app asks at start");
+    let mut restarted = app_asking(source(Ok(None)));
+    restarted.apply_settings(&h.state().settings_snapshot());
+    assert!(check_at_start_saved(&restarted), "turning it on is kept");
+
+    // Fresh settings: the default keeps the start offline.
+    let (mut h, calls) = started_with("{}");
+    run_until_asked(&mut h, &calls, std::time::Duration::from_millis(500));
+    assert_eq!(calls.load(SeqCst), 0, "nothing is asked at start by default");
 
     let (mut h, calls) = started_with(r#"{"update_check_at_start": false}"#);
     run_until_asked(&mut h, &calls, std::time::Duration::from_millis(500));
@@ -175,11 +185,11 @@ fn the_preference_keeps_the_check_at_start_from_reaching_the_network() {
 }
 
 #[test]
-fn settings_from_the_old_opt_in_leave_the_check_at_start_on() {
+fn settings_from_the_old_opt_in_leave_the_check_at_start_off() {
     let mut app = app_asking(source(Ok(None)));
-    app.apply_settings(&import_json(r#"{"check_updates_at_start": false}"#).0);
-    assert!(check_at_start_saved(&app), "a key of the removed option decides nothing");
-    assert_ne!(app.settings_snapshot().layout.update_check_at_start, Some(false));
+    app.apply_settings(&import_json(r#"{"check_updates_at_start": true}"#).0);
+    assert!(!check_at_start_saved(&app), "a key of the removed option decides nothing");
+    assert_ne!(app.settings_snapshot().layout.update_check_at_start, Some(true));
 }
 
 /// An app with an unsaved change to a form in a new temporary folder, which Save writes without
