@@ -47,6 +47,18 @@ fn usage_lists_mcp_only_when_built_with_it() {
     assert!(stdout.contains("lantern-pdf-cli ui     --control PORT"), "{stdout}");
 }
 
+/// Automation is confined to the working directory unless a root is named, and the usage says
+/// so instead of implying that leaving the roots out denies nothing.
+#[test]
+fn usage_says_automation_defaults_to_the_working_directory() {
+    let stdout = text(&run(&["--help"]).stdout);
+    assert!(stdout.contains("[--root DIR | --unrestricted]"), "{stdout}");
+    assert!(stdout.contains("run and batch read and write only inside --root DIR, or the working directory"), "{stdout}");
+    if cfg!(feature = "mcp") {
+        assert!(stdout.contains("with no root flag, the agent's tools read and write only inside the"), "{stdout}");
+    }
+}
+
 #[cfg(not(feature = "mcp"))]
 #[test]
 fn mcp_without_the_feature_says_it_was_left_out() {

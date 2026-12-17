@@ -73,7 +73,7 @@ fn protected_fixture(tag: &str) -> std::path::PathBuf {
         { "tool": "doc_save", "args": { "doc": 1, "path": out_path } },
     ]);
     std::fs::write(&script, steps.to_string()).unwrap();
-    let out = Command::new(BIN).args(["run", "--script", script.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(BIN).args(["run", "--unrestricted", "--script", script.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "protecting the fixture failed: {}", String::from_utf8_lossy(&out.stderr));
     out_path
 }
@@ -110,7 +110,7 @@ fn copy_protected_fixture() -> std::path::PathBuf {
         { "tool": "doc_save", "args": { "doc": 1, "path": out_path } },
     ]);
     std::fs::write(&script, steps.to_string()).unwrap();
-    let out = Command::new(BIN).args(["run", "--script", script.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(BIN).args(["run", "--unrestricted", "--script", script.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "protecting the fixture failed: {}", String::from_utf8_lossy(&out.stderr));
     out_path
 }
@@ -227,7 +227,7 @@ mod page_argument_tests {
             { "tool": "doc_save", "args": { "doc": 1, "path": protected } },
         ]);
         std::fs::write(&script, steps.to_string()).unwrap();
-        let out = Command::new(BIN).args(["run", "--script"]).arg(&script).output().unwrap();
+        let out = Command::new(BIN).args(["run", "--unrestricted", "--script"]).arg(&script).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         let protected_bytes = std::fs::read(&protected).unwrap();
         for (args, expected) in [

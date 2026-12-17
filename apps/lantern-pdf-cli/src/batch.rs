@@ -19,6 +19,7 @@ const OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--auto-rotate", takes_value: false },
     OptionSpec { name: "--deskew", takes_value: false },
     OptionSpec { name: "--despeckle", takes_value: false },
+    OptionSpec { name: "--unrestricted", takes_value: false },
 ];
 
 pub(super) fn run(args: &[String]) -> Result<(), CliError> {

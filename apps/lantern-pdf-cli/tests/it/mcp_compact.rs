@@ -81,8 +81,12 @@ fn compact_flag_keeps_the_root() {
         assert_eq!(reply["result"]["isError"], true, "{flags:?}: {reply}");
         assert!(text(&reply).contains("is outside the allowed directory"), "{flags:?}: {}", text(&reply));
     }
-    // Without a root the same call gets past that check (the file does not exist, so it fails for that reason instead).
+    // With no root flag the working directory is the root, so the same call is refused too.
     let reply = session(&["--compact"], std::slice::from_ref(&open_outside)).remove(0);
+    assert_eq!(reply["result"]["isError"], true, "{reply}");
+    assert!(text(&reply).contains("is outside the allowed directory"), "{}", text(&reply));
+    // With --unrestricted the call gets past that check (the file does not exist, so it fails for that reason instead).
+    let reply = session(&["--compact", "--unrestricted"], std::slice::from_ref(&open_outside)).remove(0);
     assert_eq!(reply["result"]["isError"], true, "{reply}");
     assert!(!text(&reply).contains("is outside the allowed directory"), "{}", text(&reply));
     let _ = std::fs::remove_dir_all(&root);

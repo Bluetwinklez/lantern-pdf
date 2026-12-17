@@ -27,7 +27,8 @@ impl Automation {
     }
 
     /// Hold `target`, which `path` named, to the automation read or write root. Always passes
-    /// without roots.
+    /// without roots: the library leaves the default to its caller, and `lantern-pdf-cli` gives
+    /// `run`, `batch` and `mcp` the working directory as the root unless `--unrestricted` is passed.
     pub(crate) fn check_roots(&self, path: &str, target: &Path, access: file_access::Access) -> Result<()> {
         match &self.roots {
             Some(roots) => roots.check_path(path, target, access).map_err(failed),

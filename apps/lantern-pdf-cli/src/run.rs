@@ -8,11 +8,26 @@ use super::{CliError, stdout_line};
 
 // ---- automation --------------------------------------------------------------------------------
 
+/// The flag that lifts the default confinement to the working directory.
+pub(crate) const UNRESTRICTED: &str = "--unrestricted";
+
+/// An automation session for `run`, `batch` or `mcp`, confined to `--root DIR` when given and
+/// otherwise to the working directory. `--unrestricted` opts out of that default.
 pub(crate) fn automation(args: &[String]) -> Result<lantern_pdf_automation::Automation, String> {
+    let cwd = std::env::current_dir().map_err(|e| format!("cannot read the working directory: {e}; pass --root DIR or {UNRESTRICTED}"))?;
+    automation_in(args, &cwd, false)
+}
+
+/// [`automation`] with the working directory given. `other_roots` says the session is confined
+/// already (the `mcp` read and write roots), so the working directory is not imposed on top.
+pub(crate) fn automation_in(args: &[String], cwd: &std::path::Path, other_roots: bool) -> Result<lantern_pdf_automation::Automation, String> {
+    let unrestricted = args.iter().any(|a| a == UNRESTRICTED);
     let a = lantern_pdf_automation::Automation::new();
     match flag(args, "--root") {
+        Some(_) if unrestricted => Err(format!("{UNRESTRICTED} cannot be combined with --root")),
         Some(root) => a.with_root(root).map_err(|e| format!("--root {root}: {e}")),
-        None => Ok(a),
+        None if unrestricted || other_roots => Ok(a),
+        None => a.with_root(cwd).map_err(|e| format!("the working directory {}: {e}; pass --root DIR or {UNRESTRICTED}", cwd.display())),
     }
 }
 
@@ -167,7 +182,19 @@ pub(crate) fn mcp(args: &[String]) -> Result<(), CliError> {
     let args = args.as_slice();
     validate_options("mcp", args, MCP_OPTIONS)?;
     let compact = args.iter().any(|a| a == "--compact");
-    let mut auto = automation(args)?;
+    if roots.is_some() && args.iter().any(|a| a == UNRESTRICTED) {
+        return Err(format!("mcp: {UNRESTRICTED} cannot be combined with --automation-read-root or --automation-write-root").into());
+    }
+    let cwd = std::env::current_dir().map_err(|e| format!("mcp: cannot read the working directory: {e}; pass --root DIR or {UNRESTRICTED}"))?;
+    let mut auto = automation_in(args, &cwd, roots.is_some())?;
+    if flag(args, "--root").is_none() && roots.is_none() {
+        let note = if args.iter().any(|a| a == UNRESTRICTED) {
+            format!("files not confined ({UNRESTRICTED})")
+        } else {
+            format!("files confined to the working directory {} (--root DIR to choose another)", cwd.display())
+        };
+        let _ = writeln!(std::io::stderr().lock(), "lantern-pdf-cli: {note}");
+    }
     if let Some(roots) = roots {
         let show = |root: Option<&Path>| root.map_or_else(|| "none".to_string(), |r| r.display().to_string());
         let _ = writeln!(
@@ -186,4 +213,78 @@ pub(crate) fn mcp(args: &[String]) -> Result<(), CliError> {
         if compact { ", compact tool list" } else { "" }
     );
     server.serve(std::io::stdin().lock(), std::io::stdout().lock()).map_err(|e| CliError::Message(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `cwd/` next to `outside/` (holding `secret.pdf`) in a fresh temporary folder.
+    fn folders(tag: &str) -> std::path::PathBuf {
+        let base = std::env::temp_dir().join(format!("lantern-pdf-cli-default-root-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("cwd")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        std::fs::write(base.join("outside/secret.pdf"), b"%PDF-1.7\n").unwrap();
+        base
+    }
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|a| (*a).to_owned()).collect()
+    }
+
+    fn blank_then_save(auto: &mut lantern_pdf_automation::Automation, path: &std::path::Path) -> Result<(), String> {
+        auto.call("doc_create", &serde_json::json!({ "from": "blank", "width": 100, "height": 100 })).map_err(|e| e.to_string())?;
+        auto.call("doc_save", &serde_json::json!({ "doc": 1, "path": path.to_string_lossy() })).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    #[test]
+    fn no_root_flag_confines_reads_and_writes_to_the_working_directory() {
+        let base = folders("none");
+        let cwd = base.join("cwd");
+        let mut auto = automation_in(&[], &cwd, false).unwrap();
+        let read = auto.call("doc_open", &serde_json::json!({ "path": base.join("outside/secret.pdf").to_string_lossy() }));
+        let read = read.err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(read.contains("is outside the allowed directory"), "{read}");
+        let write = blank_then_save(&mut auto, &base.join("outside/written.pdf")).unwrap_err();
+        assert!(write.contains("is outside the allowed directory"), "{write}");
+        assert!(!base.join("outside/written.pdf").exists());
+        // Inside the working directory, relative and absolute paths both work.
+        let mut auto = automation_in(&[], &cwd, false).unwrap();
+        blank_then_save(&mut auto, std::path::Path::new("inside.pdf")).unwrap();
+        assert!(cwd.join("inside.pdf").is_file());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn unrestricted_lifts_the_default_root() {
+        let base = folders("unrestricted");
+        let cwd = base.join("cwd");
+        let mut auto = automation_in(&args(&[UNRESTRICTED]), &cwd, false).unwrap();
+        blank_then_save(&mut auto, &base.join("outside/written.pdf")).unwrap();
+        assert!(base.join("outside/written.pdf").is_file());
+        auto.call("doc_open", &serde_json::json!({ "path": base.join("outside/written.pdf").to_string_lossy() })).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn other_roots_replace_the_default_and_unrestricted_conflicts_with_root() {
+        let base = folders("other");
+        let cwd = base.join("cwd");
+        // The mcp read/write roots confine on their own; the working directory is not added.
+        let mut auto = automation_in(&[], &cwd, true).unwrap();
+        blank_then_save(&mut auto, &base.join("outside/other.pdf")).unwrap();
+        let root = base.join("outside").to_string_lossy().into_owned();
+        let err = automation_in(&args(&["--root", &root, UNRESTRICTED]), &cwd, false).err().unwrap_or_default();
+        assert!(err.contains("cannot be combined with --root"), "{err}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn run_and_batch_accept_the_flag() {
+        assert!(RUN_OPTIONS.iter().any(|o| o.name == UNRESTRICTED && !o.takes_value));
+        #[cfg(feature = "mcp")]
+        assert!(MCP_OPTIONS.iter().any(|o| o.name == UNRESTRICTED && !o.takes_value));
+    }
 }

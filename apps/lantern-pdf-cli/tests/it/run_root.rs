@@ -19,6 +19,11 @@ fn sandbox(test: &str) -> PathBuf {
 /// Run a two-step script (a blank page, then render it to `out`) from the working directory
 /// `cwd`, with `--root root` when `root` is given.
 fn render_to(base: &Path, cwd: &Path, root: Option<&Path>, out: &str) -> Output {
+    render_with(base, cwd, root, out, &[])
+}
+
+/// [`render_to`] with `extra` arguments after the script.
+fn render_with(base: &Path, cwd: &Path, root: Option<&Path>, out: &str, extra: &[&str]) -> Output {
     let script = base.join("steps.json");
     let steps = serde_json::json!([
         { "tool": "doc_create", "args": { "from": "blank", "width": 100, "height": 100 } },
@@ -26,7 +31,7 @@ fn render_to(base: &Path, cwd: &Path, root: Option<&Path>, out: &str) -> Output 
     ]);
     std::fs::write(&script, steps.to_string()).unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_lantern-pdf-cli"));
-    cmd.current_dir(cwd).arg("run").arg("--script").arg(&script);
+    cmd.current_dir(cwd).arg("run").arg("--script").arg(&script).args(extra);
     if let Some(root) = root {
         cmd.arg("--root").arg(root);
     }
@@ -87,14 +92,21 @@ fn script_image_output_is_confined_to_the_root() {
         assert!(is_png(&root.join(file)), "{out}");
     }
 
-    // Without --root, the path is used as given.
+    // Without --root, the working directory is the root.
     let o = render_to(&base, &base, None, "free.png");
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(is_png(&base.join("free.png")));
+    let o = render_to(&base, &root, None, "../outside/escaped.png");
+    assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("is outside the allowed directory"));
+    assert!(!base.join("outside/escaped.png").exists());
+    // With --unrestricted, the path is used as given.
+    let o = render_with(&base, &root, None, "../outside/free.png", &["--unrestricted"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(is_png(&base.join("outside/free.png")));
     // Written in place, not through a temporary file beside it, so a device still works.
     #[cfg(unix)]
     {
-        let o = render_to(&base, &base, None, "/dev/stdout");
+        let o = render_with(&base, &base, None, "/dev/stdout", &["--unrestricted"]);
         assert!(o.status.success() && o.stdout.windows(PNG.len()).any(|w| w == PNG), "{}", String::from_utf8_lossy(&o.stderr));
     }
     let _ = std::fs::remove_dir_all(&base);

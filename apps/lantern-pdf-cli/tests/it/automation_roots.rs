@@ -94,12 +94,50 @@ fn a_root_left_out_grants_none_of_its_access() {
     assert!(!base.join("out/x.pdf").exists());
 }
 
+/// No root flag confines the server to its working directory, for reads and writes alike;
+/// `--unrestricted` is the way out of that.
 #[test]
-fn no_flags_means_no_confinement() {
+fn no_flags_confine_to_the_working_directory() {
     let base = folders("none");
-    let (replies, stderr) = session(&[], &[("doc_open", json!({"path": s(&base.join("outside/secret.pdf"))}))]);
-    assert_eq!(replies[0]["result"]["isError"], false);
-    assert!(!stderr.contains("confined"), "{stderr}");
+    let calls = [
+        ("doc_open", json!({"path": s(&base.join("outside/secret.pdf"))})),
+        ("doc_create", json!({"from": "blank", "width": 100, "height": 100})),
+        ("doc_save", json!({"doc": 1, "path": s(&base.join("outside/written.pdf"))})),
+        ("doc_save", json!({"doc": 1, "path": "inside.pdf"})),
+    ];
+    let mut child = Command::new(BIN)
+        .current_dir(base.join("in"))
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = String::from("{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{}}\n");
+    for (i, (name, args)) in calls.iter().enumerate() {
+        input.push_str(&format!("{}\n", json!({"jsonrpc": "2.0", "id": i + 1, "method": "tools/call", "params": {"name": name, "arguments": args}})));
+    }
+    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let replies: Vec<Value> = String::from_utf8(out.stdout).unwrap().lines().skip(1).map(|l| serde_json::from_str(l).unwrap()).collect();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(text(&replies[0]).contains("is outside the allowed directory"), "{replies:?}");
+    assert!(text(&replies[2]).contains("is outside the allowed directory"), "{replies:?}");
+    assert_eq!(replies[3]["result"]["isError"], false, "{replies:?}");
+    assert!(!base.join("outside/written.pdf").exists() && base.join("in/inside.pdf").is_file());
+    assert!(stderr.contains("files confined to the working directory"), "{stderr}");
+
+    let (replies, stderr) = session(&["--unrestricted".to_string()], &[("doc_open", json!({"path": s(&base.join("outside/secret.pdf"))}))]);
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert!(stderr.contains("files not confined"), "{stderr}");
+}
+
+#[test]
+fn unrestricted_cannot_be_combined_with_a_root() {
+    let dir = s(&std::env::temp_dir());
+    assert!(fails(&["--unrestricted", "--automation-read-root", &dir]).contains("--unrestricted cannot be combined"));
+    assert!(fails(&["--unrestricted", "--root", &dir]).contains("--unrestricted cannot be combined with --root"));
 }
 
 fn fails(args: &[&str]) -> String {

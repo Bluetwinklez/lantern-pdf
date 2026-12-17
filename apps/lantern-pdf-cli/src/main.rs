@@ -6,8 +6,9 @@
 //! `run` and `mcp` drive the same tool table (`lantern-pdf-automation`). In `run`, values parse as
 //! JSON when they can (`pages=[1,3]`, `degrees=90`) and are strings otherwise. A script runs its
 //! steps in one session, so `doc_open` returns id 1, the next document id 2, and so on. A step's
-//! `"out"` (like `--out`) saves its image there. With `--root DIR`, every path a tool or step
-//! names, `"out"` included, must be inside DIR, and relative paths resolve inside it.
+//! `"out"` (like `--out`) saves its image there. Every path a tool or step names, `"out"`
+//! included, must be inside the root, and relative paths resolve inside it: `--root DIR` when
+//! given, otherwise the working directory. `--unrestricted` lifts that default.
 //!
 //! The MCP server never starts on its own: it runs only when this command is launched (normally
 //! by an agent configured to use it), talks only over stdio, and exits when stdin closes.
@@ -36,9 +37,11 @@ use lantern_pdf_render::{PageRenderer, RenderConfig, RenderRequest, RequestKind,
 macro_rules! mcp_usage {
     () => {
         "\
-lantern-pdf-cli mcp    [--root DIR] [--compact] [--automation-read-root DIR] [--automation-write-root DIR]
+lantern-pdf-cli mcp    [--root DIR] [--compact] [--automation-read-root DIR] [--automation-write-root DIR] [--unrestricted]
                                                            MCP server on stdin/stdout (opt-in)
                                                            --compact lists a core set of tools plus tool_search and tool_call
+                                                           with no root flag, the agent's tools read and write only inside the
+                                                           working directory; --unrestricted lifts that
                                                            --automation-read-root / --automation-write-root confine the files the
                                                            agent's tools read (open, combine, import, fonts, certificates…) and
                                                            write (save, export, extract, split, reports…) to DIR, links followed;
@@ -84,13 +87,15 @@ lantern-pdf-cli split   <in.pdf> (--every N | --before 3,7) [--out-dir DIR]
 lantern-pdf-cli check  <files or dirs…> [--timeout 20] [--dpi 36] [--json out.json]
 lantern-pdf-cli audit  <file.pdf> [--password PW]            find faux redactions (fails when found)
 lantern-pdf-cli batch <files or dirs...> --steps convert,ocr,optimize --out-dir DIR
-                      [--recursive] [--root DIR] [--stop-on-error]
+                      [--recursive] [--root DIR | --unrestricted] [--stop-on-error]
                       [--ppi 150] [--quality 60] [--dpi 300] [--language en] [--ocr-all-pages]
                       [--auto-rotate] [--deskew] [--despeckle]
 lantern-pdf-cli tools                                       automation tools and their JSON Schemas
-lantern-pdf-cli run    <tool> [key=value …] [--root DIR] [--out image.png]
-lantern-pdf-cli run    --script steps.json [--root DIR] [--report]
+lantern-pdf-cli run    <tool> [key=value …] [--root DIR | --unrestricted] [--out image.png]
+lantern-pdf-cli run    --script steps.json [--root DIR | --unrestricted] [--report]
                       [{\"tool\": \"doc_open\", \"args\": {…}}, …]; --report prints one JSON document for the run
+                      run and batch read and write only inside --root DIR, or the working directory when it is
+                      left out; --unrestricted lifts that
 ",
     mcp_usage!(),
     "\

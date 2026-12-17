@@ -1,8 +1,13 @@
 # MCP conventions
 
-Start explicitly with `lantern-pdf-cli mcp [--root DIR] [--compact] [--automation-read-root DIR] [--automation-write-root DIR]`. The server uses JSON lines on
+Start explicitly with `lantern-pdf-cli mcp [--root DIR] [--compact] [--automation-read-root DIR] [--automation-write-root DIR] [--unrestricted]`. The server uses JSON lines on
 stdin/stdout, opens no port, and stops on EOF. `--root` confines all reads and writes, including
 commands invoked through the common tools. Logs stay on stderr.
+
+With none of `--root`, `--automation-read-root` or `--automation-write-root`, the server (and
+`lantern-pdf-cli run` and `batch`) is confined to the working directory it was started in.
+`--unrestricted` lifts that default; it cannot be combined with a root flag. Scripts that name
+paths outside the working directory need `--root` or `--unrestricted`.
 
 Supply `--root` at most once, followed by a nonempty directory path. Missing operands,
 repeated roots and another long option in place of the directory are refused before any
