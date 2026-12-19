@@ -79,41 +79,10 @@ pub enum Lock {
     Permissions,
 }
 
-/// The combine list's field-name conflicts, computed once per list (it opens the files):
-/// for each file, the renames combining would make of its form fields. Keyed by the file ids
-/// and their lock state, so unlocking a file refreshes it.
+/// The field names the current Combine list would rename, in row order.
 #[derive(Default, Debug)]
 pub struct ConflictPreview {
-    key: (Vec<u64>, Vec<bool>),
     pub(super) per_file: Vec<Vec<(String, String)>>,
-}
-
-impl ConflictPreview {
-    /// Bring the preview in step with `files`, opening them through the engine when the list
-    /// changed. A file split into parts is combined as one file, once — each group's first
-    /// entry stands for it, as the combine does — and every part shows the file's preview.
-    /// A file that cannot be opened previews as nothing (its row says why).
-    pub(super) fn refresh(&mut self, session: &lantern_pdf_engine::Session, files: &[CombineFile]) {
-        let key = (files.iter().map(|f| f.id).collect(), files.iter().map(|f| f.password.is_some()).collect());
-        if self.key == key && self.per_file.len() == files.len() {
-            return;
-        }
-        let mut groups: Vec<u64> = Vec::new();
-        let mut sources: Vec<lantern_pdf_engine::CombineSource> = Vec::new();
-        let mut passwords: Vec<Option<&str>> = Vec::new();
-        for f in files {
-            if groups.contains(&f.group) {
-                continue;
-            }
-            groups.push(f.group);
-            sources.push((f.name.clone(), f.bytes.clone(), None));
-            passwords.push(f.password.as_ref().map(|p| p.expose()));
-        }
-        let per_group = session.combine_field_conflicts(&sources, &passwords);
-        self.per_file =
-            files.iter().map(|f| groups.iter().position(|g| *g == f.group).and_then(|at| per_group.get(at)).cloned().unwrap_or_default()).collect();
-        self.key = key;
-    }
 }
 
 /// Unlock…'s password dialog, while it shows: the rows it unlocks and why the last try failed.

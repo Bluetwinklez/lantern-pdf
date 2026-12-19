@@ -73,12 +73,11 @@ pub(crate) fn ask_lock(app: &mut LanternPdfApp, pending: PendingLock) {
     app.prompts.lock_signatures = Some(crate::dialogs::host::open(app, prompt));
 }
 
-/// The lock question's answer. Lock and Keep editable save as asked, and the box remembers the choice; Cancel drops
-/// the save.
-pub(crate) fn finish_lock(ctx: &egui::Context, app: &mut LanternPdfApp, answer: PromptAnswer) {
-    match answer.choice {
-        PromptChoice::Proceed => app.answer_lock_signatures(ctx, true, answer.skip),
-        PromptChoice::Alternate => app.answer_lock_signatures(ctx, false, answer.skip),
-        _ => app.pending_lock = None,
+/// Lock and Keep editable proceed with the save. Cancelling or dismissing the prompt cancels the save.
+pub(crate) fn finish_lock(ctx: &egui::Context, app: &mut LanternPdfApp, result: DialogResult<PromptAnswer>) {
+    match result {
+        DialogResult::Ok(answer) if answer.choice == PromptChoice::Proceed => app.answer_lock_signatures(ctx, true, answer.skip),
+        DialogResult::Ok(answer) if answer.choice == PromptChoice::Alternate => app.answer_lock_signatures(ctx, false, answer.skip),
+        _ => app.cancel_lock_signatures(ctx),
     }
 }

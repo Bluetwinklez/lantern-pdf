@@ -4,6 +4,109 @@ use std::time::{Duration, SystemTime};
 use super::*;
 use crate::LanternPdfApp;
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn combine_draw_performs_no_file_read() {
+    use lantern::host::{AppInfo, Host, ManualJobs, Picked};
+
+    use super::imports::FILE_READS;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("probe.pdf");
+    std::fs::write(&path, locked()).unwrap();
+    FILE_READS.with(|reads| reads.set(0));
+    let jobs = Arc::new(ManualJobs::new());
+    let host = Host::builder(AppInfo { id: "lantern-pdf", name: "Lantern PDF", version: "0" }).jobs(jobs.clone()).build();
+    let mut app = LanternPdfApp::for_unit_tests_on(Arc::new(host));
+    let ctx = egui::Context::default();
+    LanternPdfApp::install_runtime(&ctx);
+    app.open_combine_tab();
+    app.combine_view = CombineView::List;
+    let mut picked = Some(Picked::Paths(vec![path]));
+    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        if let Some(picked) = picked.take() {
+            app.use_picked(ui.ctx(), crate::files::FilePurpose::Combine, picked);
+        }
+        super::page(&mut app, ui);
+    });
+    assert_eq!(FILE_READS.with(std::cell::Cell::get), 0);
+    assert!(app.combine_draft.is_empty());
+    assert!(app.combine_reads.waiting());
+
+    jobs.run_all();
+    app.poll_combine_reads();
+    assert_eq!(FILE_READS.with(std::cell::Cell::get), 1);
+    assert_eq!(app.combine_draft.len(), 1);
+    let _ = ctx.run_ui(egui::RawInput::default(), |ui| super::page(&mut app, ui));
+    assert_eq!(FILE_READS.with(std::cell::Cell::get), 1);
+    assert!(app.combine_conflicts.per_file.is_empty(), "the scan has not run yet");
+    assert!(app.request_combine_scan(&ctx));
+    jobs.run_all();
+    app.poll_combine_jobs(&ctx);
+    assert_eq!(app.combine_conflicts.per_file.len(), 1);
+    assert!(!app.request_combine_scan(&ctx), "the same list reuses the result");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn combine_merge_ignores_a_result_after_the_page_range_changes() {
+    use lantern::host::{AppInfo, Host, ManualJobs};
+
+    let jobs = Arc::new(ManualJobs::new());
+    let host = Host::builder(AppInfo { id: "lantern-pdf", name: "Lantern PDF", version: "0" }).jobs(jobs.clone()).build();
+    let mut app = LanternPdfApp::for_unit_tests_on(Arc::new(host));
+    let ctx = egui::Context::default();
+    app.stage_combine(vec![("first.pdf".into(), locked()), ("second.pdf".into(), locked())]);
+    assert!(app.combine_unlock_rows(&[0, 1], "owner"));
+    app.combine_staged(&ctx);
+    assert!(app.combine_merging());
+    assert!(app.views.is_empty());
+
+    // A Pages field can change before it records an undo step.
+    app.combine_draft[0].range = "1".into();
+    jobs.run_all();
+    app.poll_combine_jobs(&ctx);
+    assert!(app.combine_showing());
+    assert!(!app.combine_merging());
+    assert!(app.views.is_empty());
+
+    app.combine_staged(&ctx);
+    jobs.run_all();
+    app.poll_combine_jobs(&ctx);
+    assert!(!app.combine_tab.open);
+    assert_eq!(app.views.len(), 1);
+}
+
+#[test]
+fn combine_deduplicates_1000_names_in_linear_work() {
+    use std::cell::Cell;
+    use std::hash::{Hash, Hasher};
+
+    struct Name<'a> {
+        text: &'a str,
+        operations: &'a Cell<usize>,
+    }
+    impl Hash for Name<'_> {
+        fn hash<H: Hasher>(&self, state: &mut H) {
+            self.operations.set(self.operations.get() + 1);
+            self.text.hash(state);
+        }
+    }
+    impl PartialEq for Name<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.operations.set(self.operations.get() + 1);
+            self.text == other.text
+        }
+    }
+    impl Eq for Name<'_> {}
+
+    let operations = Cell::new(0);
+    let names: Vec<_> = (0..1000).map(|index| format!("file-{}.pdf", index % 750)).collect();
+    let first: Vec<_> = super::jobs::first_occurrences(names.iter().map(|text| Name { text, operations: &operations })).collect();
+    assert_eq!(first, (0..750).collect::<Vec<_>>());
+    assert!(operations.get() < 8 * names.len(), "{} hash and equality operations", operations.get());
+}
+
 #[test]
 fn utc_stamp_is_utc_minutes_and_clamps_pre_epoch() {
     let at = |s: u64| utc_stamp(SystemTime::UNIX_EPOCH + Duration::from_secs(s));

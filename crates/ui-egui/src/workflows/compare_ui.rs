@@ -3,7 +3,10 @@
 //! (replaced blue, inserted green, deleted red), shades them on the newer document's pages, and
 //! offers a report or the differences as comments.
 
+use std::sync::Arc;
+
 use lantern::behavior::{IconId, Selection, keyed};
+use lantern::host::queue::{JobQueue, Priority};
 use lantern::pages::ui::{Lead, PageRangeField, SyncedViews, SyncedViewsState};
 use lantern::pages::{format_pages, parse_pages};
 use lantern::theme::variant::Tone;
@@ -19,13 +22,18 @@ use lantern::ui::patterns::form_dialogs::{DialogFields, HostedParamDialog, Param
 use lantern::ui::primitives::IconSpec;
 use lantern::ui::style::DataColor;
 use egui::Color32;
-use lantern_pdf_engine::DocId;
-use lantern_pdf_engine::compare::{Comparison, Kind};
+use lantern_pdf_engine::{DocId, EditError};
+use lantern_pdf_engine::compare::{Comparison, Kind, VisualChanges};
 
+use super::job_count::JobCount;
+use crate::notices::{self, ProgressKey, ProgressNotice};
 use crate::{LanternPdfApp, RightPanel};
 
 /// The key the Compare Files dialog files its answer under.
 const DIALOG_KEY: &str = "compare";
+
+pub(crate) type CompareOutput = Result<(Vec<usize>, Comparison, VisualChanges), EditError>;
+pub(crate) type CompareJobs = JobQueue<[(DocId, u64); 2], CompareOutput>;
 
 /// The last comparison.
 pub struct CompareState {
@@ -35,7 +43,7 @@ pub struct CompareState {
     /// The pages of the new file this comparison covers (0-based; empty: every page).
     pub pages: Vec<usize>,
     /// Regions that look different (page, user-space box), page n against page n.
-    pub visual: Vec<(usize, [f64; 4])>,
+    pub visual: VisualChanges,
     pub selected: Option<usize>,
     /// Side by side: the old file on the left, the new on the right, scrolled and zoomed
     /// together.
@@ -74,6 +82,9 @@ fn option_key(id: DocId) -> String {
 /// Opens the Compare Files dialog: the older version among the other open documents, the active file
 /// as the new one, and the pages to compare.
 pub(crate) fn open_compare_dialog(app: &mut LanternPdfApp, ctx: &egui::Context) {
+    if app.compare_progress.is_some() {
+        return;
+    }
     let Some((active_i, new)) = app.active_ids() else { return };
     let others: Vec<(String, String)> =
         app.views.iter().filter(|v| v.id != new).filter_map(|v| app.session.get(v.id).map(|d| (option_key(d.id), d.name.clone()))).collect();
@@ -114,7 +125,7 @@ pub(crate) fn open_compare_dialog(app: &mut LanternPdfApp, ctx: &egui::Context) 
     crate::dialogs::host::open(app, dialog);
 }
 
-/// Once per frame: when the Compare Files dialog answered OK, runs the comparison it asked for.
+/// Once per frame: when the Compare Files dialog answered OK, queues its comparison.
 pub(crate) fn pass(app: &mut LanternPdfApp, ctx: &egui::Context) {
     let Some(DialogResult::Ok(result)) = app.dialogs.take_by_id::<HostedParamDialog>(dialog_id(DIALOG_KEY)) else { return };
     let chosen = result.fields.text("old").unwrap_or_default();
@@ -226,8 +237,11 @@ impl LanternPdfApp {
         }
     }
 
-    /// Compare the chosen older document with the active one and show the differences.
+    /// Compare the chosen older document with the active one in the background.
     pub fn run_compare(&mut self, ctx: &egui::Context) {
+        if self.compare_progress.is_some() {
+            return;
+        }
         let Some((i, new)) = self.active_ids() else { return };
         let Some(old) = self.compare_old else { return };
         let count = self.views.get(i).map_or(0, |v| v.page_count());
@@ -235,39 +249,82 @@ impl LanternPdfApp {
             Ok(pages) => pages,
             Err(e) => return self.notify_error(e.to_string()),
         };
-        match self.session.compare_pages(old, new, &pages) {
-            Ok(result) => {
-                let mut visual = self.session.compare_visual(old, new, 72.0).unwrap_or_default();
-                if !pages.is_empty() {
-                    visual.retain(|(page, _)| pages.contains(page));
-                }
-                let n = result.changes.len();
-                // Side by side when the old version is open in a tab and the window has the room.
-                let side_by_side = self.views.iter().any(|v| v.id == old) && ctx.content_rect().width() >= 1000.0;
-                self.compare = Some(crate::compare_ui::CompareState {
-                    old,
-                    new,
-                    result,
-                    pages,
-                    visual,
-                    selected: None,
-                    side_by_side,
-                    views: Default::default(),
-                    show_text: true,
-                    show_visual: true,
-                });
-                self.shade_compare(i);
-                self.set_right(Some(RightPanel::Compare));
-                self.notify(if n == 0 {
-                    tl!("The text is the same").to_string()
-                } else if n == 1 {
-                    tl!("1 difference found").to_string()
-                } else {
-                    crate::i18n::fmt(tl!("{n} differences found"), &[("n", &n.to_string())])
-                });
+        let job = match self.session.compare_job(old, new) {
+            Ok(job) => job,
+            Err(e) => return self.notify_error(e),
+        };
+        let [Some(a), Some(b)] = [old, new].map(|id| self.session.get(id)) else { return };
+        let key = [(old, a.edit_generation()), (new, b.edit_generation())];
+        let progress = Arc::new(JobCount::default());
+        let (count, wake) = (progress.clone(), self.wake.clone());
+        self.compare_jobs.submit(key, Priority::BACKGROUND, move |_| {
+            let (text, visual) = lantern_pdf_engine::guard(|| {
+                job.run(&pages, |done, total| {
+                    count.set(done, total);
+                    wake.wake();
+                })
+            })
+            .map_err(EditError::Invalid)??;
+            Ok((pages, text, visual))
+        });
+        self.compare_progress = Some(progress);
+        self.show_compare_progress(0, 0);
+        ctx.request_repaint();
+    }
+
+    fn show_compare_progress(&mut self, done: usize, total: usize) {
+        let label = if total == 0 { tl!("Text") } else { tl!("Visual") };
+        notices::set_progress(
+            self,
+            ProgressKey::Compare,
+            ProgressNotice { label: label.to_string(), fraction: done as f32 / total.max(1) as f32, cancellable: false },
+        );
+    }
+
+    pub(crate) fn poll_compare(&mut self, ctx: &egui::Context) {
+        #[cfg(target_arch = "wasm32")]
+        self.compare_jobs.run_inline(1);
+        let Some(done) = self.compare_jobs.try_recv() else {
+            if let Some((done, total)) = self.compare_progress.as_ref().and_then(|p| p.take_change()) {
+                self.show_compare_progress(done, total);
             }
-            Err(e) => self.notify_error(e),
+            return;
+        };
+        self.compare_progress = None;
+        notices::end_progress(self, ProgressKey::Compare);
+        if !done.key.iter().all(|&(id, generation)| self.session.get(id).is_some_and(|doc| doc.edit_generation() == generation)) {
+            return;
         }
+        let [(old, _), (new, _)] = done.key;
+        let Some(i) = self.views.iter().position(|v| v.id == new) else { return };
+        let (pages, result, visual) = match done.result {
+            Ok(result) => result,
+            Err(e) => return self.notify_error(e),
+        };
+        let n = result.changes.len();
+        self.compare = Some(CompareState {
+            old,
+            new,
+            result,
+            pages,
+            visual,
+            selected: None,
+            side_by_side: self.views.iter().any(|v| v.id == old) && ctx.content_rect().width() >= 1000.0,
+            views: Default::default(),
+            show_text: true,
+            show_visual: true,
+        });
+        self.shade_compare(i);
+        if self.active == Some(i) {
+            self.set_right(Some(RightPanel::Compare));
+        }
+        self.notify(if n == 0 {
+            tl!("The text is the same").to_string()
+        } else if n == 1 {
+            tl!("1 difference found").to_string()
+        } else {
+            crate::i18n::fmt(tl!("{n} differences found"), &[("n", &n.to_string())])
+        });
     }
 
     pub(crate) fn compare_action(&mut self, ctx: &egui::Context, index: usize, a: PanelAction) {

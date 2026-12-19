@@ -489,16 +489,21 @@ impl Session {
         passwords: &[Option<&str>],
         field_conflicts: lantern_pdf_organize::FieldConflicts,
     ) -> Result<Combined, EditError> {
-        let (mut keys, mut docs, mut file): (Vec<Option<u64>>, Vec<lantern_pdf_cos::Document>, Vec<usize>) = (Vec::new(), Vec::new(), Vec::new());
+        let mut indices = std::collections::HashMap::new();
+        let mut docs = Vec::new();
+        let mut file = Vec::with_capacity(sources.len());
         for (i, (name, bytes, _)) in sources.iter().enumerate() {
             let key = groups.get(i).copied();
-            let known = key.and_then(|k| keys.iter().position(|g| *g == Some(k)));
+            let known = key.and_then(|k| indices.get(&k).copied());
             let at = match known {
                 Some(at) => at,
                 None => {
                     docs.push(open_source_with(name, bytes, passwords.get(i).copied().flatten())?);
-                    keys.push(key);
-                    docs.len() - 1
+                    let at = docs.len() - 1;
+                    if let Some(key) = key {
+                        indices.insert(key, at);
+                    }
+                    at
                 }
             };
             file.push(at);

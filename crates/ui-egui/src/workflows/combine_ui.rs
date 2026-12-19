@@ -17,6 +17,9 @@ use crate::combine_grid::OpenDocuments;
 mod actions;
 mod files;
 #[cfg(not(target_arch = "wasm32"))]
+mod imports;
+mod jobs;
+#[cfg(not(target_arch = "wasm32"))]
 mod office;
 mod parts;
 mod session;
@@ -25,6 +28,9 @@ mod view;
 
 use files::CombineList;
 pub(crate) use files::Incoming;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use imports::CombineReads;
+pub(crate) use jobs::CombineJobs;
 pub use files::{CombineFile, CombineView, ConflictPreview, Lock, SortKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use office::{Convert, OfficeImports};

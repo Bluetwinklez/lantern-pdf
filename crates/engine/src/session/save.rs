@@ -189,6 +189,26 @@ impl Session {
         Self::adopt_save(self.doc_mut(id)?, prepared, path)
     }
 
+    /// Record the snapshot written by a background save that finished after another edit.
+    /// The live graph and its undo history stay in place while Revert takes the new saved base.
+    pub fn rebase_saved_snapshot(&mut self, prepared: PreparedSave, path: String) {
+        let Ok(doc) = self.doc_mut(prepared.stamp.0) else { return };
+        if let (Some(editor), Some(keys)) = (doc.editor.as_mut(), prepared.keys) {
+            editor.saved = prepared.bytes;
+            editor.saved_keys = keys;
+            editor.unsaved_file = false;
+            editor.as_opened = None;
+        }
+        Self::adopt_save_path(doc, path);
+        Self::sync_dirty(doc);
+        doc.generation += 1;
+    }
+
+    fn adopt_save_path(doc: &mut Document, path: String) {
+        doc.name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+        doc.path = Some(path);
+    }
+
     fn adopt_save(doc: &mut Document, prepared: PreparedSave, path: Option<String>) -> Result<(), EditError> {
         let PreparedSave { bytes, reopened, keys, preserves_objects, .. } = prepared;
         let mut renumbered = false;
@@ -214,8 +234,7 @@ impl Session {
             editor.as_opened = None;
         }
         if let Some(p) = path {
-            doc.name = std::path::Path::new(&p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.clone());
-            doc.path = Some(p);
+            Self::adopt_save_path(doc, p);
         }
         doc.dirty = false;
         doc.generation += 1;

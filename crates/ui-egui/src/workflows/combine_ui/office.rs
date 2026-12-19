@@ -72,7 +72,7 @@ impl OfficeImports {
 }
 
 /// Whether `file` is an Office document Combine converts in the background.
-fn is_office(file: &Incoming) -> bool {
+pub(super) fn is_office(file: &Incoming) -> bool {
     lantern_pdf_engine::source_kind(&file.name, &file.bytes) == Some(SourceKind::Office)
 }
 

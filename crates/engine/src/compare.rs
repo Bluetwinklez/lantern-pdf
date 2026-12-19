@@ -2,10 +2,11 @@
 //! Compare files: the text differences between two open documents, a report, and the
 //! differences marked as comments in the newer one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use lantern_pdf_cos::ObjRef;
+use lantern_pdf_render::{PageInfo, PageRenderer, RenderConfig, RenderRequest, RequestKind};
 
 pub use lantern_pdf_compare::{Change, Comparison, Kind, Side};
 // How far Office export reads into form XObjects; `OfficeExport::truncated_pages` lists the pages
@@ -17,6 +18,139 @@ use crate::{DocId, Edit, EditError, Markup, NewAnnotation, NoteIcon, Session, Sh
 /// Most bytes of encoded pictures one Office export prepares, counting each image object once
 /// (the Word and PowerPoint writers keep at most 512 MiB of them as well).
 pub const MAX_EXPORT_IMAGE_BYTES: usize = 512 << 20;
+
+/// Regions that differ visually, as (0-based page, user-space box in the newer document).
+pub type VisualChanges = Vec<(usize, [f64; 4])>;
+
+/// A comparison snapshot that can be sent to a worker without moving the open documents.
+pub struct CompareJob {
+    old: CompareInput,
+    new: CompareInput,
+}
+
+struct CompareInput {
+    bytes: Arc<Vec<u8>>,
+    config: RenderConfig,
+    pages: Vec<PageInfo>,
+}
+
+impl CompareInput {
+    fn snapshot(doc: &crate::Document) -> Self {
+        Self { bytes: doc.bytes.clone(), config: compare_config(doc), pages: doc.info.pages.clone() }
+    }
+
+    fn renderer(&self) -> PageRenderer {
+        PageRenderer::new(self.bytes.clone(), self.config.clone())
+    }
+}
+
+impl CompareJob {
+    /// Compare text and rasterize only the requested page pairs (empty: all pairs).
+    /// Progress reports the number of pairs rendered and the total.
+    pub fn run(self, pages: &[usize], progress: impl FnMut(usize, usize)) -> Result<(Comparison, VisualChanges), EditError> {
+        let (mut a, mut b) = (self.old.renderer(), self.new.renderer());
+        let text = lantern_pdf_compare::compare(&words(&mut a, &self.old.pages), &words(&mut b, &self.new.pages));
+        let visual = compare_visual(&mut a, &mut b, self.old.pages.len(), &self.new.pages, 72.0, pages, progress)?;
+        Ok((retain_pages(text, pages), visual))
+    }
+}
+
+fn compare_config(doc: &crate::Document) -> RenderConfig {
+    RenderConfig { password: doc.password.as_deref().map(Arc::from), ..Default::default() }
+}
+
+fn words(renderer: &mut PageRenderer, pages: &[PageInfo]) -> Vec<lantern_pdf_compare::Word> {
+    let mut out = Vec::new();
+    for (page, info) in pages.iter().enumerate() {
+        let res = renderer.render(RenderRequest { page, kind: RequestKind::Text, scale: 1.0, ..Default::default() });
+        if let Some(t) = res.text {
+            out.extend(crate::js::page_words(&t, info).into_iter().map(|(text, rect)| lantern_pdf_compare::Word { text, page, rect }));
+        }
+    }
+    out
+}
+
+fn retain_pages(mut comparison: Comparison, pages: &[usize]) -> Comparison {
+    if !pages.is_empty() {
+        comparison.changes.retain(|ch| pages.iter().any(|page| (ch.new.page..=ch.new.last_page).contains(page)));
+    }
+    comparison
+}
+
+fn compare_visual(
+    old: &mut PageRenderer,
+    new: &mut PageRenderer,
+    old_count: usize,
+    new_pages: &[PageInfo],
+    dpi: f32,
+    pages: &[usize],
+    mut progress: impl FnMut(usize, usize),
+) -> Result<VisualChanges, EditError> {
+    let selected: HashSet<_> = pages.iter().copied().collect();
+    let pairs: Vec<_> = (0..old_count.min(new_pages.len())).filter(|page| selected.is_empty() || selected.contains(page)).collect();
+    let total = pairs.len();
+    progress(0, total);
+    let scale = dpi.clamp(18.0, 150.0) / 72.0;
+    let mut out = Vec::new();
+    for (done, page) in pairs.into_iter().enumerate() {
+        let info = &new_pages[page];
+        let req = RenderRequest { page, scale, ..Default::default() };
+        let x = old.render(req);
+        if let Some(error) = x.error {
+            return Err(EditError::Invalid(format!("Could not render page {} of the older document: {error}", page + 1)));
+        }
+        let y = new.render(req);
+        if let Some(error) = y.error {
+            return Err(EditError::Invalid(format!("Could not render page {} of the newer document: {error}", page + 1)));
+        }
+        let s = y.width as f32 / info.width.max(1e-3);
+        for r in lantern_pdf_compare::visual_regions((&y.rgba, y.width, y.height), (&x.rgba, x.width, x.height), 24) {
+            let p = info.view_to_user(r[0] as f32 / s, r[1] as f32 / s);
+            let q = info.view_to_user(r[2] as f32 / s, r[3] as f32 / s);
+            out.push((page, [p[0].min(q[0]) as f64, p[1].min(q[1]) as f64, p[0].max(q[0]) as f64, p[1].max(q[1]) as f64]));
+        }
+        progress(done + 1, total);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visual_compare_rasterizes_only_requested_page_pairs() {
+        let mut session = Session::new();
+        let old = session.create_blank(200.0, 300.0, 4).unwrap();
+        let id = session.open("new.pdf", None, old.clone(), None).unwrap();
+        let shape = Shape::Rectangle { rect: [20.0, 20.0, 150.0, 120.0] };
+        let style = crate::Style::default_for(&shape);
+        session.apply(id, Edit::AddAnnotation(NewAnnotation { page: 2, shape, style, contents: String::new(), author: String::new() })).unwrap();
+        let new = session.save_bytes(id).unwrap();
+        let pages = &session.get(id).unwrap().info.pages;
+        let (mut a, mut b) = (PageRenderer::new(old, RenderConfig::default()), PageRenderer::new(new, RenderConfig::default()));
+        let mut counts = Vec::new();
+        let visual = compare_visual(&mut a, &mut b, 4, pages, 72.0, &[2], |done, total| counts.push((done, total))).unwrap();
+        assert!(!visual.is_empty() && visual.iter().all(|(page, _)| *page == 2));
+        assert_eq!((a.stats().rasterizations, b.stats().rasterizations), (1, 1));
+        assert_eq!(counts, [(0, 1), (1, 1)]);
+    }
+
+    #[test]
+    fn visual_render_error_reaches_the_compare_job_result() {
+        let mut session = Session::new();
+        let bytes = session.create_blank(200.0, 300.0, 3).unwrap();
+        let old = session.open("old.pdf", None, bytes.clone(), None).unwrap();
+        let new = session.open("new.pdf", None, bytes, None).unwrap();
+        let mut job = session.compare_job(old, new).unwrap();
+        job.new.bytes = Arc::new(Vec::new());
+        let result = job.run(&[1], |_, _| {});
+        assert!(matches!(
+            result,
+            Err(EditError::Invalid(message)) if message == "Could not render page 2 of the newer document: the document could not be parsed"
+        ));
+    }
+}
 
 /// Acrobat's compare colours: replaced blue, inserted green, deleted red.
 pub fn colour(kind: Kind) -> crate::Rgb {
@@ -45,16 +179,7 @@ impl crate::Document {
 
     /// Every word of the document in reading order, with page and box.
     pub fn words(&self) -> Vec<lantern_pdf_compare::Word> {
-        let config = lantern_pdf_render::RenderConfig { password: self.password.as_deref().map(Arc::from), ..Default::default() };
-        let mut r = lantern_pdf_render::PageRenderer::new(self.bytes.clone(), config);
-        let mut out = Vec::new();
-        for (page, info) in self.info.pages.iter().enumerate() {
-            let res = r.render(lantern_pdf_render::RenderRequest { page, kind: lantern_pdf_render::RequestKind::Text, scale: 1.0, ..Default::default() });
-            if let Some(t) = res.text {
-                out.extend(crate::js::page_words(&t, info).into_iter().map(|(text, rect)| lantern_pdf_compare::Word { text, page, rect }));
-            }
-        }
-        out
+        words(&mut PageRenderer::new(self.bytes.clone(), compare_config(self)), &self.info.pages)
     }
 }
 
@@ -71,41 +196,26 @@ impl Session {
 
     /// [`Session::compare`], keeping the changes on `pages` of `new` (0-based; empty: every page).
     pub fn compare_pages(&self, old: DocId, new: DocId, pages: &[usize]) -> Result<Comparison, EditError> {
-        let mut c = self.compare(old, new)?;
-        if !pages.is_empty() {
-            c.changes.retain(|ch| pages.iter().any(|page| (ch.new.page..=ch.new.last_page).contains(page)));
-        }
-        Ok(c)
+        self.compare(old, new).map(|c| retain_pages(c, pages))
+    }
+
+    /// Capture both documents for a background comparison, after checking copying permissions.
+    pub fn compare_job(&self, old: DocId, new: DocId) -> Result<CompareJob, EditError> {
+        let a = self.get(old).ok_or(EditError::NoDocument)?;
+        let b = self.get(new).ok_or(EditError::NoDocument)?;
+        a.check_copying()?;
+        b.check_copying()?;
+        Ok(CompareJob { old: CompareInput::snapshot(a), new: CompareInput::snapshot(b) })
     }
 
     /// Visual compare: regions where page n of `new` looks different from page n of `old`
     /// (rendered at `dpi`), as (page, user-space box in `new`).
-    pub fn compare_visual(&self, old: DocId, new: DocId, dpi: f32) -> Result<Vec<(usize, [f64; 4])>, EditError> {
+    pub fn compare_visual(&self, old: DocId, new: DocId, dpi: f32) -> Result<VisualChanges, EditError> {
         let a = self.get(old).ok_or(EditError::NoDocument)?;
         let b = self.get(new).ok_or(EditError::NoDocument)?;
-        let renderer = |d: &crate::Document| {
-            lantern_pdf_render::PageRenderer::new(
-                d.bytes.clone(),
-                lantern_pdf_render::RenderConfig { password: d.password.as_deref().map(Arc::from), ..Default::default() },
-            )
-        };
-        let (mut ra, mut rb) = (renderer(a), renderer(b));
-        let scale = dpi.clamp(18.0, 150.0) / 72.0;
-        let mut out = Vec::new();
-        for (page, info) in b.info.pages.iter().enumerate().take(a.info.pages.len()) {
-            let req = lantern_pdf_render::RenderRequest { page, scale, ..Default::default() };
-            let (x, y) = (ra.render(req), rb.render(req));
-            if x.error.is_some() || y.error.is_some() {
-                continue;
-            }
-            let s = y.width as f32 / info.width.max(1e-3);
-            for r in lantern_pdf_compare::visual_regions((&y.rgba, y.width, y.height), (&x.rgba, x.width, x.height), 24) {
-                let p = info.view_to_user(r[0] as f32 / s, r[1] as f32 / s);
-                let q = info.view_to_user(r[2] as f32 / s, r[3] as f32 / s);
-                out.push((page, [p[0].min(q[0]) as f64, p[1].min(q[1]) as f64, p[0].max(q[0]) as f64, p[1].max(q[1]) as f64]));
-            }
-        }
-        Ok(out)
+        let mut ra = PageRenderer::new(a.bytes.clone(), compare_config(a));
+        let mut rb = PageRenderer::new(b.bytes.clone(), compare_config(b));
+        compare_visual(&mut ra, &mut rb, a.info.pages.len(), &b.info.pages, dpi, &[], |_, _| {})
     }
 
     /// The compare report as a new PDF (not opened).

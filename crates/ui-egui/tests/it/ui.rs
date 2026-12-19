@@ -1389,7 +1389,7 @@ fn pdfs_dropped_on_the_combine_tab_join_its_list() {
     let on_disk: egui::DroppedFileHandle = std::sync::Arc::new(Dropped { path: path.clone(), bytes: Vec::new() });
     let in_memory: egui::DroppedFileHandle = std::sync::Arc::new(Dropped { path: "second.pdf".into(), bytes: FIXTURE.to_vec() });
     support::input::drop_files(&mut h, [on_disk, in_memory]);
-    h.run_steps(3);
+    support::wait_until(&mut h, "dropped files added to Combine", |app| app.combine_draft.len() == 2);
     std::fs::remove_file(&path).ok();
     let app = h.state();
     assert!(app.views.is_empty(), "nothing opens");
@@ -1417,7 +1417,7 @@ fn a_folder_dropped_on_the_combine_tab_adds_its_pdfs() {
     h.run_steps(2);
     let folder: egui::DroppedFileHandle = std::sync::Arc::new(Dropped { path: dir.clone(), bytes: Vec::new() });
     support::input::drop_files(&mut h, [folder]);
-    h.run_steps(3);
+    support::wait_until(&mut h, "dropped files added to Combine", |app| app.combine_draft.len() == 2);
     let _ = std::fs::remove_dir_all(&dir);
     let names: Vec<_> = h.state().combine_draft.iter().map(|f| f.name.clone()).collect();
     assert_eq!(names, ["two.pdf", "one.pdf"], "subfolders included, in path order");
@@ -1461,7 +1461,7 @@ fn files_dropped_on_the_combine_tab_join_the_end_of_its_list_in_the_order_droppe
         |name: &str, bytes: &[u8]| -> egui::DroppedFileHandle { std::sync::Arc::new(Dropped { path: name.into(), bytes: bytes.to_vec() }) };
     let dropped = [on_disk("c.pdf"), in_memory("a.pdf", FIXTURE), in_memory("notes.txt", b"Some notes"), on_disk("b.pdf")];
     support::input::drop_files(&mut h, dropped);
-    h.run_steps(3);
+    support::wait_until(&mut h, "dropped files added to Combine", |app| app.combine_draft.len() == 5);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(h.state().views.is_empty(), "nothing opens");
     assert_eq!(combine_names(&h), ["first.pdf", "c.pdf", "a.pdf", "notes.txt", "b.pdf"]);
@@ -1489,7 +1489,7 @@ fn a_file_combine_does_not_take_is_left_out_of_a_drop_and_named() {
         std::sync::Arc::new(Dropped { path: "scan".into(), bytes: FIXTURE.to_vec() }),
     ];
     support::input::drop_files(&mut h, dropped);
-    h.run_steps(3);
+    support::wait_until(&mut h, "dropped files added to Combine", |app| app.combine_draft.len() == 3);
     std::fs::remove_file(&path).ok();
     assert_eq!(combine_names(&h), ["first.pdf", "one.pdf", "scan"]);
     let zip = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -1593,11 +1593,11 @@ fn files_to_combine_from_the_operating_system() {
         .collect();
     let (mut h, sender) = intake_harness();
     sender.open_for(vec![paths[0].clone()], "combine");
-    h.run_steps(3);
+    support::wait_until(&mut h, "file from the operating system added to Combine", |app| app.combine_draft.len() == 1);
     assert!(h.state().combine_showing(), "the Combine files tab shows");
     assert!(h.state().views.is_empty(), "nothing opens as a document");
     sender.open_for(vec![paths[1].clone()], "combine");
-    h.run_steps(3);
+    support::wait_until(&mut h, "file from the operating system added to Combine", |app| app.combine_draft.len() == 2);
     let _ = std::fs::remove_dir_all(&dir);
     let names: Vec<_> = h.state().combine_draft.iter().map(|f| f.name.clone()).collect();
     assert_eq!(names, ["one.pdf", "two.pdf"], "each launch's file joins the list, in order");

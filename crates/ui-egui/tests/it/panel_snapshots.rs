@@ -220,7 +220,7 @@ fn open(p: RightPanel) -> (Harness<'static, LanternPdfApp>, &'static str) {
             let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
                 crate::support::install_runtime(&cc.egui_ctx);
                 {
-                    let mut app = crate::control::new_app();
+                    let mut app = crate::support::inline_app();
                     app.set_option(&egui::Context::default(), "language", "en").unwrap();
                     app.open_bytes(&egui::Context::default(), "old.pdf", None, old.clone()).unwrap();
                     app.open_bytes(&egui::Context::default(), "new.pdf", None, new.clone()).unwrap();

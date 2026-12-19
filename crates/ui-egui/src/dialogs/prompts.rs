@@ -211,10 +211,7 @@ impl LanternPdfApp {
             && let Some(result) = self.dialogs.take_by_id::<StandardPrompt>(dialog)
         {
             self.prompts.lock_signatures = None;
-            match result {
-                DialogResult::Ok(answer) => super::signature::finish_lock(ctx, self, answer),
-                _ => self.pending_lock = None,
-            }
+            super::signature::finish_lock(ctx, self, result);
         }
         if let Some(dialog) = self.prompts.delete_pages {
             if let Some(go) = proceeded(self.dialogs.take_by_id::<StandardPrompt>(dialog)) {

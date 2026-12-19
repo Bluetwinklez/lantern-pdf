@@ -570,7 +570,12 @@ mod review13_ui_tests {
             assert_ne!(new, old);
             let new_before = app.session.save_bytes(new).unwrap();
             app.compare_old = Some(old);
-            app.run_compare(&egui::Context::default());
+            app.run_compare(ctx);
+            let deadline = Instant::now() + Duration::from_secs(12);
+            while app.compare_progress.is_some() && Instant::now() < deadline {
+                app.poll_compare(ctx);
+                std::thread::sleep(Duration::from_millis(5));
+            }
             assert!(app.compare.as_ref().unwrap().side_by_side);
             app.printer_source = Some(std::sync::Arc::new(Vec::new));
             app.start_ui_script(old, &format!("var comparisonKept=42;{request}"), None, None);

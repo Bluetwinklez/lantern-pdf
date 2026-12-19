@@ -1420,7 +1420,7 @@ fn combine_list_warns_that_colliding_field_names_will_be_renamed() {
             vec![("one.pdf".into(), form_pdf("Text1")), ("two.pdf".into(), form_pdf("Text1"))],
         );
     });
-    h.run_steps(3);
+    assert!(support::step_until(&mut h, |h| h.query_by_label_contains("will be renamed").is_some()), "field conflict scan finished");
     h.get_by_label_contains("will be renamed");
     h.get_by_label_contains("Text1 → Text1-1");
 }
@@ -1440,7 +1440,7 @@ fn combine_list_does_not_warn_that_a_split_file_collides_with_itself() {
     h.state_mut().combine_draft[0].range = "1".into();
     part.range = "2".into();
     h.state_mut().combine_draft.push(part);
-    h.run_steps(3);
+    assert!(support::step_until(&mut h, |h| h.query_by_label("Checking…").is_none()), "field conflict scan finished");
     assert!(h.query_by_label_contains("will be renamed").is_none(), "one file, however many parts, cannot collide with itself");
 }
 
@@ -1481,7 +1481,7 @@ fn combining_files_opens_a_new_unsaved_tab() {
     });
     h.run_steps(3);
     h.get_by_role_and_label(Role::Button, "Combine").click();
-    h.run_steps(3);
+    support::wait_until(&mut h, "combined document", |app| app.views.len() == 2);
     let app = h.state();
     assert_eq!(app.views.len(), 2);
     assert_eq!(app.active, Some(1));
@@ -1519,7 +1519,7 @@ fn combine_files_takes_chosen_pages_in_the_order_listed() {
     h.run_steps(2);
     h.get_by_label("2 of 3");
     h.get_by_role_and_label(Role::Button, "Combine").click();
-    h.run_steps(3);
+    support::wait_until(&mut h, "combined document", |app| app.views.len() == 2);
     let app = h.state();
     assert_eq!(texts_of(app, 1), ["Page 1", "Page 2", "Page 3", "Page 1"]);
     let doc = app.session.get(app.views[1].id).unwrap();
@@ -1810,14 +1810,14 @@ fn a_folder_adds_its_pdfs_images_and_text_in_order_and_optionally_its_subfolders
     h.run_steps(2);
     queue_pick(&[dir.as_path()]);
     h.get_by_label("Add folder…").click();
-    h.run_steps(4);
+    support::wait_until(&mut h, "files from the folder", |app| app.combine_draft.len() == 3);
     assert_eq!(combine_names(&h), ["notes.txt", "page2.PDF", "page10.pdf"], "numbers by value");
     // The toolbar's menu: the folder and its subfolders, as one undo step.
     queue_pick(&[dir.as_path()]);
     h.get_by_label("More ways to add files").click();
     h.run_steps(2);
     h.get_by_label("Add folder and subfolders…").click();
-    h.run_steps(4);
+    support::wait_until(&mut h, "files from the folder", |app| app.combine_draft.len() == 7);
     assert_eq!(combine_names(&h), ["notes.txt", "page2.PDF", "page10.pdf", "notes.txt", "page2.PDF", "page10.pdf", "inner.pdf"]);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(2);
@@ -1843,7 +1843,7 @@ fn images_and_text_files_join_the_combine_list_as_pdfs() {
     assert!(draft.iter().all(|f| f.bytes.starts_with(b"%PDF-") && f.problem.is_none()), "made into PDFs");
     assert_eq!(draft.iter().map(|f| f.pages).collect::<Vec<_>>(), [2, 1, 1]);
     h.get_by_role_and_label(Role::Button, "Combine").click();
-    h.run_steps(3);
+    support::wait_until(&mut h, "combined document", |app| app.views.len() == 2);
     assert_eq!(texts_of(h.state(), 1), ["Page 1", "Page 2", "", "Some notes"]);
 }
 
@@ -1884,7 +1884,7 @@ fn files_that_cannot_be_read_are_listed_and_left_out_once_the_user_agrees() {
     h.get_by_role_and_label(Role::Button, "Combine").click();
     h.run_steps(3);
     h.get_by_label("Combine the rest").click();
-    h.run_steps(3);
+    support::wait_until(&mut h, "combined document", |app| app.views.len() == 2);
     assert_eq!(texts_of(h.state(), 1), ["Page 1", "Page 2", "Page 1"]);
 }
 
@@ -1938,7 +1938,7 @@ fn a_password_protected_file_is_unlocked_with_its_password_and_combined() {
     // Never printed: debug output ends up in logs.
     assert!(!format!("{:?} {:?}", h.state().combine_draft, h.state().combine_tab).contains("pw\""));
     h.get_by_role_and_label(Role::Button, "Combine").click();
-    h.run_steps(3);
+    support::wait_until(&mut h, "combined document", |app| app.views.len() == 2);
     assert_eq!(texts_of(h.state(), 1), ["Page 1", "Page 1", "Page 2"]);
 }
 
@@ -2019,7 +2019,7 @@ fn open_documents_can_be_added_to_combine() {
     h.run_steps(2);
     // The menu's entry, after the tab of the same name.
     h.get_all_by_label("doc.pdf").last().unwrap().click();
-    h.run_steps(3);
+    support::wait_until(&mut h, "open document added to Combine", |app| app.combine_draft.len() == 1);
     let app = h.state();
     assert_eq!(app.combine_draft.len(), 1);
     assert_eq!(app.combine_draft[0].pages, 2);

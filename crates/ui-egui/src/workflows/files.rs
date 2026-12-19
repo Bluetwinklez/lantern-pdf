@@ -151,7 +151,7 @@ pub(crate) fn pages_to_extract(text: &str, selected: Vec<usize>, count: usize) -
 }
 
 /// A file name's last component ("file.pdf" when the path has none).
-fn name_of(path: &std::path::Path) -> String {
+pub(crate) fn name_of(path: &std::path::Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file.pdf".into())
 }
 
@@ -255,8 +255,11 @@ impl LanternPdfApp {
             }
             return;
         }
+        if purpose == FilePurpose::Combine {
+            self.add_picked_to_combine(paths.to_vec());
+            return;
+        }
         let mut files = Vec::new();
-        let mut modified = Vec::new();
         for p in paths {
             let name = name_of(p);
             if purpose == FilePurpose::RedactWords && std::fs::metadata(p).is_ok_and(|m| m.len() > crate::redact_ui::MAX_WORD_LIST_BYTES as u64) {
@@ -280,20 +283,8 @@ impl LanternPdfApp {
                     return;
                 }
             }
-            modified.push(std::fs::metadata(p).and_then(|m| m.modified()).ok());
         }
-        if files.is_empty() {
-            return;
-        }
-        // Combine files lists when each file was last modified.
-        if purpose == FilePurpose::Combine {
-            let incoming = files
-                .into_iter()
-                .zip(modified)
-                .map(|((name, bytes), modified)| crate::combine_ui::Incoming { name, bytes: Arc::new(bytes), modified, note: None, open_doc: None })
-                .collect();
-            self.stage_combine_with(incoming);
-        } else {
+        if !files.is_empty() {
             self.use_files(ctx, purpose, files);
         }
     }
@@ -314,29 +305,12 @@ impl LanternPdfApp {
         self.stage_create_separate(sources, None, has_office);
     }
 
-    /// Files dropped on the Combine files tab join its list in the order dropped (see
-    /// [`Self::add_dropped_to_combine`]); a folder adds the files in it and its subfolders.
-    pub(crate) fn drop_into_combine(&mut self, ctx: &egui::Context, files: Vec<OsFile>) {
+    /// The browser supplies the dropped bytes without a disk path.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn drop_into_combine(&mut self, files: Vec<OsFile>) {
         let mut incoming = Vec::new();
         for f in files {
             let name = dropped_name(&f);
-            // A file on disk is read from there, with when it was last modified.
-            #[cfg(not(target_arch = "wasm32"))]
-            if let Some(path) = f.path.as_deref().filter(|p| p.is_absolute()) {
-                if path.is_dir() {
-                    // After the files dropped before it.
-                    self.add_dropped_to_combine(std::mem::take(&mut incoming));
-                    self.add_folder_to_combine(ctx, path, true);
-                    continue;
-                }
-                let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
-                match std::fs::read(path) {
-                    Ok(bytes) => incoming.push(crate::combine_ui::Incoming { modified, ..crate::combine_ui::Incoming::new(name, bytes) }),
-                    Err(e) => self.notify_fmt("Couldn't read {name}: {e}", &[("name", &name), ("e", &e.to_string())]),
-                }
-                continue;
-            }
-            // A drop that carries only bytes (no path) is taken as it is.
             match &f.bytes {
                 Some(bytes) => incoming.push(crate::combine_ui::Incoming::new(name, bytes.to_vec())),
                 None => self.notify_fmt("Couldn't read {name}: {e}", &[("name", &name), ("e", tl!("the file has no content"))]),

@@ -13,10 +13,12 @@ fn compare_two_versions() {
     let s = Session::new();
     let v1 = s.create_from_text("t", "Delivery within five days. Returns accepted.").unwrap().to_vec();
     let v2 = s.create_from_text("t", "Delivery within three days. Returns accepted for a week.").unwrap().to_vec();
+    let jobs = std::sync::Arc::new(lantern::host::ManualJobs::new());
+    let host_jobs = jobs.clone();
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
-            let mut app = crate::control::new_app();
+            let mut app = crate::support::held_app(host_jobs.clone());
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "v1.pdf", None, v1.clone()).unwrap();
             app.open_bytes(&egui::Context::default(), "v2.pdf", None, v2.clone()).unwrap();
@@ -28,6 +30,9 @@ fn compare_two_versions() {
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Compare Files");
     h.get_by_label("Compare").click();
+    h.run_steps(2);
+    assert!(h.state().compare.is_none(), "comparison waits for its background job");
+    jobs.run_all();
     h.run_steps(3);
     assert_eq!(crate::support::right(h.state()), Some(RightPanel::Compare));
     assert_eq!(crate::support::shown_notice(&h).as_deref(), Some("2 differences found"));
@@ -72,7 +77,7 @@ fn side_by_side() -> Harness<'static, LanternPdfApp> {
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
-            let mut app = crate::control::new_app();
+            let mut app = crate::support::inline_app();
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "v1.pdf", None, v1.clone()).unwrap();
             app.open_bytes(&egui::Context::default(), "v2.pdf", None, v2.clone()).unwrap();
@@ -128,7 +133,7 @@ fn compare_filters_hide_text_or_visual_changes() {
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
-            let mut app = crate::control::new_app();
+            let mut app = crate::support::inline_app();
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "v1.pdf", None, v1.clone()).unwrap();
             app.open_bytes(&egui::Context::default(), "v2.pdf", None, v2.clone()).unwrap();

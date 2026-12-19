@@ -629,6 +629,8 @@ pub struct LanternPdfApp {
     /// The Compare Files dialog's Pages field: the new file's pages to compare, empty for all.
     pub compare_pages: String,
     pub compare: Option<compare_ui::CompareState>,
+    pub(crate) compare_jobs: compare_ui::CompareJobs,
+    pub(crate) compare_progress: Option<std::sync::Arc<JobCount>>,
     /// The JavaScript console.
     pub js_console: js_ui::JsConsole,
     #[cfg(not(target_arch = "wasm32"))]
@@ -651,6 +653,9 @@ pub struct LanternPdfApp {
     pub combine_draft: Vec<combine_ui::CombineFile>,
     /// The combine list's field-name conflict preview (computed once per list, never saved).
     pub combine_conflicts: combine_ui::ConflictPreview,
+    pub(crate) combine_jobs: combine_ui::CombineJobs,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) combine_reads: combine_ui::CombineReads,
     /// The Combine files tab: whether it is open, shown, its selection and undo history.
     pub combine_tab: combine_ui::CombineTab,
     /// Office documents added to Combine files, converting in the background.

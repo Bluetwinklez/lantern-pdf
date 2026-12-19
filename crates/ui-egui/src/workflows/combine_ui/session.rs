@@ -1,10 +1,8 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
-#[cfg(not(target_arch = "wasm32"))]
-use super::MAX_FOLDER_FILES;
 use super::files::{AssessError, Assessed, CombineFile, CombineKey, CombineList, Incoming, SortKey, UnlockAsk, assess};
-#[cfg(not(target_arch = "wasm32"))]
-use super::parts::combinable_in;
-use super::parts::{Part, items_of, moved_order, parts_of, range_of, takes, title_of};
+#[cfg(target_arch = "wasm32")]
+use super::parts::takes;
+use super::parts::{Part, items_of, moved_order, parts_of, range_of};
 use super::{Arc, BTreeSet, CombineTab};
 use crate::LanternPdfApp;
 use lantern::behavior::edit_history::Step;
@@ -292,6 +290,12 @@ impl LanternPdfApp {
         let revision = self.combine_tab.revision.wrapping_add(1);
         self.combine_tab = CombineTab { revision, ..CombineTab::default() };
         self.combine_draft.clear();
+        self.combine_conflicts = Default::default();
+        self.combine_jobs = Default::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.combine_reads = Default::default();
+        }
         if showing {
             self.active = self.views.len().checked_sub(1);
         }
@@ -305,13 +309,11 @@ impl LanternPdfApp {
     /// Files dropped on the Combine files tab join the end of its list in the order dropped, as
     /// one undo step. A drop isn't filtered like a pick, so files of a kind Combine doesn't take
     /// are left out, and named.
+    #[cfg(target_arch = "wasm32")]
     pub(crate) fn add_dropped_to_combine(&mut self, files: Vec<Incoming>) {
         let (taken, refused): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| takes(&f.name, &f.bytes));
         if !refused.is_empty() {
             let names: Vec<&str> = refused.iter().map(|f| f.name.as_str()).collect();
-            #[cfg(not(target_arch = "wasm32"))]
-            let message = "Not added: {names}. Combine takes PDFs, images, text files and Office documents.";
-            #[cfg(target_arch = "wasm32")]
             let message = "Not added: {names}. Combine takes PDFs, images and text files.";
             self.notify_fmt(message, &[("names", &names.join(", "))]);
         }
@@ -332,64 +334,17 @@ impl LanternPdfApp {
     /// Add files to the list, each with what [`Staged`] says of it.
     pub(super) fn stage_combine_files(&mut self, files: Vec<Staged>) {
         let mut added = Vec::new();
-        for (Incoming { name, bytes, modified, note, open_doc }, original, failed) in files {
-            // Images and text files become PDFs as they join the list (#569): from then on they
-            // are ordinary files, with pages, thumbnails and page ranges.
-            // A file that can't be read joins the list all the same, with why (the Warnings
-            // column, its card); Combine asks before leaving it out.
-            let unreadable = |e: &str| Assessed {
-                pages: 0,
-                sizes: Arc::from(Vec::new()),
-                problem: Some(crate::i18n::fmt(tl!("Can't be read: {e}"), &[("e", e)])),
-                lock: None,
-                notes: Vec::new(),
-            };
-            let source = original.unwrap_or_else(|| bytes.clone());
-            let (bytes, assessed) = match self.combine_source_pdf(&name, &bytes, failed) {
-                Ok(pdf) => {
-                    let assessed = assess(&pdf, None);
-                    (pdf, assessed)
-                }
-                Err(e) => {
-                    // (The engine's message names the file, which the row already shows.)
-                    let e = match e {
-                        lantern_pdf_engine::EditError::Source(m) => m,
-                        other => other.to_string(),
-                    };
-                    let why = e.strip_prefix(&format!("{name}: ")).unwrap_or(&e).to_string();
-                    (bytes, Ok(unreadable(&why)))
-                }
-            };
-            let assessed = match assessed {
-                Ok(a) => a,
-                Err(AssessError::Unreadable(e)) => unreadable(&e),
-                Err(AssessError::WrongPassword) => {
-                    self.notify_fmt("Couldn't add {name}: {e}", &[("name", &name), ("e", "the password is wrong")]);
-                    continue;
-                }
-            };
-            let mut f = CombineFile {
-                id: 0,
-                group: 0,
-                name,
-                bytes,
-                source,
-                pages: 0,
-                range: String::new(),
-                modified,
-                problem: None,
-                lock: None,
-                password: None,
-                sizes: Arc::from(Vec::new()),
-                auth: 0,
-                notes: Vec::new(),
-                origin_note: note,
-                open_doc,
-                checked: None,
-            };
-            f.take(assessed, None);
-            added.push(f);
+        for staged in files {
+            match prepare_combine_file(&self.session, staged) {
+                Ok(file) => added.push(file),
+                Err(name) => self.notify_fmt("Couldn't add {name}: {e}", &[("name", &name), ("e", "the password is wrong")]),
+            }
         }
+        self.append_combine_files(added);
+        self.open_combine_tab();
+    }
+
+    pub(super) fn append_combine_files(&mut self, added: Vec<CombineFile>) {
         if !added.is_empty() {
             self.combine_edit(tl!("Add files…"), |app| {
                 for mut f in added {
@@ -403,15 +358,6 @@ impl LanternPdfApp {
                     app.combine_sort(key, ascending);
                 }
             });
-        }
-        self.open_combine_tab();
-    }
-
-    /// A file joining the list as PDF bytes; `failed` says why it couldn't be converted already.
-    fn combine_source_pdf(&self, name: &str, bytes: &Arc<Vec<u8>>, failed: Option<String>) -> Result<Arc<Vec<u8>>, lantern_pdf_engine::EditError> {
-        match failed {
-            Some(why) => Err(lantern_pdf_engine::EditError::Source(why)),
-            None => self.session.as_pdf_inline(name, bytes),
         }
     }
 
@@ -475,8 +421,8 @@ impl LanternPdfApp {
         {
             let title = if recursive { tl!("Add folder and subfolders") } else { tl!("Add folder") };
 
-            self.pick_first(PickRequest::folder("combine.folder").title(title), None, move |app, ctx, dir| {
-                app.add_folder_to_combine(ctx, &dir, recursive)
+            self.pick_first(PickRequest::folder("combine.folder").title(title), None, move |app, _, dir| {
+                app.add_folder_to_combine(dir, recursive)
             });
         }
         #[cfg(target_arch = "wasm32")]
@@ -510,63 +456,89 @@ impl LanternPdfApp {
         self.use_paths(ctx, crate::files::FilePurpose::Combine, &paths);
     }
 
-    /// Add the PDFs, images and text files in `dir` to the Combine files list, as one undo step.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn add_folder_to_combine(&mut self, ctx: &egui::Context, dir: &std::path::Path, recursive: bool) {
-        let (paths, more) = combinable_in(dir, recursive);
-        let folder = dir.file_name().map_or_else(|| dir.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
-        if paths.is_empty() {
-            self.notify_fmt("No PDFs, images or text files found in {folder}", &[("folder", &folder)]);
-            self.open_combine_tab();
-            return;
-        }
-        self.use_paths(ctx, crate::files::FilePurpose::Combine, &paths);
-        if more {
-            self.notify_fmt("Added the first {n} files in {folder}", &[("n", &MAX_FOLDER_FILES.to_string()), ("folder", &folder)]);
-        }
-    }
-
     /// Add documents open in tabs (by tab index), as they are now; those already in the list
     /// stay out (#1356). The same document, not the same name: two files called alike are two.
     pub(crate) fn add_open_documents(&mut self, tabs: &[usize]) {
+        let mut known: std::collections::HashSet<_> = self.combine_draft.iter().filter_map(|f| f.open_doc).collect();
         let mut incoming = Vec::new();
         for &i in tabs {
             let Some(doc) = self.views.get(i).and_then(|v| self.session.get(v.id)) else { continue };
-            if self.combine_draft.iter().any(|f| f.open_doc == Some(doc.id)) {
+            if !known.insert(doc.id) {
                 continue;
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            let modified = if doc.dirty { None } else { doc.path.as_ref().and_then(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok()) };
-            #[cfg(target_arch = "wasm32")]
-            let modified = None;
             let note = doc.dirty.then(|| tl!("Includes unsaved changes").to_string());
             let name = if doc.name.to_ascii_lowercase().ends_with(".pdf") { doc.name.clone() } else { format!("{}.pdf", doc.name) };
-            incoming.push(Incoming { name, bytes: doc.bytes.clone(), modified, note, open_doc: Some(doc.id) });
+            let file = Incoming { name, bytes: doc.bytes.clone(), modified: None, note, open_doc: Some(doc.id) };
+            #[cfg(not(target_arch = "wasm32"))]
+            incoming.push((file, if doc.dirty { None } else { doc.path.clone() }));
+            #[cfg(target_arch = "wasm32")]
+            incoming.push(file);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.queue_combine_open_documents(incoming);
+        #[cfg(target_arch = "wasm32")]
         self.stage_combine_with(incoming);
     }
+}
 
-    /// Combine the listed files into a new, unsaved document; the tab makes way for it.
-    /// Files that can't be read are left out (the user was asked).
-    pub fn combine_staged(&mut self, ctx: &egui::Context) {
-        let files: Vec<&CombineFile> = self.combine_draft.iter().filter(|f| !f.unreadable()).collect();
-        if files.is_empty() {
-            return;
+/// Convert and inspect a source before adding it, including the reason if it cannot be read.
+pub(super) fn prepare_combine_file(session: &lantern_pdf_engine::Session, staged: Staged) -> Result<CombineFile, String> {
+    let (Incoming { name, bytes, modified, note, open_doc }, original, failed) = staged;
+    // Images and text files become PDFs as they join the list (#569): from then on they
+    // are ordinary files, with pages, thumbnails and page ranges.
+    // A file that can't be read joins the list all the same, with why (the Warnings
+    // column, its card); Combine asks before leaving it out.
+    let unreadable = |e: &str| Assessed {
+        pages: 0,
+        sizes: Arc::from(Vec::new()),
+        problem: Some(crate::i18n::fmt(tl!("Can't be read: {e}"), &[("e", e)])),
+        lock: None,
+        notes: Vec::new(),
+    };
+    let source = original.unwrap_or_else(|| bytes.clone());
+    let converted = match failed {
+        Some(why) => Err(lantern_pdf_engine::EditError::Source(why)),
+        None => session.as_pdf_inline(&name, &bytes),
+    };
+    let (bytes, assessed) = match converted {
+        Ok(pdf) => {
+            let assessed = assess(&pdf, None);
+            (pdf, assessed)
         }
-        // Each file once, however many parts it is in.
-        let count = files.iter().map(|f| f.group).collect::<BTreeSet<u64>>().len();
-        let groups: Vec<u64> = files.iter().map(|f| f.group).collect();
-        let sources: Vec<(String, Arc<Vec<u8>>, Option<String>)> =
-            files.iter().map(|f| (title_of(&f.name).to_string(), f.bytes.clone(), Some(f.range.clone()).filter(|r| !r.trim().is_empty()))).collect();
-        let passwords: Vec<Option<&str>> = files.iter().map(|f| f.password()).collect();
-        match self.session.combine_grouped(&sources, &groups, &passwords) {
-            Ok(bytes) => {
-                self.close_combine_tab(ctx);
-                let message = crate::i18n::fmt(tl!("Combined {n} files"), &[("n", &count.to_string())]);
-                self.open_created("Combined.pdf", bytes, &message)
-            }
-            // The list stays, so the user can fix it.
-            Err(e) => self.notify_fmt("Couldn't combine files: {e}", &[("e", &e.to_string())]),
+        Err(e) => {
+            // (The engine's message names the file, which the row already shows.)
+            let e = match e {
+                lantern_pdf_engine::EditError::Source(m) => m,
+                other => other.to_string(),
+            };
+            let why = e.strip_prefix(&format!("{name}: ")).unwrap_or(&e).to_string();
+            (bytes, Ok(unreadable(&why)))
         }
-    }
+    };
+    let assessed = match assessed {
+        Ok(a) => a,
+        Err(AssessError::Unreadable(e)) => unreadable(&e),
+        Err(AssessError::WrongPassword) => return Err(name),
+    };
+    let mut f = CombineFile {
+        id: 0,
+        group: 0,
+        name,
+        bytes,
+        source,
+        pages: 0,
+        range: String::new(),
+        modified,
+        problem: None,
+        lock: None,
+        password: None,
+        sizes: Arc::from(Vec::new()),
+        auth: 0,
+        notes: Vec::new(),
+        origin_note: note,
+        open_doc,
+        checked: None,
+    };
+    f.take(assessed, None);
+    Ok(f)
 }

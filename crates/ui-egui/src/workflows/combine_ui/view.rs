@@ -39,7 +39,8 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     let checks: Vec<Result<usize, String>> = app.combine_draft.iter_mut().map(CombineFile::selection).collect();
     // Same-named form fields across the files are renamed when combining: preview it once per
     // list, so the Warnings column can say so before anything is combined.
-    app.combine_conflicts.refresh(&app.session, &app.combine_draft);
+    let checking = app.request_combine_scan(ui.ctx());
+    let merging = app.combine_merging();
     let twice = app.combine_tab.duplicate_warnings(&app.combine_draft);
     // A file stays expanded only while it can show as its pages (not locked again by undo, nor
     // edited down to one page or a bad range): it doesn't come back expanded by itself.
@@ -70,11 +71,16 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     let selected: Vec<bool> = app.combine_draft.iter().map(|f| app.combine_tab.selection.contains(&CombineKey::File(f.id))).collect();
     let count = selected.iter().filter(|s| **s).count();
     let pages_picked = app.combine_tab.selection.items.iter().filter(|k| matches!(k, CombineKey::Page(..))).count();
-    let blocker = blocker(&app.combine_draft, &checks);
+    #[cfg(not(target_arch = "wasm32"))]
+    let reading = app.combine_reads.waiting();
+    #[cfg(target_arch = "wasm32")]
+    let reading = false;
+    let blocker = if merging { Some(tl!("Combining…").to_string()) } else { blocker(&app.combine_draft, &checks) };
     // Combining now would leave out the Office documents still converting.
     #[cfg(not(target_arch = "wasm32"))]
     let blocker =
         blocker.or_else(|| (app.combine_office_waiting() > 0).then(|| tl!("Wait for the Office documents to finish converting").to_string()));
+    let blocker = if reading { Some(tl!("Reading files…").to_string()) } else { blocker };
     let grid = app.combine_view == CombineView::Grid;
 
     let mut action: Option<RowAction> = None;
@@ -98,6 +104,7 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
             tl!("Files are combined from top to bottom. Leave Pages empty to take every page.")
         };
         Text::new(hint).show(ui);
+        job_status(ui, merging, checking, reading);
 
         Bar::new(tl!("Combine"), BarKind::Tool).show(ui, |ui, _| {
             add_files(app, ui);
@@ -215,7 +222,7 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     });
 
     if let Some(files) = dropped {
-        app.drop_into_combine(ui.ctx(), files);
+        app.drop_into_combine(files);
     }
     unlock_dialog(app, ui);
     for action in action.into_iter().chain(grid_actions) {
@@ -229,6 +236,17 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
         }
     }
     skip_prompt(app, ui);
+}
+
+fn job_status(ui: &mut egui::Ui, merging: bool, checking: bool, reading: bool) {
+    if merging {
+        Text::new(tl!("Combining…")).show(ui);
+    } else if checking {
+        Text::new(tl!("Checking…")).show(ui);
+    }
+    if reading {
+        Text::new(tl!("Reading files…")).show(ui);
+    }
 }
 
 /// How many Office documents are still converting, with a way to stop them.

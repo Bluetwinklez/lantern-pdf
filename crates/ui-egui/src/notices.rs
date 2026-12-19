@@ -18,6 +18,8 @@ use crate::LanternPdfApp;
 pub enum ProgressKey {
     /// Optimize or Reduce File Size.
     Optimize,
+    /// Compare two documents.
+    Compare,
     /// An export.
     Export,
     /// A long action.
@@ -66,6 +68,7 @@ pub enum ProgressRequest {
 pub fn title(key: ProgressKey) -> String {
     match key {
         ProgressKey::Optimize => tl!("Optimizing").to_owned(),
+        ProgressKey::Compare => tl!("Comparison").to_owned(),
         ProgressKey::Export => tl!("Exporting").to_owned(),
         ProgressKey::Action => tl!("Working").to_owned(),
         ProgressKey::Print => tl!("Printing").to_owned(),
@@ -208,6 +211,7 @@ fn route(app: &mut LanternPdfApp, end: &NoticeEnd) {
         ProgressKey::OcrModels => app.cancel_ocr_models(),
         // These jobs offer no Cancel.
         ProgressKey::Export
+        | ProgressKey::Compare
         | ProgressKey::Action
         | ProgressKey::Print
         | ProgressKey::Save

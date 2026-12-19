@@ -9,6 +9,12 @@ impl Session {
         Self::default()
     }
 
+    /// Make an empty session on a worker, with the same document timestamp clock.
+    pub fn output_session_factory(&self) -> impl FnOnce() -> Self + Send + use<> {
+        let (clock, utc_offset) = (self.clock, self.utc_offset);
+        move || Self { clock, utc_offset, ..Self::default() }
+    }
+
     /// Use a fixed clock (tests) instead of the system time.
     pub fn with_clock(mut self, clock: fn() -> i64) -> Self {
         self.clock = Some(clock);

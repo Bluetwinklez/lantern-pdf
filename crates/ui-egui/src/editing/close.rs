@@ -332,14 +332,20 @@ impl LanternPdfApp {
         self.close_guard.as_ref().is_some_and(|g| g.scope() == CloseScope::Quit)
     }
 
-    /// The save `doc`'s question waited for was written: its tab closes and the guard goes on.
-    /// An OCR review started meanwhile holds the close as it holds a new one.
+    /// The save `doc`'s question waited for was written. Save again if work arrived during the
+    /// write, then close the tab and continue. An OCR review started meanwhile holds the close.
     fn guard_saved(&mut self, ctx: &egui::Context, doc: DocId) {
         let current = self.close_guard.as_ref().and_then(|g| g.current()) == Some(&doc);
         if let Some(i) = self.asking_tab(doc) {
             if self.hold_close_for_ocr_review(i) {
                 if current {
                     self.end_close_guard(ctx, false);
+                }
+                return;
+            }
+            if self.views.iter().enumerate().any(|(i, view)| view.id == doc && self.has_unsaved_work(i)) {
+                if current {
+                    self.save_for_guard(ctx, doc);
                 }
                 return;
             }
@@ -403,9 +409,9 @@ mod tests {
 
     use crate::LanternPdfApp;
 
-    fn app() -> LanternPdfApp {
-        let info = AppInfo { id: "lantern-pdf", name: "Lantern PDF", version: env!("CARGO_PKG_VERSION") };
-        let host = Host::builder(info).jobs(Arc::new(ManualJobs::new())).files(Arc::new(ScriptedFiles::new())).build();
+    const APP_INFO: AppInfo = AppInfo { id: "lantern-pdf", name: "Lantern PDF", version: env!("CARGO_PKG_VERSION") };
+
+    fn app(host: Host) -> LanternPdfApp {
         let wake = lantern::host::Wake::none();
         let clipboard = lantern::platform::clipboard::Clipboard::new(lantern::platform::clipboard::SystemClipboard::new());
         let (intake, _) = lantern::platform::open::FileIntake::new(wake.clone());
@@ -417,7 +423,8 @@ mod tests {
     /// changes; a clean one closes.
     #[test]
     fn the_window_close_holds_while_work_is_at_risk_and_closes_when_clean() {
-        let mut app = app();
+        let host = Host::builder(APP_INFO).jobs(Arc::new(ManualJobs::new())).files(Arc::new(ScriptedFiles::new())).build();
+        let mut app = app(host);
         let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
         app.open_bytes(&egui::Context::default(), "a.pdf", None, bytes.to_vec()).unwrap();
         assert_eq!(app.close_requested(&egui::Context::default()), CloseDecision::Close, "nothing to lose");
@@ -426,5 +433,102 @@ mod tests {
         assert_eq!(app.close_requested(&egui::Context::default()), CloseDecision::Hold, "unsaved changes hold the close");
         assert!(app.dialogs.is_open::<UnsavedChangesDialog>(), "and the question is asked");
         assert_eq!(app.views.len(), 1);
+    }
+
+    #[test]
+    fn cancelling_lock_signatures_during_quit_clears_quitting() {
+        use lantern::quit::CloseAnswer;
+        use lantern_pdf_engine::{Edit, NewAnnotation, Shape, Style};
+
+        let host = Host::builder(APP_INFO).jobs(Arc::new(ManualJobs::new())).files(Arc::new(ScriptedFiles::new())).build();
+        let mut app = app(host);
+        let ctx = egui::Context::default();
+        let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
+        app.open_bytes(&ctx, "a.pdf", None, bytes.to_vec()).unwrap();
+        let id = app.views[0].id;
+        let shape = Shape::Signature { strokes: vec![vec![[10.0, 40.0], [40.0, 70.0], [70.0, 40.0]]] };
+        let style = Style::default_for(&shape);
+        let signature = NewAnnotation { page: 0, shape, style, contents: String::new(), author: "Ada".into() };
+        assert!(app.apply_edit(&ctx, Edit::AddAnnotation(signature)));
+        app.placed_signatures.insert(id);
+
+        assert!(!app.request_quit(&ctx));
+        app.answer_close(&ctx, CloseAnswer::Save, false);
+        let dialog = app.prompts.lock_signatures.expect("saving during quit asks about the signature");
+        assert!(app.quitting());
+        assert!(app.pending_lock.is_some());
+
+        assert!(app.dialogs.cancel_by_id(&ctx, dialog));
+        app.prompts_pass(&ctx);
+
+        assert!(!app.quitting());
+        assert!(app.pending_lock.is_none());
+        assert_eq!(app.views.len(), 1);
+        assert!(app.session.get(id).unwrap().dirty);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn edit_during_background_save_rebases_revert_and_keeps_pending_close() {
+        use lantern::host::NoPickFiles;
+        use lantern_pdf_engine::Edit;
+
+        use super::{CloseAnswer, SaveTarget};
+
+        let jobs = Arc::new(ManualJobs::new());
+        let host = Host::builder(APP_INFO).jobs(jobs.clone()).files(Arc::new(NoPickFiles::default())).build();
+        let mut app = app(host);
+        app.background_saves = true;
+        let ctx = egui::Context::default();
+        let original = app.session.create_blank(200.0, 300.0, 1).unwrap();
+        let path = std::env::temp_dir().join(format!("lantern-pdf-save-during-close-{}.PDF", std::process::id()));
+        std::fs::write(&path, original.as_slice()).unwrap();
+        app.open_path(&path.to_string_lossy());
+        jobs.run_all();
+        app.poll_pending_opens(&ctx);
+        let id = app.views[0].id;
+        let title = |value: &str| Edit::SetInfo { key: "Title".into(), value: value.into() };
+
+        app.session.apply(id, title("Written title")).unwrap();
+        app.request_save(&ctx, SaveTarget::InPlace);
+        jobs.run_all();
+        app.poll_save_work(&ctx); // Prepared; the write has been queued.
+        assert_eq!(std::fs::read(&path).unwrap().as_slice(), original.as_slice());
+        app.session.apply(id, title("Later title")).unwrap();
+        jobs.run_all();
+        app.poll_save_work(&ctx);
+
+        let written = std::fs::read(&path).unwrap();
+        let doc = app.session.get(id).unwrap();
+        assert_ne!(written.as_slice(), original.as_slice());
+        assert_eq!(doc.saved_bytes().as_slice(), written.as_slice());
+        assert_eq!(doc.info.title.as_deref(), Some("Later title"));
+        assert!(doc.dirty && doc.can_undo().is_some());
+        app.revert_active(&ctx);
+        let doc = app.session.get(id).unwrap();
+        assert_eq!(doc.info.title.as_deref(), Some("Written title"));
+        assert_eq!(doc.bytes.as_slice(), written.as_slice());
+        assert!(!doc.dirty);
+
+        app.session.apply(id, title("Close title")).unwrap();
+        app.request_close_tab(&ctx, 0);
+        app.answer_close(&ctx, CloseAnswer::Save, false);
+        jobs.run_all();
+        app.poll_save_work(&ctx); // Queue the close's first write.
+        app.session.apply(id, title("Latest title")).unwrap();
+        jobs.run_all();
+        app.poll_save_work(&ctx);
+        assert!(app.close_guard.is_some(), "the write succeeded and close is still pending");
+        assert_eq!(app.views.len(), 1, "the later edit still needs to be saved");
+
+        for _ in 0..2 {
+            jobs.run_all();
+            app.poll_save_work(&ctx);
+        }
+        assert!(app.views.is_empty(), "the close continues once all edits are saved");
+        assert!(app.close_guard.is_none());
+        let saved = lantern_pdf_render::inspect(Arc::new(std::fs::read(&path).unwrap()), None).unwrap();
+        assert_eq!(saved.title.as_deref(), Some("Latest title"));
+        std::fs::remove_file(path).unwrap();
     }
 }

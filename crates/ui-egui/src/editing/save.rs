@@ -54,6 +54,7 @@ struct BackgroundSave {
     path: PathBuf,
     target: SaveTarget,
     stamp: Option<FileStamp>,
+    newly_redacted: bool,
 }
 
 /// What runs once a save has ended one way or the other, given the context of the pass it ends on.
@@ -66,7 +67,6 @@ pub struct PendingLock {
     /// What was to run once the document is written (close its tab, quit).
     after: SaveThen,
     /// What runs when the save does not happen after all.
-    // PLAN: a cancelled Lock signatures dialog drops this without running it (`dialogs.rs`, pdf-hub-w2): run it there
     failed: SaveThen,
     background: bool,
 }
@@ -507,7 +507,8 @@ impl LanternPdfApp {
             }
         };
         let Some(pending) = self.pending_save.as_mut().filter(|p| p.key == id) else { return false };
-        pending.work = Some(BackgroundSave { path: path.to_owned(), target, stamp });
+        let newly_redacted = self.views.iter().any(|v| v.id == id && v.redactions_applied > 0);
+        pending.work = Some(BackgroundSave { path: path.to_owned(), target, stamp, newly_redacted });
         self.save_jobs.submit(id, Priority::VISIBLE, move |_| {
             let prepared = lantern_pdf_engine::guard(|| snapshot.prepare(full))
                 .and_then(|r| r.map_err(|e| e.to_string()));
@@ -567,8 +568,18 @@ impl LanternPdfApp {
                         }
                         saved
                     } else {
+                        if work.target != SaveTarget::Copy {
+                            self.session.rebase_saved_snapshot(prepared, name.to_string());
+                            self.recovered_paths.remove(&id);
+                            for view in self.views.iter_mut().filter(|v| v.id == id) {
+                                view.disk_changed = false;
+                                // The newer revision may have undone a redaction from the written
+                                // snapshot. Keep the redacted file protected by the Save As rule.
+                                view.saved_redactions_cut_off |= work.newly_redacted;
+                            }
+                        }
                         self.notify_fmt("Saved an earlier version of {name}. Save again to include the latest changes.", &[("name", &name)]);
-                        false
+                        true
                     }
                 }
                 SaveWork::Prepared(Ok(_)) => {
@@ -590,6 +601,13 @@ impl LanternPdfApp {
     fn save_progress(&mut self, label: String, fraction: f32) {
         use crate::notices::{ProgressKey, ProgressNotice, set_progress};
         set_progress(self, ProgressKey::Save, ProgressNotice { label, fraction, cancellable: false });
+    }
+
+    /// Cancels the save waiting on the lock question and notifies its caller.
+    pub(crate) fn cancel_lock_signatures(&mut self, ctx: &egui::Context) {
+        if let Some(p) = self.pending_lock.take() {
+            (p.failed)(self, ctx);
+        }
     }
 
     /// The Lock signatures dialog answered (#2149): lock the document's Fill & Sign marks into

@@ -351,7 +351,7 @@ fn combine_follows_the_order_shown_in_the_grid() {
     drag(&mut h, three.center(), one.center() - vec2(one.width() * 0.3, 0.0));
     assert_eq!(names(&h), ["three.pdf", "one.pdf", "two.pdf"]);
     h.get_by_role_and_label(Role::Button, "Combine").click();
-    h.run_steps(3);
+    crate::support::wait_until(&mut h, "combined document", |app| app.views.len() == 1);
     let app = h.state();
     assert_eq!(app.views.len(), 1, "the result opens");
     assert_eq!(texts_of(app, 0), ["Page 1", "Page 1", "Page 2", "Page 1"]);
@@ -735,7 +735,7 @@ fn combining_with_files_expanded_gives_the_same_document() {
     h.run_steps(2);
     assert_eq!(h.state().combine_expanded(), [0, 1]);
     h.get_by_role_and_label(Role::Button, "Combine").click();
-    h.run_steps(3);
+    crate::support::wait_until(&mut h, "combined document", |app| app.views.len() == 1);
     let app = h.state();
     assert_eq!(app.views.len(), 1, "the result opens");
     assert_eq!(texts_of(app, 0), ["Page 1", "Page 2", "Page 3", "Page 1"]);
@@ -799,7 +799,7 @@ fn a_split_file_counts_once_and_combines_with_one_bookmark() {
     h.hover_at(egui::pos2(5.0, 890.0));
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Combine").click();
-    h.run_steps(3);
+    crate::support::wait_until(&mut h, "combined document", |app| app.views.len() == 1);
     let app = h.state();
     assert_eq!(app.views.len(), 1, "the result opens");
     assert_eq!(texts_of(app, 0), ["Page 1", "Page 1", "Page 2", "Page 2", "Page 3"], "the order shown");
@@ -920,6 +920,7 @@ fn open_documents_already_in_the_list_are_not_added_again() {
         h.run_steps(2);
         h.get_by_label("All open documents").click();
         h.run_steps(3);
+        assert!(crate::support::step_until(h, |h| h.query_by_label("Reading files…").is_none()), "open documents added");
     };
     add_all(&mut h);
     assert_eq!(names(&h), ["a.pdf", "b.pdf", "report.pdf"]);
