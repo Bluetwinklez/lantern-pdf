@@ -749,8 +749,6 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = scratch();
         let saved = create_in(&dir).unwrap();
-        let legacy = saved.with_extension("pfx");
-        std::fs::rename(saved, &legacy).unwrap();
         let mode = std::fs::metadata(&saved).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0, "the private key is not readable by others: {mode:o}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -946,6 +944,8 @@ mod tests {
 
         let dir = scratch();
         let saved = create_in(&dir).unwrap();
+        let legacy = saved.with_extension("pfx");
+        std::fs::rename(&saved, &legacy).unwrap();
         let out_pdf = dir.join("signed.pdf");
         let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![out_pdf.clone()])]));
         let jobs = Arc::new(ManualJobs::new());

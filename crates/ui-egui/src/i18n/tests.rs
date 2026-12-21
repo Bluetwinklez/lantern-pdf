@@ -467,7 +467,7 @@ fn language_persists_and_invalid_input_keeps_current_language() {
 fn spanish_keeps_the_holes_in_what_the_engine_says() {
     needs_catalogs!();
     let es = Lang::from_code("es").expect("es registered");
-    let lists: [&[&str]; 5] = [
+    let lists: [&[&str]; 6] = [
         lantern_pdf_engine::a11y::WORDINGS,
         lantern_pdf_engine::pdfa::WORDINGS,
         lantern_pdf_engine::sign::pdf::WORDINGS,
@@ -628,6 +628,7 @@ fn english_ui_strings() -> std::collections::BTreeSet<String> {
         lantern_pdf_engine::EDIT_LABELS,
         lantern_pdf_engine::BATCH_LABELS,
         lantern_pdf_engine::field_table::WORDINGS,
+        lantern_pdf_engine::PROTECTION_WORDINGS,
     ];
     engine.into_iter().flatten().for_each(|s| add(s));
     lantern_pdf_engine::sign::AppearanceLabels::default().fields().into_iter().for_each(|(_, label)| add(label));
