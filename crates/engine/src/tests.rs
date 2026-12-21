@@ -1674,7 +1674,7 @@ fn files_that_cannot_be_converted_are_refused_clearly() {
     assert_eq!(
         err,
         EditError::Source(
-            "archive.zip: this file type can't be converted; use a PDF, an image, a .txt file or a Word, Excel or PowerPoint file".into()
+            "archive.zip: this file type can't be converted; use a PDF, an image, a .txt file or a supported document, spreadsheet or presentation".into()
         )
     );
     assert!(matches!(s.convert_to_pdf("empty", &Arc::new(Vec::new())), Err(EditError::Source(_))));
@@ -16245,11 +16245,12 @@ fn office_documents_convert_through_libreoffice_or_explain_why_not() {
         }
         // Only "not installed" is an acceptable failure: a conversion that fails, times out or
         // makes no PDF must fail this test.
-        Err(e) => assert!(e.to_string().contains("LibreOffice, which isn't installed"), "{e}"),
+        Err(e) => assert!(e.to_string().contains("the required document converter isn't installed"), "{e}"),
     }
     // Combine treats it as a file to convert, not as a PDF to pass through.
     assert!(
-        s.as_pdf("Report.docx", &docx).map_or_else(|e| e.to_string().contains("LibreOffice, which isn't installed"), |pdf| pdf.starts_with(b"%PDF-"))
+        s.as_pdf("Report.docx", &docx)
+            .map_or_else(|e| e.to_string().contains("the required document converter isn't installed"), |pdf| pdf.starts_with(b"%PDF-"))
     );
 }
 
@@ -16265,7 +16266,7 @@ fn inline_conversions_refuse_office_documents_without_running_libreoffice() {
         assert_eq!(
             err,
             EditError::Source(
-                "Report.docx: Word, Excel and PowerPoint files can't be added here yet; open it with File ▸ Open, which converts it to a PDF".into()
+                "Report.docx: this file needs to be converted to PDF first; use File ▸ Open to convert it".into()
             )
         );
     }

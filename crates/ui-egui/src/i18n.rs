@@ -594,6 +594,11 @@ pub fn platform_text(text: lantern::platform::PlatformText) -> String {
 /// can't check that, because an `@id` row's source is the id, so a row that doesn't is skipped
 /// here and the label's translation shows instead.
 fn own_id(lang: Lang, id: &str, label: &str) -> bool {
+    // Older catalogs can still attach product names to these stable command IDs. Look up their
+    // current English keys so only translations of the generic wording are used.
+    if matches!(id, "export.docx" | "export.pptx") {
+        return false;
+    }
     lang.has_own("@id", id) && lang.i18n().get(lang.lang, "@id", id).is_some_and(|translated| same_shape(translated, label))
 }
 

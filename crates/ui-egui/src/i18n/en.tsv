@@ -1,4 +1,13 @@
 # English source keys added locally for the translation gaps report.
+	Enable JavaScript in PDF forms	Enable JavaScript in PDF forms
+	Scripts run in a sandbox without file or network access. A script that asks to open a web page needs your permission first. With JavaScript off, built-in formatting, validation and calculation functions still work.	Scripts run in a sandbox without file or network access. A script that asks to open a web page needs your permission first. With JavaScript off, built-in formatting, validation and calculation functions still work.
+	AES-256 (PDF 1.7 ext. 8 / PDF 2.0)	AES-256 (PDF 1.7 ext. 8 / PDF 2.0)
+	AES-128 (PDF 1.6 and later)	AES-128 (PDF 1.6 and later)
+	RC4 128-bit (PDF 1.4 and later)	RC4 128-bit (PDF 1.4 and later)
+	RC4 40-bit (PDF 1.1 and later)	RC4 40-bit (PDF 1.1 and later)
+	Document (.docx)	Document (.docx)
+	Export to document (.docx)…	Export to document (.docx)…
+	Export to presentation (.pptx)…	Export to presentation (.pptx)…
 	Use regular expressions	Use regular expressions
 	Invalid or too complex regular expression.	Invalid or too complex regular expression.
 	The regular expression is too long.	The regular expression is too long.

@@ -705,7 +705,7 @@ fn file_open_converts_an_office_document_on_the_worker() {
         assert_eq!(doc.name, format!("lantern-pdf-open-tool-{}-office.pdf", std::process::id()));
         assert!(doc.path.is_none(), "the converted PDF is new and unsaved, not the .docx on disk");
     } else {
-        assert!(rig.notice_says("LibreOffice, which isn't installed"), "the failure names the missing dependency");
+        assert!(rig.notice_says("the required document converter isn't installed"), "the failure explains that the converter is missing");
     }
 }
 

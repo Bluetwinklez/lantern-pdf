@@ -132,7 +132,7 @@ impl Protection {
         if self.algorithm != lantern_pdf_cos::Algorithm::Aes256
             && [&self.open_password, &self.permissions_password].into_iter().flatten().any(|p| p.chars().any(|c| !(' '..='~').contains(&c)))
         {
-            return bad("this compatibility level supports only plain ASCII passwords; use AES-256 (Acrobat X and later)");
+            return bad("this compatibility level supports only plain ASCII passwords; use AES-256");
         }
         // Encryption keys on a password as `effective_password` gives it (AES-256: SASLprep,
         // which drops soft hyphens and folds compatibility forms; older levels: the first 32

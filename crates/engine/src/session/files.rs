@@ -93,12 +93,12 @@ impl Session {
     fn convert(&self, name: &str, bytes: &Arc<Vec<u8>>, office: Office) -> Result<(SourceKind, Arc<Vec<u8>>), EditError> {
         let Some(kind) = source_kind(name, bytes) else {
             return Err(EditError::Source(format!(
-                "{name}: this file type can't be converted; use a PDF, an image, a .txt file or a Word, Excel or PowerPoint file"
+                "{name}: this file type can't be converted; use a PDF, an image, a .txt file or a supported document, spreadsheet or presentation"
             )));
         };
         if kind == SourceKind::Office && office == Office::Refuse {
             return Err(EditError::Source(format!(
-                "{name}: Word, Excel and PowerPoint files can't be added here yet; open it with File ▸ Open, which converts it to a PDF"
+                "{name}: this file needs to be converted to PDF first; use File ▸ Open to convert it"
             )));
         }
         let title = name.rsplit_once('.').map_or(name, |(s, _)| s);

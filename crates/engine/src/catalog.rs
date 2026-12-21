@@ -84,7 +84,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
         sections: &[ToolSection {
             title: "Export to",
             items: &[
-                item("Microsoft Word (.docx)", "file-text", "export.docx", Ready),
+                item("Document (.docx)", "file-text", "export.docx", Ready),
                 item("Spreadsheet (.xlsx)", "grid", "export.xlsx", Ready),
                 item("Presentation (.pptx)", "presentation", "export.pptx", Ready),
                 item("Image (PNG)", "image", "export.image", Ready),

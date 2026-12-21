@@ -599,12 +599,9 @@ fn unused_id_rows() -> String {
     format!("{} @id rows not used (their label's translation shows):\n{}", out.len(), out.iter().map(|row| format!("  {row}\n")).collect::<String>())
 }
 
-/// The (context, English source) keys Lantern PDF looks up: the UI source's literals, the commands,
-/// All tools, the engine's own wordings, and every key of every embedded Lantern PDF catalog (which
-/// covers contextual, plural and dynamically looked-up strings the scan can't see).
-fn english_keys() -> std::collections::BTreeSet<(String, String)> {
-    use std::collections::BTreeSet;
-    let mut plain: BTreeSet<String> = ui_literals();
+/// The UI source's literals, the commands, All tools and the engine's own wordings.
+fn english_ui_strings() -> std::collections::BTreeSet<String> {
+    let mut plain = ui_literals();
     let mut add = |s: &str| {
         plain.insert(s.to_string());
     };
@@ -633,8 +630,62 @@ fn english_keys() -> std::collections::BTreeSet<(String, String)> {
     ];
     engine.into_iter().flatten().for_each(|s| add(s));
     lantern_pdf_engine::sign::AppearanceLabels::default().fields().into_iter().for_each(|(_, label)| add(label));
-    // (context, source) keys; `@id` rows only reword a command label, which is in `plain`.
-    let mut keys: BTreeSet<(String, String)> = plain.into_iter().map(|s| (String::new(), s)).collect();
+    plain
+}
+
+#[test]
+fn ui_strings_do_not_name_third_party_products() {
+    let check = |label: &str| {
+        for term in label.split(|c: char| !c.is_alphanumeric()) {
+            // "Word" is also the name of the OCR inspector and the unit in Word count.
+            let banned_word = match term {
+                "Word" | "WORD" => !matches!(label, "Word" | "Word count" | "Word count…"),
+                _ => ["Acrobat", "Microsoft", "Excel", "PowerPoint", "LibreOffice"].iter().any(|name| term.eq_ignore_ascii_case(name)),
+            };
+            assert!(!banned_word, "third-party product name {term:?} in {label:?}");
+        }
+    };
+    for label in english_ui_strings() {
+        check(&label);
+    }
+    for (_, source, text) in rows(include_str!("en.tsv")) {
+        check(&source);
+        check(&text);
+    }
+
+    let session = lantern_pdf_engine::Session::new();
+    let zip = Arc::new(b"PK\x03\x04".to_vec());
+    for name in ["archive.zip", "document.docx"] {
+        check(&session.convert_to_pdf_inline(name, &zip).unwrap_err().to_string());
+    }
+
+    let fixture = fixture_lang(
+        "x-export",
+        concat!(
+            "@id\texport.docx\tExport to Word…\n",
+            "@id\texport.pptx\tExport to PowerPoint…\n",
+            "\tExport to document (.docx)…\tDocument export (.docx)…\n",
+            "\tExport to presentation (.pptx)…\tPresentation export (.pptx)…\n",
+        ),
+    );
+    for (id, expected) in [("export.docx", "Document export (.docx)…"), ("export.pptx", "Presentation export (.pptx)…")] {
+        let label = lantern_pdf_engine::commands::command(id).expect("registered export command").label;
+        let previous = current();
+        set_current(fixture);
+        let menu = menu_label(id, label);
+        set_current(previous);
+        assert_eq!(menu, expected);
+        for lang in Lang::all() {
+            check(tr_id(lang, id, label));
+        }
+    }
+}
+
+/// The (context, English source) keys Lantern PDF looks up, including catalog keys for contextual,
+/// plural and dynamically looked-up strings the scan can't see.
+fn english_keys() -> std::collections::BTreeSet<(String, String)> {
+    // `@id` rows only reword a command label, which is already in the English UI strings.
+    let mut keys: std::collections::BTreeSet<(String, String)> = english_ui_strings().into_iter().map(|s| (String::new(), s)).collect();
     for app in std::iter::once(include_str!("en.tsv")).chain(LANTERN_I18N.iter().map(|(_, _, app)| *app)) {
         keys.extend(rows(app).into_iter().filter(|(context, ..)| context != "@id").map(|(context, source, _)| (context, source)));
     }

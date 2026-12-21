@@ -50,7 +50,7 @@ pub fn is_office(name: &str, bytes: &[u8]) -> bool {
 /// Convert the Office document `bytes` named `name` to PDF bytes with LibreOffice.
 #[cfg(target_arch = "wasm32")]
 pub fn office_to_pdf(name: &str, _bytes: &[u8]) -> Result<Vec<u8>, CreateError> {
-    Err(CreateError::Office(format!("{name}: Office documents open only in the desktop app, which converts them with LibreOffice")))
+    Err(CreateError::Office(format!("{name}: this file needs to be converted to PDF in the desktop app")))
 }
 
 /// Convert the Office document `bytes` named `name` to PDF bytes with LibreOffice.
@@ -78,7 +78,7 @@ pub fn office_to_pdf_reporting(
     }
     let program = native::libreoffice().ok_or_else(|| {
         CreateError::Office(format!(
-            "{name}: opening Word, Excel and PowerPoint files needs LibreOffice, which isn't installed (get it free from libreoffice.org)"
+            "{name}: the required document converter isn't installed; convert this file to PDF before opening it"
         ))
     })?;
     let sandbox = native::sandbox();
@@ -456,7 +456,7 @@ mod native {
     ) -> Result<Vec<u8>, CreateError> {
         let too_large = || format!("the converted PDF is larger than {} MB", max_pdf / (1024 * 1024));
         let failed = |why: String| CreateError::Office(format!("{name}: {why}"));
-        let ext = office_extension(name).ok_or_else(|| failed("this isn't a Word, Excel or PowerPoint file".into()))?;
+        let ext = office_extension(name).ok_or_else(|| failed("this document format isn't supported".into()))?;
         let work = WorkDir::new().map_err(|e| failed(format!("couldn't make a temporary folder: {e}")))?;
         // A fixed input name: the document's own name never reaches LibreOffice's command line.
         let input = work.0.join(format!("document.{ext}"));
@@ -470,7 +470,7 @@ mod native {
 
         // A sandbox wrapper would start even without the converter: say so as for no sandbox.
         if let Err(e) = std::fs::metadata(program) {
-            return Err(failed(format!("couldn't start LibreOffice ({}): {e}", program.display())));
+            return Err(failed(format!("couldn't start the document converter: {e}")));
         }
         let mut command = match sandbox {
             Some(sandbox) => sandbox.wrap(program, Some(&work.0)),
@@ -498,9 +498,9 @@ mod native {
         let status = match run {
             Ok(Run::Exited(status)) => status,
             Ok(Run::Cancelled) => return Err(super::cancelled_error(name)),
-            Ok(Run::TooLarge) => return Err(failed(format!("{}; LibreOffice was stopped", too_large()))),
-            Ok(Run::TimedOut) => return Err(failed(format!("LibreOffice took longer than {} seconds and was stopped", timeout.as_secs()))),
-            Err(e) => return Err(failed(format!("couldn't start LibreOffice ({}): {e}", program.display()))),
+            Ok(Run::TooLarge) => return Err(failed(format!("{}; the document converter was stopped", too_large()))),
+            Ok(Run::TimedOut) => return Err(failed(format!("the document converter took longer than {} seconds and was stopped", timeout.as_secs()))),
+            Err(e) => return Err(failed(format!("couldn't start the document converter: {e}"))),
         };
         if cancelled() {
             return Err(super::cancelled_error(name));
@@ -508,15 +508,15 @@ mod native {
         let pdf = out.join("document.pdf");
         let size = match std::fs::metadata(&pdf) {
             Ok(meta) => meta.len(),
-            Err(_) if !status.success() => return Err(failed(format!("LibreOffice couldn't convert it ({status})"))),
-            Err(_) => return Err(failed("LibreOffice didn't produce a PDF; the file may be damaged or password-protected".into())),
+            Err(_) if !status.success() => return Err(failed(format!("the document converter couldn't convert it ({status})"))),
+            Err(_) => return Err(failed("the document converter didn't produce a PDF; the file may be damaged or password-protected".into())),
         };
         if size > max_pdf {
             return Err(failed(too_large()));
         }
         let bytes = std::fs::read(&pdf).map_err(|e| failed(format!("couldn't read the converted PDF: {e}")))?;
         if !bytes.starts_with(b"%PDF-") {
-            return Err(failed("LibreOffice's output isn't a PDF".into()));
+            return Err(failed("the document converter's output isn't a PDF".into()));
         }
         Ok(bytes)
     }
@@ -620,7 +620,7 @@ mod tests {
         fn a_missing_converter_is_an_error_not_a_crash() {
             let missing = std::env::temp_dir().join("lantern-pdf-no-such-soffice").join("soffice");
             let error = convert_with(&missing, "Report.docx", DOCX_HEAD, Duration::from_secs(5)).unwrap_err();
-            assert!(error.to_string().contains("couldn't start LibreOffice"), "{error}");
+            assert!(error.to_string().contains("couldn't start the document converter"), "{error}");
         }
 
         #[test]
@@ -629,7 +629,7 @@ mod tests {
             // without writing anything.
             let program = std::env::current_exe().unwrap();
             let error = convert_with(&program, "Report.docx", DOCX_HEAD, Duration::from_secs(60)).unwrap_err();
-            assert!(error.to_string().contains("LibreOffice"), "{error}");
+            assert!(error.to_string().contains("the document converter couldn't convert it"), "{error}");
         }
 
         #[test]
