@@ -40,6 +40,7 @@ pub mod canvas;
 mod chrome;
 pub use combine_ui::{CombineView, Lock as CombineLock, SortKey};
 mod commands;
+mod contrast;
 pub mod control;
 mod menus;
 mod properties_session;
