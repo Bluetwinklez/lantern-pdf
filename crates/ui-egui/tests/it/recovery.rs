@@ -230,7 +230,10 @@ fn applying_redactions_replaces_the_recovery_snapshot_at_once() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
-    crate::support::wait_for_edit(&mut h, "Apply redactions");
+    // The redaction runs as a background job: this app's jobs wait until the rig runs them.
+    settle(&mut h, &rig, "Apply redactions", |app| {
+        app.active_ids().and_then(|(_, id)| app.session.get(id)).and_then(|doc| doc.can_undo()) == Some("Apply redactions")
+    });
     assert!(!snapshot_holds(&dir, b"Confidential"), "a recovery snapshot still holds the redacted text");
     assert_eq!(files_in(&dir), 2, "the redacted document is autosaved in its place");
 }
