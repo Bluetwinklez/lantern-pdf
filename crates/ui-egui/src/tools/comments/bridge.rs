@@ -17,7 +17,10 @@ use lantern::review::{Annotation as Marked, AnnotationEdit, AnnotationId, Annota
 use super::geometry::{CARET_SIZE, frame, on_text, reshapable, resizable};
 use super::popups::has_popup;
 use super::state::{CommentView, Composer, ComposerKind, PageCx};
-use super::{Annotation, CommentPrefs, CommentTool, DocInfo, Edit, LineEnding, NewAnnotation, PageInfo, QuickTool, Shape, tool_for_default};
+use super::{
+    Annotation, CommentPrefs, CommentTool, DocInfo, Edit, LineEnding, NewAnnotation, PageInfo, QuickTool, Shape, replacement_parents, replaces_text,
+    tool_for,
+};
 // PLAN: assumed `PagePart::new(owner, page, shape: Vec<egui::Rect>, layer)` with `.passes_drag()`, `.tip(String)` and
 // `.cursor(CursorIcon)`, and `Owner::Comment { index }` (pdf-canvas-w9, `canvas/page_parts.rs`).
 use crate::canvas::page_parts::{Owner, PageLayer, PagePart};
@@ -235,12 +238,16 @@ fn bounds(points: &[Point]) -> Option<Rect> {
 /// The annotation as the framework's `AnnotationKind`: the kind of tool that makes it, and for what no tool makes (a
 /// stamp, typed text, a sound) the nearest that behaves alike.
 // PLAN: `DocInfo` carries no line endings, so an arrow reads as a Line here.
-pub(crate) fn kind_of(all: &[Annotation], a: &Annotation) -> AnnotationKind {
+pub(crate) fn kind_of(a: &Annotation, has_replacement_strikeout: bool) -> AnnotationKind {
     // A drawn signature is picked by its box, including the spaces between its strokes.
     if a.fill_sign && a.subtype == "Ink" {
         return AnnotationKind::Rectangle;
     }
-    tool_for_default(all, a, None).and_then(CommentTool::kind).unwrap_or(match a.subtype.as_str() {
+    let tool = match tool_for(a) {
+        Some(CommentTool::Caret) if has_replacement_strikeout => Some(CommentTool::ReplaceText),
+        tool => tool,
+    };
+    tool.and_then(CommentTool::kind).unwrap_or(match a.subtype.as_str() {
         "FreeText" => AnnotationKind::TextBox,
         "Stamp" => AnnotationKind::Rectangle,
         _ => AnnotationKind::Note,
@@ -255,10 +262,9 @@ pub(crate) fn rgb8(c: [f32; 3]) -> [u8; 3] {
 /// to its shape.
 // PLAN: `DocInfo` carries no ink strokes, opacity or line width, and the image signatures' aspect lives in the view's
 // signature drag: `strokes` is empty, opacity 1 and width 1, and `aspect` is only a drawn signature's box.
-pub(super) fn marked(map: &PageMap<'_>, a: &Annotation, members: &[&Annotation], allowed: bool) -> Option<Marked> {
+fn marked(map: &PageMap<'_>, a: &Annotation, members: &[&Annotation], kind: AnnotationKind, allowed: bool) -> Option<Marked> {
     let info = map.info;
     let page = info.pages.get(a.page)?;
-    let kind = kind_of(&info.annotations, a);
     let rotation = page.rotation;
     let mut rect = map.doc_rect(a.page, frame(a, rotation));
     for m in members {
@@ -328,6 +334,7 @@ fn reach(tool: QuickTool) -> Option<fn(&Annotation) -> bool> {
 pub(crate) fn annotations(info: &DocInfo, map: &PageMap<'_>, tool: QuickTool, allowed: bool) -> Vec<Marked> {
     let Some(pick) = reach(tool) else { return Vec::new() };
     let all = &info.annotations;
+    let replacements = replacement_parents(all);
     let primaries = lantern_pdf_render::group_primaries(all);
     let mut members: HashMap<usize, Vec<&Annotation>> = HashMap::new();
     for (m, primary) in all.iter().zip(&primaries) {
@@ -339,7 +346,14 @@ pub(crate) fn annotations(info: &DocInfo, map: &PageMap<'_>, tool: QuickTool, al
         all.iter().enumerate().filter(|(_, a)| a.is_comment() && a.subtype != "Popup" && map.shows(a.page) && pick(a)).collect();
     // In paint order (`/Annots`), not the inspection's: the framework takes the last listed as the topmost.
     shown.sort_by_key(|(_, a)| (a.page, a.index));
-    shown.into_iter().filter_map(|(i, a)| marked(map, a, members.get(&i).map_or(&[][..], Vec::as_slice), allowed)).collect()
+    shown
+        .into_iter()
+        .filter_map(|(i, a)| {
+            let members = members.get(&i).map_or(&[][..], Vec::as_slice);
+            let kind = kind_of(a, replacements.contains(&(a.page, a.index)));
+            marked(map, a, members, kind, allowed)
+        })
+        .collect()
 }
 
 fn marker_boxes(map: &PageMap<'_>, anns: &[Marked], icon_side: f64) -> Vec<(AnnotationId, Rect)> {
@@ -474,10 +488,11 @@ fn targets(edit: &AnnotationEdit, id: AnnotationId) -> bool {
 /// Where the in-flight `edit` leaves `a`, as a user-space rectangle, when it is `a`'s: what the live image, the
 /// handles and the released edit all draw.
 pub(super) fn edited_user_rect(map: &PageMap<'_>, a: &Annotation, edit: &AnnotationEdit) -> Option<[f32; 4]> {
-    let own = marked(map, a, &[], true)?;
-    if !targets(edit, own.id) {
+    if !targets(edit, id_of(a.page, a.index)) {
         return None;
     }
+    let has_strikeout = a.subtype == "Caret" && replaces_text(&map.info.annotations, a);
+    let own = marked(map, a, &[], kind_of(a, has_strikeout), true)?;
     Some(map.user_rect(a.page, own.edited(edit)?.rect))
 }
 

@@ -14,12 +14,12 @@ use lantern::review::{CommentAnchor, CommentThread, PageOrder, ReviewStatus, Rev
 use lantern::ui::buttons::IconButton;
 use lantern::ui::contract::{Entry, Props as _, SelectMode, Show as _};
 use lantern::ui::primitives::{IconSpec, SubmitKey};
-use lantern_pdf_engine::{Edit, NoteIcon, ReviewState, Shape};
+use lantern_pdf_engine::{DocId, Edit, NoteIcon, ReviewState, Shape};
 use lantern_pdf_render::{Annotation, AttachmentSource, DocInfo, ReviewStates};
 
 use crate::canvas::DocView;
 // PLAN: assumed `crate::comments::{kind_of, pdf_date_seconds, thread_id, rgb8}` re-exported (`rgb8` is private in w7's bridge) and `CommentView::{panel, select_keys, copy_text_request}` (pdf-comments-w7)
-use crate::comments::{CommentPrefs, CommentTool, kind_of, pdf_date_seconds, rgb8, thread_id};
+use crate::comments::{CommentPrefs, CommentTool, kind_of, pdf_date_seconds, replacement_parents, rgb8, thread_id};
 use crate::panels::Nav;
 
 /// Where a new note goes: this far from the page's right edge and down from its top, in page units.
@@ -79,8 +79,36 @@ enum CardRow {
     CopyComment,
 }
 
+/// The header and body share the thread list for this document view.
+#[derive(Default)]
+pub(crate) struct ThreadCache {
+    revision: Option<(DocId, u64)>,
+    author: String,
+    list: Vec<CommentThread>,
+    map: ThreadMap,
+    #[cfg(test)]
+    rebuilds: usize,
+}
+
+impl ThreadCache {
+    fn refresh(&mut self, doc: &lantern_pdf_engine::Document, prefs: &CommentPrefs) {
+        let revision = (doc.id, doc.edit_generation());
+        if self.revision == Some(revision) && self.author == prefs.author {
+            return;
+        }
+        (self.list, self.map) = threads(doc, prefs);
+        self.revision = Some(revision);
+        self.author.clone_from(&prefs.author);
+        #[cfg(test)]
+        {
+            self.rebuilds += 1;
+        }
+    }
+}
+
 /// Which annotation each thread and message is, for turning the panel's edits back into the
 /// engine's `(page, index)` keys.
+#[derive(Default)]
 struct ThreadMap {
     /// Per thread, the annotation of each message: the comment first, then its replies.
     keys: HashMap<ThreadId, Vec<(usize, usize)>>,
@@ -158,6 +186,7 @@ fn threads(doc: &lantern_pdf_engine::Document, prefs: &CommentPrefs) -> (Vec<Com
     let info = &doc.info;
     let tops = lantern_pdf_render::thread_tops(&info.annotations);
     let states = ReviewStates::new(&info.annotations);
+    let replacements = replacement_parents(&info.annotations);
     let mut replies: HashMap<(usize, usize), Vec<&Annotation>> = HashMap::new();
     for a in &info.annotations {
         if a.is_group_member() {
@@ -184,7 +213,7 @@ fn threads(doc: &lantern_pdf_engine::Document, prefs: &CommentPrefs) -> (Vec<Com
         list.push(CommentThread {
             id,
             anchor: CommentAnchor::Page { page: a.page, at: [f64::from(a.rect[0]), f64::from(a.rect[1])] },
-            kind: Some(kind_of(&info.annotations, a)),
+            kind: Some(kind_of(a, replacements.contains(&key))),
             color: a.color.map(rgb8),
             messages,
             statuses: reviewer_statuses(&states, a),
@@ -256,7 +285,9 @@ pub(crate) fn show(
     nav: &mut Option<Nav>,
 ) -> Option<Edit> {
     let info = &doc.info;
-    let (mut list, map) = threads(doc, prefs);
+    let current = view.current();
+    view.comment_threads.refresh(doc, prefs);
+    let ThreadCache { list, map, .. } = &mut view.comment_threads;
     // Keep the panel's selection in step with the page's (clicks on the page, or newly added comments),
     // without disturbing an open inline editor.
     let mut selected_threads = Vec::new();
@@ -291,14 +322,15 @@ pub(crate) fn show(
     }
     // Only the lead card exposes message menus. Checking every annotation would repeatedly scan the PDF's
     // annotation list for every row, making a large comments panel quadratic even when its pages are folded.
-    if let Some(lead) = view.session.comments.panel.selected.lead
-        && let Some(thread) = list.iter_mut().find(|thread| thread.id == lead)
-    {
+    let lead_index = view.session.comments.panel.selected.lead.and_then(|id| list.iter().position(|thread| thread.id == id));
+    if let Some(lead_index) = lead_index {
+        let thread = &mut list[lead_index];
+        let id = thread.id;
         for (index, message) in thread.messages.iter_mut().enumerate() {
-            message.deletable = map.key(lead, index).is_some_and(|(page, at)| doc.annotation_deletable(page, at));
+            message.deletable = map.key(id, index).is_some_and(|(page, at)| doc.annotation_deletable(page, at));
         }
     }
-    let output = CommentsPanel::new(tl!("Comments"), &list, &mut view.session.comments.panel)
+    let output = CommentsPanel::new(tl!("Comments"), &*list, &mut view.session.comments.panel)
         .header(CommentsHeader::Hosted)
         .page_order(PageOrder::Document)
         .select_mode(SelectMode::Multi)
@@ -306,7 +338,7 @@ pub(crate) fn show(
         .read_only(!allowed)
         .now(now_seconds())
         .page_label(|page| info.pages.get(page).map_or("?", |p| p.label.as_str()).to_owned())
-        .card_rows(|thread, index| card_rows(doc, &map, thread, index))
+        .card_rows(|thread, index| card_rows(doc, map, thread, index))
         .show(ui);
     // Picking a card in the panel (even one already selected on the page) acts on the card's
     // comment, forgetting any group subordinate a page click remembered (#4358).
@@ -317,7 +349,7 @@ pub(crate) fn show(
     for e in output.edits {
         match e {
             CommentEdit::Add { text, .. } => {
-                let page = view.current().min(info.pages.len().saturating_sub(1));
+                let page = current.min(info.pages.len().saturating_sub(1));
                 if let Some(p) = info.pages.get(page) {
                     let at = p.view_to_user(p.width - NOTE_FROM_RIGHT, NOTE_FROM_TOP);
                     applied.push(Edit::AddAnnotation(lantern_pdf_engine::NewAnnotation {
@@ -411,6 +443,10 @@ pub(crate) fn show(
             }
         }
     }
+    // Keep per-frame menu permissions out of the cached list used by the next selection and header.
+    if let Some(lead_index) = lead_index {
+        list[lead_index].messages.iter_mut().for_each(|message| message.deletable = false);
+    }
     match applied.len() {
         0 | 1 => applied.pop(),
         _ => Some(Edit::Batch { label: tl!("Comments").to_string(), edits: applied }),
@@ -426,7 +462,8 @@ pub(crate) fn header(
     prefs: &CommentPrefs,
     enabled: impl Fn(&str) -> bool,
 ) -> Option<&'static str> {
-    let (list, _) = threads(doc, prefs);
+    view.comment_threads.refresh(doc, prefs);
+    let list = &view.comment_threads.list;
     let more = IconButton::new(IconSpec::svg(IconId::new("more"))).label(tl!("More options").to_string()).show(ui);
     let hide_all = if doc.comments_hidden() { tl!("Show all comments") } else { tl!("Hide all comments") };
     let rows = [
@@ -438,12 +475,12 @@ pub(crate) fn header(
         Entry::separator(),
         Entry::new("comment.flatten", tl!("Flatten comments").to_string()).enabled(enabled("comment.flatten")),
     ];
-    let command = comments_more_menu(ui, &more, &list, &mut view.session.comments.panel, &rows);
+    let command = comments_more_menu(ui, &more, list, &mut view.session.comments.panel, &rows);
     let filter = IconButton::new(IconSpec::svg(IconId::new("funnel")))
         .label(tl!("Filter comments").to_string())
         .selected(view.session.comments.panel.filter.is_active())
         .show(ui);
-    comments_filter_menu(ui, &filter, &list, &mut view.session.comments.panel);
+    comments_filter_menu(ui, &filter, list, &mut view.session.comments.panel);
     command
 }
 
@@ -478,6 +515,43 @@ mod tests {
             text_box: None,
             popup: None,
         }
+    }
+
+    #[test]
+    fn same_revision_does_not_rebuild_comment_threads() {
+        let bytes = include_bytes!("../../tests/data/form.pdf").to_vec();
+        let mut session = lantern_pdf_engine::Session::new();
+        let id = session.open_new("comments.pdf", std::sync::Arc::new(bytes)).unwrap();
+        let mut prefs = CommentPrefs::default();
+        prefs.author = "Ada".into();
+        let mut cache = ThreadCache::default();
+        let doc = session.get(id).unwrap();
+        cache.refresh(doc, &prefs);
+        cache.refresh(doc, &prefs);
+        assert_eq!(cache.rebuilds, 1);
+
+        let note = lantern_pdf_engine::NewAnnotation {
+            page: 0,
+            shape: Shape::Note { at: [20.0, 20.0], icon: NoteIcon::Comment },
+            style: prefs.style(CommentTool::Note),
+            contents: "Review this".into(),
+            author: prefs.author.clone(),
+        };
+        session.apply(id, Edit::AddAnnotation(note)).unwrap();
+        cache.refresh(session.get(id).unwrap(), &prefs);
+        assert_eq!(cache.rebuilds, 2);
+        let thread = cache.list.iter().find(|t| t.messages[0].text == "Review this").unwrap();
+        let (page, index) = cache.map.key(thread.id, 0).unwrap();
+
+        session.apply(id, Edit::MarkAnnotation { page, index, marked: true, author: prefs.author.clone() }).unwrap();
+        let doc = session.get(id).unwrap();
+        cache.refresh(doc, &prefs);
+        let marked = |cache: &ThreadCache| cache.list.iter().find(|t| t.messages[0].text == "Review this").unwrap().marked;
+        assert!(marked(&cache));
+        prefs.author = "Grace".into();
+        cache.refresh(doc, &prefs);
+        assert_eq!(cache.rebuilds, 4);
+        assert!(!marked(&cache));
     }
 
     #[test]

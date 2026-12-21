@@ -169,6 +169,8 @@ pub struct DocView {
     pub view: PageViewState,
     /// Everything the page body touches: the tools' and editors' state, the text selection, the pages placed.
     pub session: PageSession,
+    /// The Comments panel's threads and annotation keys for this document view.
+    pub(crate) comment_threads: crate::comments_panel::ThreadCache,
     /// The momentary tools (Space for the Hand, with Cmd or Alt the Zoom), held across passes by the tool host.
     pub(crate) momentary: Momentary,
     /// The navigation options `momentary` was made with: its Hand and Zoom tools keep them, so a change of the user's
@@ -606,6 +608,7 @@ impl DocView {
             from_attachment: None,
             view: PageViewState::from_defaults(&defaults),
             session: PageSession::new(info, highlight_fields),
+            comment_threads: Default::default(),
             momentary: Momentary::new(NavigationOptions::default()),
             momentary_options: NavigationOptions::default(),
             revisions: PageRevisions::default(),

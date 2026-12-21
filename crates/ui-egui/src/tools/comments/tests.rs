@@ -547,6 +547,13 @@ fn a_replace_text_group_makes_replace_text_defaults() {
         vec![annot(0, "Caret", Some("Replace"), None), annot(1, "StrikeOut", Some("StrikeOutTextEdit"), Some((0, 0))), annot(2, "Caret", None, None)];
     assert_eq!(tool_for_default(&all, &all[0], None), Some(CommentTool::ReplaceText));
     assert_eq!(tool_for_default(&all, &all[2], None), Some(CommentTool::Caret));
+
+    let mut legacy = all;
+    legacy[0].intent = None;
+    let parents = replacement_parents(&legacy);
+    assert_eq!(tool_for_default(&legacy, &legacy[0], None), Some(CommentTool::ReplaceText));
+    assert_eq!(kind_of(&legacy[0], parents.contains(&(0, 0))), AnnotationKind::ReplaceText);
+    assert_eq!(kind_of(&legacy[2], parents.contains(&(0, 2))), AnnotationKind::Caret);
 }
 
 /// The one part the page registers at the pointer is for the comment a press there would take (the same `pick_at`

@@ -13,6 +13,8 @@
 //! Everything is turned into `lantern_pdf_engine::Edit`s, queued on the view as `pending_edit` and
 //! applied by the app, so each change is one undo step.
 
+use std::collections::HashSet;
+
 use egui::{Color32, Pos2, Rect};
 use lantern_pdf_engine::{Edit, LineEnding, Markup, NewAnnotation, NoteIcon, ReviewState, Rgb, Shape, Style};
 use lantern_pdf_render::{Annotation, DocInfo, PageInfo, PageText};
@@ -504,10 +506,18 @@ pub(crate) fn tool_for_default(all: &[Annotation], a: &Annotation, endings: Opti
     }
 }
 
-/// Whether the caret `a` is the primary of a Replace Text group: a grouped strikeout with
-/// `/IT /StrikeOutTextEdit` is one of its subordinates.
+/// The parent of a grouped Replace Text strikeout (`/IT /StrikeOutTextEdit`).
+fn replacement_parent(a: &Annotation) -> Option<(usize, usize)> {
+    if a.is_group_member() && a.subtype == "StrikeOut" && a.intent.as_deref() == Some("StrikeOutTextEdit") { a.parent } else { None }
+}
+
 fn replaces_text(all: &[Annotation], a: &Annotation) -> bool {
-    all.iter().any(|s| s.is_group_member() && s.subtype == "StrikeOut" && s.intent.as_deref() == Some("StrikeOutTextEdit") && s.replies_to(a))
+    all.iter().filter_map(replacement_parent).any(|parent| parent == (a.page, a.index))
+}
+
+/// Index the parents once when classifying a batch of annotations.
+pub(crate) fn replacement_parents(all: &[Annotation]) -> HashSet<(usize, usize)> {
+    all.iter().filter_map(replacement_parent).collect()
 }
 
 fn arrow_ending(ending: LineEnding) -> bool {
