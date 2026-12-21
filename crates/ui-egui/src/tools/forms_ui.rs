@@ -619,7 +619,7 @@ fn clicked(
                 // A single-select list holding an array is written as one value even when its shown
                 // row is clicked again.
                 if picked != in_order || f.single_value_is_array {
-                    session.pending_edit = Some(list_pick_edit(form, f, picked));
+                    session.pending_edit = Some(list_pick_edit(&doc.form, f, picked));
                 }
             }
             // A list box's click runs its Mouse Up JavaScript after the pick is stored (#269).

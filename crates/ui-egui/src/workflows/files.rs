@@ -780,7 +780,7 @@ impl LanternPdfApp {
                     tl!("Split document").into(),
                     move || {
                         let written = named.into_iter().try_for_each(|(name, bytes)| {
-                            host.files().write(&dir.join(&name), &bytes, WriteIntent::SaveAs).map_err(|e| (name, e.to_string()))
+                            host.files().write(&dir.join(&name), &bytes, WriteIntent::SaveAs).map(|_| ()).map_err(|e| (name, e.to_string()))
                         });
                         Ok(written)
                     },

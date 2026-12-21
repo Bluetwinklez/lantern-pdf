@@ -583,8 +583,10 @@ impl LanternPdfApp {
                     }
                 });
                 #[cfg(target_arch = "wasm32")]
-                let size = crate::panels::byte_count(bytes.len());
-                self.notify_fmt("Downloading attachments on the web arrives with M3.10 ({size} ready)", &[("size", &size)]);
+                {
+                    let size = crate::panels::byte_count(bytes.len());
+                    self.notify_fmt("Downloading attachments on the web arrives with M3.10 ({size} ready)", &[("size", &size)]);
+                }
             }
         }
     }

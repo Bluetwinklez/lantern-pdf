@@ -455,7 +455,7 @@ impl LanternPdfApp {
             }
         }
         // Input events wake egui immediately; idle prompts only need a coarse timeout check.
-        frame::request_repaint_after(ctx, poll_seconds(pending.dialog.is_some(), pending.started.elapsed()));
+        frame::request_repaint_after(ctx, f64::from(poll_seconds(pending.dialog.is_some(), pending.started.elapsed())));
         self.script_pending = Some(pending);
     }
 }
