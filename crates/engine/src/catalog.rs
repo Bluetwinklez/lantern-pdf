@@ -125,7 +125,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
         icon: "file-pen-line",
         hue: PINK,
         badge: None,
-        availability: Planned("M7"),
+        availability: Ready,
         sections: &[
             ToolSection {
                 title: "Modify page",
@@ -242,8 +242,8 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
                     item("Oval", "circle", "comment.circle", Ready),
                     item("Line", "minus", "comment.line", Ready),
                     item("Arrow", "move-right", "comment.arrow", Ready),
-                    item("Cloud", "cloud", "comment.cloud", Planned("M5")),
-                    item("Stamp", "stamp", "comment.stamp", Planned("M5")),
+                    item("Cloud", "cloud", "comment.cloud", Ready),
+                    item("Stamp", "stamp", "comment.stamp", Ready),
                 ],
             },
             ToolSection {
@@ -280,7 +280,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
         icon: "shield-check",
         hue: BLUE,
         badge: None,
-        availability: Planned("M8"),
+        availability: Ready,
         sections: &[
             ToolSection {
                 title: "Protect",
@@ -406,7 +406,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
         icon: "printer",
         hue: PURPLE,
         badge: None,
-        availability: Planned("M11"),
+        availability: Ready,
         sections: &[ToolSection {
             title: "Print production",
             items: &[
@@ -602,6 +602,23 @@ mod tests {
             for s in g.sections {
                 for i in s.items {
                     assert!(i.command.contains('.'), "{} lacks a namespace", i.command);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_registered_command_is_planned_in_the_catalogue() {
+        // Registration indicates availability. Needs only governs when the command is enabled.
+        for group in TOOL_GROUPS {
+            for section in group.sections {
+                for item in section.items {
+                    for id in std::iter::once(item.command).chain(item.actions.iter().copied()) {
+                        if crate::commands::command(id).is_some() {
+                            assert!(!matches!(item.availability, Planned(_)), "{id} is registered but {} marks it Planned", item.label);
+                            assert!(!matches!(group.availability, Planned(_)), "{id} is registered but its group {} is Planned", group.id);
+                        }
+                    }
                 }
             }
         }

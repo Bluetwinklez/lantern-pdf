@@ -1,5 +1,6 @@
 # Where Lantern PDF falls short of Acrobat Pro
 
+> **Last reviewed:** 2026-12-21 | **Last updated:** 2026-12-21 | **Change:** recorded spreadsheet export, PDF/X screening, desktop timestamp settings, sibling tag ordering and available print production commands. Estimates unchanged.
 > **Last reviewed:** 2026-11-11 | **Last updated:** 2026-11-11 | **Change:** minor (gap 8: known residual risk for the LibreOffice sidecar, sandbox tracked in #6953; estimates unchanged)
 > **Last reviewed:** 2026-10-28 | **Last updated:** 2026-10-28 | **Change:** minor (M10, #4119 partial: Enhance scanned file cleans scanned pages in place: background removal, edge shadow removal, despeckle; estimates unchanged)
 > **Last reviewed:** 2026-10-25 · **Last updated:** 2026-10-25 · **Change:** minor (gaps 5 and 14 current state: native release Hans face via LXGW WenKai Lite; Arabic logical catalog, explicit RTL direction and mirrored stock chrome, with native/browser/IME workflows unqualified; no readiness re-estimate)
@@ -47,16 +48,16 @@ update the numbers.
 | 6 | Open-issue backlog of wrong results in shipped features | stability | 45–80 | this file |
 | 7 | OCR reads only unaccented Latin | feature | 40–75 | [file-format-parity.md](file-format-parity.md) |
 | 8 | Office export weak, Office import basic | file format | 55–100 | [file-format-parity.md](file-format-parity.md) |
-| 9 | No Preflight; PDF/A partial; PDF/X and PDF/UA absent | standards | 65–115 | [pdf-spec-parity.md](pdf-spec-parity.md) |
-| 10 | Signatures: no PKCS #11, timestamp servers or online revocation | feature, hardware | 40–70 | [pdf-spec-parity.md](pdf-spec-parity.md) |
-| 11 | Accessibility: checker only, no tagging tools | feature | 40–70 | [target-app-parity.md](target-app-parity.md) |
+| 9 | No Preflight; limited PDF/A and PDF/X checks; PDF/UA validation absent | standards | 65–115 | [pdf-spec-parity.md](pdf-spec-parity.md) |
+| 10 | Signatures: no PKCS #11 or online revocation | feature, hardware | 40–70 | [pdf-spec-parity.md](pdf-spec-parity.md) |
+| 11 | Accessibility: limited auto-tagging and reading-order editing | feature | 40–70 | [target-app-parity.md](target-app-parity.md) |
 | 12 | No measured fidelity harness against Acrobat | quality | (in 2) | [target-app-parity.md](target-app-parity.md) |
 | 13 | Performance budgets and lazy loading of very large files | performance | 25–45 | this file |
 | 14 | Arabic RTL unqualified end to end; no Hindi, Indonesian, Korean | localization | 25–45 | [localization-parity.md](localization-parity.md) |
 | 15 | Forms: JavaScript object model, actions, submit, XFA depth | feature | 40–75 | [pdf-spec-parity.md](pdf-spec-parity.md) |
 | 16 | UI precision gaps (multi-select move, rulers, accelerators, windows) | UI/UX | 30–60 | [ui-parity.md](ui-parity.md) |
 | 17 | Certificate security and other protect gaps | feature, spec | 15–30 | [pdf-spec-parity.md](pdf-spec-parity.md) |
-| 18 | Print production tools absent | feature | 25–45 | [target-app-parity.md](target-app-parity.md) |
+| 18 | Print production: Output Preview and advanced controls absent | feature | 25–45 | [target-app-parity.md](target-app-parity.md) |
 | 19 | Preferences mostly missing | UI/UX | 15–25 | [ui-parity.md](ui-parity.md) |
 | 20 | Scanners, GPU page rendering, pen pressure, Read Out Loud | hardware | 25–50 | [hardware-parity.md](hardware-parity.md) |
 | 21 | Compare: filters by Acrobat's finer kinds of change, page ranges, scanned documents | feature | 8–16 | [target-app-parity.md](target-app-parity.md) |
@@ -192,7 +193,7 @@ update the numbers.
 
 ### 8. Office export weak, Office import basic
 
-- **Missing:** Word export that keeps layout; Excel and PowerPoint export; creating PDFs from HTML,
+- **Missing:** layout-preserving document and presentation export; creating PDFs from HTML,
   web pages and PostScript; SVG/XML/EPS/PS/JPEG 2000 export. Office documents open from File ▸ Open
   through an installed LibreOffice, but Insert pages, Combine files and Create ▸ Multiple files
   don't take them yet.
@@ -202,8 +203,9 @@ update the numbers.
   broader layout fidelity remain incomplete;
   `create.from-office` partial (LibreOffice sidecar; Writer and Calc never update linked content,
   but Impress has no such setting and the process's network access isn't sandboxed);
-  `create.export-xlsx`, `create.export-pptx`,
-  `create.from-html` planned.
+  `create.export-xlsx` ships with table detection and combined or per-page worksheets.
+  `create.export-pptx` is partial (one slide per page with extracted text, images and tables).
+  `create.from-html` is planned.
 - **Known residual risk:** conversion runs the user's installed LibreOffice. Lantern PDF
   opens no connection itself. Macros are disabled, untrusted referer links are blocked,
   and Writer and Calc never update links. Impress has no link-update setting, and the
@@ -215,24 +217,28 @@ update the numbers.
   on a worker, a Create ▸ From Office command; 5–10 h) and a Word export that keeps layout (20–35 h).
 - **Estimate:** 55–100 h. **Doc:** [file-format-parity.md](file-format-parity.md).
 
-### 9. No Preflight; PDF/A partial; PDF/X and PDF/UA absent
+### 9. No Preflight; limited PDF/A and PDF/X checks; PDF/UA validation absent
 
 - **Missing:** Preflight (profiles, single checks and fixups, results tree, reports, droplets);
-  PDF/A-1, PDF/A-4 and conformance levels a/u; PDF/X verify and convert; PDF/UA-1/2 verify; PDF/E,
+  PDF/A-1, PDF/A-4 and conformance levels a/u; full PDF/X validation and conversion; PDF/UA-1/2 verify; PDF/E,
   PDF/VT; output-intent choice; transparency flattening.
-- **Evidence:** 12 Preflight features and 9 standards features planned; `optimize.pdfa-validate`,
+- **Evidence:** `optimize.pdfa-validate`,
   `optimize.pdfa-convert` partial (2b/3b structural rules; CMYK documents get no output intent).
+  `optimize.pdfx-validate` is partial (read-only screening for PDF/X-1a and PDF/X-4, covering
+  encryption, the output intent and embedded profile stream, plus transparency resources for PDF/X-1a).
   Acrobat ships hundreds of built-in Preflight profiles.
 - **Impact:** blocks print shops, archives and accessibility compliance work.
 - **Estimate:** 65–115 h. **Doc:** [pdf-spec-parity.md](pdf-spec-parity.md).
 
-### 10. Signatures: no PKCS #11, timestamp servers or online revocation
+### 10. Signatures: no PKCS #11 or online revocation
 
-- **Missing:** PKCS #11 tokens and smart cards on macOS and Linux; timestamp-server preferences;
+- **Missing:** PKCS #11 tokens and smart cards on macOS and Linux; multiple timestamp-server profiles;
   fetching OCSP/CRL online for LTV; FieldMDP and locking fields on signing; the OS trust store; EU
   Trusted Lists; signature graphics and saved appearances; compare signed version; signing in the
   browser.
-- **Evidence:** `sign.pkcs11`, `sign.timestamp-servers`, `sign.field-mdp`, `sign.os-trust`,
+- **Evidence:** `sign.document-timestamp` and `sign.timestamp-servers` are partial. The desktop
+  command uses one user-configured HTTPS endpoint and requires opt-in.
+  `sign.pkcs11`, `sign.field-mdp`, `sign.os-trust`,
   `sign.eutl` planned; `sign.pades-bt`, `sign.ltv`, `sign.ocsp-crl` partial (caller-supplied
   evidence). Users ask for Acrobat-like validation
   ([#824](upstream issue 824),
@@ -241,14 +247,15 @@ update the numbers.
 - **Impact:** government and legal users sign with tokens and need B-LT/B-LTA.
 - **Estimate:** 40–70 h; tokens need hardware to test. **Doc:** [pdf-spec-parity.md](pdf-spec-parity.md).
 
-### 11. Accessibility: only text-only automatic structure creation
+### 11. Accessibility: limited auto-tagging and reading-order editing
 
 - **Missing:** apply auto-tag proposals to marked content and a valid parent tree, tag fields
   into structure trees with unusual layouts (only a direct Document root with a direct
   ParentTree Nums array is extended),
-  visual Tags, Order and Content panels, Reading Order tool, table editor, Make Accessible action,
+  dedicated Order and Content panels, arbitrary retagging, moving tags across parents, table editor, Make Accessible action,
   Read Out Loud; full keyboard operation of Lantern PDF itself and a screen-reader audit.
-- **Evidence:** all 32 checker rules, figure alt text, tag property and sibling order edits, and
+- **Evidence:** all 32 checker rules, figure alt text, tag properties and sibling order edits in the
+  Tags panel, and
   a bounded auto-tag preview exist. Apply writes valid structure and parent-tree links for
   text-only files, tagging headings by size and weight and marking running headers and footers
   as pagination artifacts; it refuses mixed content and existing tags;
@@ -375,14 +382,11 @@ update the numbers.
   redaction, protected view, URL and attachment trust.
 - **Estimate:** 15–30 h. **Doc:** [pdf-spec-parity.md](pdf-spec-parity.md).
 
-### 18. Print production tools absent
+### 18. Print production: Output Preview and advanced controls absent
 
 - **Missing:** Output Preview, separations, total area coverage, overprint preview, ink manager,
-  colour conversion, fix hairlines, flattener preview, colour management settings;
-  print as image; PostScript output. Printer marks are in (Print production ▸ Add printer marks…).
-  colour conversion, printer marks, flattener preview, colour management settings;
-  print as image; PostScript output. Fix hairlines is in (Print production ▸ Fix hairlines…).
-- **Evidence:** 17 print-production features planned (L area).
+  flattener preview, colour management settings, print as image and PostScript output.
+- **Evidence:** Print production offers colour conversion, page boxes, printer marks and hairline fixes.
 - **Estimate:** 25–45 h (part of the L area's 30–55). **Doc:** [target-app-parity.md](target-app-parity.md).
 
 ### 19. Preferences mostly missing
