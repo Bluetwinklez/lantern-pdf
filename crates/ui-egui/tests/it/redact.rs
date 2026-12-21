@@ -364,7 +364,7 @@ fn undoing_saved_redactions_while_the_save_dialog_is_open_asks_again() {
         h.run_steps(2);
         h.get_by_label("Apply").click();
         h.run_steps(4);
-        crate::support::wait_for_edit(&mut h, "Apply redactions");
+        crate::support::wait_for_edit(h, "Apply redactions");
     };
     apply(&mut h);
     let copy = dir.join("contract_Redacted.pdf");
