@@ -117,8 +117,9 @@ impl LanternPdfApp {
 
     /// A newer copy wins over a whole-document copy still reading its pages: drops the waiting
     /// job and cancels the running one.
-    pub(crate) fn cancel_text_copies(&self) {
+    pub(crate) fn cancel_text_copies(&mut self) {
         self.text_copies.reprioritize(|_, _| None);
+        self.cancel_snapshot_copy();
     }
 
     /// Takes the whole-document copies whose pages are read and puts their text on the clipboard.
@@ -126,6 +127,10 @@ impl LanternPdfApp {
     /// (called at the end of the frame, so it sees this frame's copies).
     pub(crate) fn drain_text_copies(&mut self, ctx: &egui::Context) {
         let copied = ctx.output(|o| o.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(_) | egui::OutputCommand::CopyImage(_))));
+        if copied {
+            self.cancel_snapshot_copy();
+        }
+        self.poll_snapshots(ctx);
         let open = |views: &[crate::DocView], doc: &DocId| views.iter().any(|v| v.id == *doc);
         while let Some(done) = self.text_copies.try_recv() {
             if !copied && open(&self.views, &done.key) && !done.result.is_empty() {

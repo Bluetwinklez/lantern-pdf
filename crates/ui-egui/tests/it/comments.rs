@@ -2933,7 +2933,9 @@ fn attaching_a_file_as_a_comment() {
     let asked = files.clone();
     let mut h = harness_on_files(files, |app| app.set_option(&egui::Context::default(), "quick", "attach").unwrap());
     click_pt(&mut h, (250.0, 180.0));
-    h.run_steps(3);
+    crate::support::wait_until(&mut h, "the file attachment", |app| {
+        app.session.get(app.views[0].id).is_some_and(|doc| !doc.info.attachments.is_empty())
+    });
     assert_eq!(asked.requests().len(), 1, "the tool asks the picker once");
     std::fs::remove_dir_all(&dir).unwrap();
     let c = comments(&h);

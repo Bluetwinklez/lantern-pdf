@@ -1198,6 +1198,7 @@ fn marquee_zoom_and_snapshot() {
     // Snapshot of the text line.
     assert!(h.execute("edit.snapshot"));
     drag(&mut h, at(15.0, 175.0), at(180.0, 140.0));
+    crate::support::wait_until(&mut h, "the snapshot", |app| app.last_snapshot.is_some());
     let (w, hgt, px) = h.state().last_snapshot.clone().expect("a snapshot");
     assert!(w > 50 && hgt > 10, "{w} × {hgt}");
     assert!(px.as_chunks::<4>().0.iter().any(|p| p[0] < 100), "the text is in it");
@@ -1219,7 +1220,8 @@ fn a_snapshot_area_prints_alone_or_saves_as_an_image() {
     let at = |x: f32, y: f32| egui::pos2(r.left() + x / 200.0 * r.width(), r.top() + (300.0 - y) / 300.0 * r.height());
     assert!(h.execute("edit.snapshot"));
     drag(&mut h, at(15.0, 175.0), at(115.0, 125.0));
-    h.run_steps(2);
+    crate::support::wait_until(&mut h, "the copied area", |app| app.views[i].session.area_pick.is_some());
+    h.run_steps(1);
     let (page, area) = h.state().views[i].session.area_pick.expect("the copied area is kept");
     assert_eq!(page, 0);
     assert!(area[2] - area[0] > 90.0 && area[3] - area[1] > 40.0, "{area:?}");
@@ -1264,13 +1266,12 @@ fn a_snapshot_area_prints_alone_or_saves_as_an_image() {
 fn a_snapshot_keeps_its_resolution_when_zoomed_out() {
     let mut h = harness();
     let i = h.state().active.unwrap();
-    let ctx_h = h.ctx.clone();
     let mut sizes = Vec::new();
     for zoom in ["25", "100"] {
         h.set_option("zoom", zoom).unwrap();
         h.run_steps(2);
         // The text line of the page, as a marquee would give it.
-        sizes.push(h.state_mut().snapshot(&ctx_h, i, 0, [15.0, 125.0, 180.0, 160.0]).expect("a snapshot"));
+        sizes.push(h.snapshot(i, 0, [15.0, 125.0, 180.0, 160.0]).expect("a snapshot"));
     }
     assert_eq!(sizes[0], sizes[1], "the same pixels at either zoom");
     let (w, hgt) = sizes[0];
@@ -1283,7 +1284,7 @@ fn a_snapshot_keeps_its_resolution_when_zoomed_out() {
     for zoom in [400.0_f32, 1600.0] {
         h.set_option("zoom", &zoom.to_string()).unwrap();
         h.run_steps(2);
-        let (w, _) = h.state_mut().snapshot(&ctx_h, i, 0, [15.0, 125.0, 180.0, 160.0]).expect("a snapshot");
+        let (w, _) = h.snapshot(i, 0, [15.0, 125.0, 180.0, 160.0]).expect("a snapshot");
         let on_screen = (165.0 * zoom / 100.0 * lantern_pdf_ui_egui::canvas::PT * ppp).ceil() as u32;
         assert!(w.abs_diff(on_screen) <= 1, "{w} pixels at {zoom}%, {on_screen} on screen");
     }
@@ -1317,8 +1318,7 @@ trailer << /Root 1 0 R >>
     });
     h.run_steps(4);
     let i = h.state().active.unwrap();
-    let ctx_h = h.ctx.clone();
-    let (w, hgt) = h.state_mut().snapshot(&ctx_h, i, 0, [0.0, 0.0, 2000.0, 2000.0]).expect("a snapshot");
+    let (w, hgt) = h.snapshot(i, 0, [0.0, 0.0, 2000.0, 2000.0]).expect("a snapshot");
     assert!(w <= 4096 && hgt <= 4096 && w == hgt, "{w} × {hgt}");
     let (_, _, px) = h.state().last_snapshot.clone().expect("a snapshot");
     let at = |x: u32, y: u32| px[((y * w + x) * 4) as usize];

@@ -35,6 +35,7 @@ mod keys;
 mod links;
 #[cfg(any(target_os = "macos", test))]
 mod metal_fullscreen;
+pub(crate) mod asset_reads;
 pub(crate) mod picks;
 mod prefs;
 // Reloading a document whose file changed on disk; the web watches no files.
@@ -287,6 +288,10 @@ impl LanternPdfApp {
             space_audit_jobs: queue(&host, &wake, "lantern-pdf-space-audit"),
             optimize_jobs: queue(&host, &wake, "lantern-pdf-optimize"),
             document_jobs: queue(&host, &wake, "lantern-pdf-document-work"),
+            next_asset_read: 0,
+            snapshot_jobs: queue(&host, &wake, "lantern-pdf-snapshot-render"),
+            next_snapshot_job: 0,
+            pending_snapshot_copy: None,
             #[cfg(not(target_arch = "wasm32"))]
             split_folder_pending: false,
             compare_jobs: queue(&host, &wake, "lantern-pdf-compare"),

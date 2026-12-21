@@ -62,7 +62,7 @@ fn save_as_image_writes_this_tabs_area() {
     h.run_steps(3);
     assert_eq!(h.state().views[0].session.area_pick, Some((0, [10.0, 130.0, 150.0, 170.0])));
     h.get_by_label("Save as image…").click();
-    h.run_steps(3);
+    assert!(crate::support::step_until(&mut h, |_| file.is_file()), "the PNG is written");
     let png = std::fs::read(&file).expect("written");
     let _ = std::fs::remove_dir_all(&dir);
     // The PNG header's width and height (IHDR), then the picture itself.

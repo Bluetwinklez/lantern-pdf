@@ -7,7 +7,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use lantern::behavior::{CancelReason, Cursor, CursorIcon, DisplayOrder, ItemSource, Selection, SelectionChange};
-use lantern::host::{PickRequest, Picked};
+use lantern::host::PickRequest;
 use lantern::ui::canvas::{CanvasTool, ToolAction, ToolContext, ToolPath, ToolPointer};
 use lantern::ui::contract::{Bind, CollectionEvent, Entry, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _};
 use lantern::ui::dialog::DialogId;
@@ -345,23 +345,8 @@ impl LanternPdfApp {
         let request = PickRequest::open("stamp")
             .title(tl!("Select a file for the stamp"))
             .filter(tl!("PDF or image"), &["pdf", "png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp", "jp2", "j2k", "jpx"]);
-        self.pick_file(request, None, move |app, ctx, picked| match picked {
-            Picked::Paths(paths) => {
-                let Some(path) = paths.into_iter().next() else { return };
-                match std::fs::read(&path) {
-                    Ok(bytes) => {
-                        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        app.start_custom_stamp(ctx, name, bytes);
-                    }
-                    Err(e) => app.notify_fmt("Couldn't read {name}: {e}", &[("name", &path.display().to_string()), ("e", &e.to_string())]),
-                }
-            }
-            Picked::Contents(files) => {
-                if let Some((name, bytes)) = files.into_iter().next() {
-                    app.start_custom_stamp(ctx, name, bytes);
-                }
-            }
-            _ => {}
+        self.pick_file(request, None, |app, ctx, picked| {
+            app.read_picked_asset(ctx, picked, None, MAX_STAMP_BYTES, Self::start_custom_stamp);
         });
     }
 

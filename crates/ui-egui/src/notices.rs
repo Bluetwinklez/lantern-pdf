@@ -27,6 +27,7 @@ pub enum ProgressKey {
     Split,
     Accessibility,
     WholeEdit(crate::DocId),
+    AssetRead(u64),
     /// A print job being spooled.
     Print,
     /// Scan clean-up.
@@ -75,7 +76,9 @@ pub fn title(key: ProgressKey) -> String {
         ProgressKey::Optimize => tl!("Optimizing").to_owned(),
         ProgressKey::Compare => tl!("Comparison").to_owned(),
         ProgressKey::Export => tl!("Exporting").to_owned(),
-        ProgressKey::Action | ProgressKey::Split | ProgressKey::Accessibility | ProgressKey::WholeEdit(_) => tl!("Working").to_owned(),
+        ProgressKey::Action | ProgressKey::Split | ProgressKey::Accessibility | ProgressKey::WholeEdit(_) | ProgressKey::AssetRead(_) => {
+            tl!("Working").to_owned()
+        }
         ProgressKey::Print => tl!("Printing").to_owned(),
         ProgressKey::ScanClean => tl!("Cleaning up scans").to_owned(),
         ProgressKey::Ocr => tl!("Recognizing text").to_owned(),
@@ -222,6 +225,7 @@ fn route(app: &mut LanternPdfApp, end: &NoticeEnd) {
         | ProgressKey::Split
         | ProgressKey::Accessibility
         | ProgressKey::WholeEdit(_)
+        | ProgressKey::AssetRead(_)
         | ProgressKey::Print
         | ProgressKey::Save
         | ProgressKey::Sign

@@ -518,18 +518,16 @@ impl LanternPdfApp {
     /// Attach the file at `path` to the active document (document level: the Attachments
     /// panel, not a paper-clip comment on a page).
     pub fn attach_file(&mut self, ctx: &egui::Context, path: &std::path::Path) {
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let bytes = match std::fs::read(path) {
-            Ok(b) => b,
-            Err(e) => {
-                self.notify_fmt("Couldn't read {name}: {e}", &[("name", &name), ("e", &e.to_string())]);
-                return;
-            }
-        };
-        let mime = lantern_pdf_engine::mime_for_name(&name).map(str::to_string);
-        if self.apply_edit(ctx, lantern_pdf_engine::Edit::AddAttachment { name, bytes, description: None, mime }) {
-            self.set_right(Some(RightPanel::Attachments));
+        let target = self.pick_target(self.active_ids().map(|(_, id)| id));
+        if target.is_none() {
+            return;
         }
+        self.read_picked_asset(ctx, Picked::Paths(vec![path.to_path_buf()]), target, super::asset_reads::ASSET_BYTE_LIMIT, |app, ctx, name, bytes| {
+            let mime = lantern_pdf_engine::mime_for_name(&name).map(str::to_string);
+            if app.apply_edit(ctx, lantern_pdf_engine::Edit::AddAttachment { name, bytes, description: None, mime }) {
+                app.set_right(Some(RightPanel::Attachments));
+            }
+        });
     }
 
     /// Save an attachment to disk, or open a PDF attachment in a new tab (or go to the tab it is

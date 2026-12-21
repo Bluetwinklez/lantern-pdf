@@ -683,6 +683,10 @@ pub struct LanternPdfApp {
     pub optimize_run: Option<optimize_ui::OptimizeRun>,
     pub(crate) optimize_jobs: optimize_ui::OptimizeJobs,
     pub(crate) document_jobs: workflows::document_jobs::DocumentJobs,
+    next_asset_read: u64,
+    snapshot_jobs: Queue<u64, workflows::document_jobs::Completion>,
+    next_snapshot_job: u64,
+    pending_snapshot_copy: Option<u64>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) split_folder_pending: bool,
     /// Scan & OCR ▸ Enhance scanned file: the dialog's choices and the running clean-up.
@@ -698,9 +702,9 @@ pub struct LanternPdfApp {
     /// What copying them put on the system clipboard (see [`app::ObjectClipMark`]).
     pub(crate) object_clip_mark: app::ObjectClipMark,
     /// The last snapshot (width, height, RGBA), also put on the clipboard.
-    pub last_snapshot: Option<(u32, u32, lantern_pdf_render::Pixels)>,
-    /// What `last_snapshot` was taken of: (document, page, rectangle in page view points).
-    last_snapshot_of: Option<(DocId, usize, [f32; 4])>,
+    pub last_snapshot: Option<(u32, u32, std::sync::Arc<lantern_pdf_render::Pixels>)>,
+    /// What `last_snapshot` was taken of: (document, edit generation, page, rectangle in page view points).
+    last_snapshot_of: Option<(DocId, u64, usize, [f32; 4])>,
     /// The last image copied with Copy Image (width, height, straight RGBA), also put on the
     /// clipboard.
     pub last_copied_image: Option<(u32, u32, Vec<u8>)>,

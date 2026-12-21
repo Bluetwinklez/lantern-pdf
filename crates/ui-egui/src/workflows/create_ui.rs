@@ -236,26 +236,9 @@ impl LanternPdfApp {
             .title(title)
             .filter(tl!("Images"), &["png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp", "jp2", "j2k", "jpx"]);
         self.pick_file(request, None, move |app, ctx, picked| {
-            let images = match picked {
-                // The browser hands over the bytes with the names.
-                Picked::Contents(files) => files,
-                Picked::Paths(paths) => {
-                    let mut images = Vec::new();
-                    for f in paths {
-                        match app.host.files().read(&f) {
-                            Ok(b) => images.push((f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), b)),
-                            Err(e) => {
-                                app.notify_fmt("Couldn't read {name}: {e}", &[("name", &f.display().to_string()), ("e", &e.to_string())]);
-                                return;
-                            }
-                        }
-                    }
-                    images
-                }
-                // Save answers (a failed write, a download) never come to an open pick.
-                Picked::Cancelled | Picked::Unavailable(_) | Picked::Failed(_) | Picked::Downloaded(_) => return,
-            };
-            app.stage_image_import(ctx, images, scans);
+            app.read_picked_assets(ctx, picked, None, crate::app::asset_reads::ASSET_BYTE_LIMIT, move |app, ctx, images| {
+                app.stage_image_import(ctx, images, scans);
+            });
         });
     }
 
@@ -264,21 +247,11 @@ impl LanternPdfApp {
         self.create_from_images_with_resolution(images, lantern_pdf_engine::ImageResolution::Embedded);
     }
 
-    /// Stage selected images for the DPI chooser; no document is created until confirmed.
-    // PLAN: `apps/lantern-pdf/src/main.rs:536` must pass its `egui::Context` (the owner of that caller)
+    /// Queue reads for the DPI chooser; no document is created until confirmed.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn begin_image_import_paths(&mut self, ctx: &egui::Context, paths: &[String]) -> Result<(), String> {
-        let images = paths
-            .iter()
-            .map(|p| {
-                let path = std::path::Path::new(p);
-                let bytes = std::fs::read(path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                Ok((name, bytes))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        self.begin_image_import(ctx, images);
-        Ok(())
+    pub fn begin_image_import_paths(&mut self, ctx: &egui::Context, paths: &[String]) {
+        let picked = Picked::Paths(paths.iter().map(|path| std::path::PathBuf::from(path.as_str())).collect());
+        self.read_picked_assets(ctx, picked, None, crate::app::asset_reads::ASSET_BYTE_LIMIT, Self::begin_image_import);
     }
 
     /// Stage selected images for the DPI chooser; no document is created until confirmed.

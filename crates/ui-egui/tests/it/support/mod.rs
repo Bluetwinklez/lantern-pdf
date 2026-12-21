@@ -36,7 +36,7 @@ pub fn typed_decimal(value: f64, places: usize) -> String {
 /// not a time, and a busy runner may not have finished the work within one. Sleeps briefly between
 /// frames so the worker threads get the CPU.
 #[must_use]
-pub fn step_until(h: &mut Harness<'static, LanternPdfApp>, mut ready: impl FnMut(&mut Harness<'static, LanternPdfApp>) -> bool) -> bool {
+pub fn step_until<'a>(h: &mut Harness<'a, LanternPdfApp>, mut ready: impl FnMut(&mut Harness<'a, LanternPdfApp>) -> bool) -> bool {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         h.step();
@@ -71,7 +71,7 @@ pub fn settle_held(h: &mut Harness<'static, LanternPdfApp>, jobs: &ManualJobs) {
     assert!(settled, "pages rendered");
 }
 
-pub fn wait_until(h: &mut Harness<'static, LanternPdfApp>, what: &str, ready: impl Fn(&LanternPdfApp) -> bool) {
+pub fn wait_until(h: &mut Harness<'_, LanternPdfApp>, what: &str, ready: impl Fn(&LanternPdfApp) -> bool) {
     let held = step_until(h, |h| ready(h.state()));
     assert!(
         held,
@@ -397,7 +397,11 @@ impl AppHarness for Harness<'_, LanternPdfApp> {
 
     fn snapshot(&mut self, index: usize, page: usize, view_rect: [f32; 4]) -> Result<(u32, u32), String> {
         let ctx = self.ctx.clone();
-        self.state_mut().snapshot(&ctx, index, page, view_rect)
+        self.state_mut().last_snapshot = None;
+        self.state_mut().snapshot(&ctx, index, page, view_rect)?;
+        wait_until(self, "the snapshot render", |app| app.last_snapshot.is_some());
+        let (width, height, _) = self.state().last_snapshot.as_ref().unwrap();
+        Ok((*width, *height))
     }
 
     fn start_signing(&mut self, page: usize, rect: Option<[f64; 4]>, field: Option<String>, certify: Option<u8>) {

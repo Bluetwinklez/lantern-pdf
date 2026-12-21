@@ -83,3 +83,5 @@
 	Combining…	Combining…
 	Couldn't add files: {e}	Couldn't add files: {e}
 	Couldn't check form fields: {e}	Couldn't check form fields: {e}
+	The selection exceeds the {n} MiB size limit	The selection exceeds the {n} MiB size limit
+	The area is too large or invalid	The area is too large or invalid

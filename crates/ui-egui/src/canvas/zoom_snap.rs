@@ -129,16 +129,12 @@ impl LanternPdfApp {
     /// Finish a Snapshot drag: copy the area `view_rect` of `page`.
     pub(crate) fn finish_marquee(&mut self, ctx: &egui::Context, index: usize, done: (usize, [f32; 4])) {
         let (page, view_rect) = done;
-        // The tool outlives the tab it was chosen on.
+        // The tool can outlive the tab where it was chosen.
         if self.views.get(index).map(|v| v.id).is_some_and(|id| !self.may_copy(id)) {
             return;
         }
-        match self.snapshot(ctx, index, page, view_rect) {
-            Ok((w, h)) => {
-                self.views[index].session.area_pick = Some((page, view_rect));
-                self.notify_fmt("The selected area has been copied ({w} × {h} pixels)", &[("w", &w.to_string()), ("h", &h.to_string())])
-            }
-            Err(e) => self.notify_fmt("Couldn't take the snapshot: {e}", &[("e", &e.to_string())]),
+        if let Err(e) = self.queue_snapshot_copy(ctx, index, page, view_rect, true) {
+            self.notify_fmt("Couldn't take the snapshot: {e}", &[("e", &e)]);
         }
     }
 
@@ -201,73 +197,161 @@ impl LanternPdfApp {
         }
     }
 
-    /// Save the area `view_rect` of `page` that view `index` copied as a PNG file (asked where).
-    /// The last snapshot is used when it was taken of that area; otherwise (another tab
-    /// snapshotted since) the area is rendered again.
-    pub(crate) fn save_snapshot_image(&mut self, ctx: &egui::Context, index: usize, page: usize, view_rect: [f32; 4]) {
-        let this_area = self.views.get(index).is_some_and(|v| self.last_snapshot_of == Some((v.id, page, view_rect)));
-        let png = match self.last_snapshot.as_ref() {
-            Some((w, h, pixels)) if this_area => lantern_pdf_engine::export::encode_png(*w, *h, pixels),
-            _ => self.render_area(ctx, index, page, view_rect).and_then(|(w, h, pixels)| lantern_pdf_engine::export::encode_png(w, h, &pixels)),
-        };
-        let png = match png {
-            Ok(png) => png,
-            Err(e) => {
-                self.notify_fmt("Couldn't save the image: {e}", &[("e", &e)]);
-                return;
-            }
-        };
-        let stem = self
-            .active_ids()
-            .and_then(|(_, id)| self.session.get(id))
-            .map_or_else(String::new, |d| d.name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_string());
+    /// Save the selected area as a PNG, reusing the last copy if it is still current.
+    pub(crate) fn save_snapshot_image(&mut self, ctx: &egui::Context, index: usize, page: usize, rect: [f32; 4]) {
+        let Some(doc) = self.views.get(index).and_then(|v| self.session.get(v.id)) else { return };
+        let id = self.views[index].id;
+        let stem = doc.name.trim_end_matches(".pdf").trim_end_matches(".PDF");
         let name = format!("{stem} area.png");
-        self.pick_first(PickRequest::save("snapshot").file_name(name).filter("PNG", &["png"]), None, move |app, _, path| {
-            match lantern::atomic::atomic_write(&path, &png) {
-                Ok(()) => app.notify_fmt("Exported to {path}", &[("path", &path.display().to_string())]),
-                Err(e) => app.notify_fmt("Couldn't write {name}: {e}", &[("name", &path.display().to_string()), ("e", &e.to_string())]),
+        let cached = self.last_snapshot.as_ref().filter(|_| self.last_snapshot_of == Some((id, doc.edit_generation(), page, rect))).cloned();
+        let request = if cached.is_none() {
+            match self.area_render(ctx, index, page, rect) {
+                Ok(render) => Some(render),
+                Err(e) => {
+                    self.notify_fmt("Couldn't save the image: {e}", &[("e", &e)]);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        self.submit_snapshot_render(move || {
+            if let Some((w, h, pixels)) = cached {
+                lantern_pdf_engine::export::encode_png(w, h, &pixels)
+            } else if let Some(render) = request {
+                let (w, h, pixels) = render.render()?;
+                lantern_pdf_engine::export::encode_png(w, h, &pixels)
+            } else {
+                unreachable!("the area has pixels or a render request");
+            }
+        }, move |app, _, _, result| {
+            match result {
+                Ok(png) => {
+                    app.pick_first(PickRequest::save("snapshot").file_name(name).filter("PNG", &["png"]), None, move |app, _, path| {
+                        match lantern::atomic::atomic_write(&path, &png) {
+                            Ok(()) => app.notify_fmt("Exported to {path}", &[("path", &path.display().to_string())]),
+                            Err(e) => app.notify_fmt("Couldn't write {name}: {e}", &[("name", &path.display().to_string()), ("e", &e.to_string())]),
+                        }
+                    });
+                }
+                Err(e) => app.notify_fmt("Couldn't save the image: {e}", &[("e", &e)]),
             }
         });
     }
 
-    /// Render `view_rect` (page view points) of `page` and copy it to the clipboard (and keep it
-    /// in `last_snapshot`), at the current zoom or [`SNAPSHOT_MIN_SCALE`] if that is finer.
-    pub fn snapshot(&mut self, ctx: &egui::Context, index: usize, page: usize, view_rect: [f32; 4]) -> Result<(u32, u32), String> {
-        let (w, h, rgba) = self.render_area(ctx, index, page, view_rect)?;
-        self.clipboard.write_image(&ClipboardImage { width: w, height: h, rgba: rgba.to_vec() }).map(|_| ()).map_err(|e| e.to_string())?;
-        self.last_snapshot = Some((w, h, rgba));
-        self.last_snapshot_of = Some((self.views[index].id, page, view_rect));
-        Ok((w, h))
+    /// Queue an area to copy at the current zoom or minimum snapshot scale, subject to the size cap.
+    /// Returns the requested pixel dimensions. The clipboard and `last_snapshot` update on completion.
+    pub fn snapshot(&mut self, ctx: &egui::Context, index: usize, page: usize, rect: [f32; 4]) -> Result<(u32, u32), String> {
+        self.queue_snapshot_copy(ctx, index, page, rect, false)
     }
 
-    /// Render `view_rect` (page view points) of `page` in view `index` at its current zoom:
-    /// (width, height, premultiplied RGBA).
-    fn render_area(
-        &self,
-        ctx: &egui::Context,
-        index: usize,
-        page: usize,
-        view_rect: [f32; 4],
-    ) -> Result<(u32, u32, lantern_pdf_render::Pixels), String> {
+    fn queue_snapshot_copy(
+        &mut self, ctx: &egui::Context, index: usize, page: usize, rect: [f32; 4], keep_area: bool,
+    ) -> Result<(u32, u32), String> {
+        let id = self.views.get(index).ok_or("no document")?.id;
+        let doc = self.session.get(id).ok_or("no document")?;
+        if !doc.allows_copying() {
+            return Err(crate::copy_refused().to_string());
+        }
+        let generation = doc.edit_generation();
+        let render = self.area_render(ctx, index, page, rect)?;
+        let dimensions = (render.tile.w, render.tile.h);
+        self.cancel_text_copies();
+        let job = self.submit_snapshot_render(move || {
+            let (w, h, rgba) = render.render()?;
+            let clipboard = ClipboardImage { width: w, height: h, rgba: rgba.to_vec() };
+            Ok((clipboard, rgba))
+        }, move |app, _, job, result| {
+            if app.pending_snapshot_copy != Some(job) {
+                return;
+            }
+            app.pending_snapshot_copy = None;
+            if !app.session.get(id).is_some_and(|doc| doc.edit_generation() == generation && doc.allows_copying()) {
+                return;
+            }
+            match result.and_then(|(image, rgba)| {
+                app.clipboard.write_image(&image).map_err(|e| e.to_string())?;
+                Ok((image.width, image.height, rgba))
+            }) {
+                Ok((w, h, rgba)) => {
+                    app.last_snapshot = Some((w, h, std::sync::Arc::new(rgba)));
+                    app.last_snapshot_of = Some((id, generation, page, rect));
+                    if keep_area && app.quick_tool == crate::QuickTool::Snapshot
+                        && let Some(view) = app.views.iter_mut().find(|v| v.id == id)
+                    {
+                        view.session.area_pick = Some((page, rect));
+                    }
+                    if keep_area {
+                        app.notify_fmt("The selected area has been copied ({w} × {h} pixels)", &[("w", &w.to_string()), ("h", &h.to_string())]);
+                    }
+                }
+                Err(e) => app.notify_fmt("Couldn't take the snapshot: {e}", &[("e", &e)]),
+            }
+        });
+        self.pending_snapshot_copy = Some(job);
+        Ok(dimensions)
+    }
+
+    fn submit_snapshot_render<T: Send + 'static>(
+        &mut self,
+        work: impl FnOnce() -> Result<T, String> + Send + 'static,
+        land: impl FnOnce(&mut Self, &egui::Context, u64, Result<T, String>) + Send + 'static,
+    ) -> u64 {
+        use crate::workflows::document_jobs::Completion;
+
+        let job = self.next_snapshot_job;
+        self.next_snapshot_job = job.wrapping_add(1);
+        self.snapshot_jobs.submit(job, lantern::host::queue::Priority::VISIBLE, move |_| -> Completion {
+            let result = lantern_pdf_engine::guard(work).and_then(|result| result);
+            Box::new(move |app, ctx| land(app, ctx, job, result))
+        });
+        self.wake.wake();
+        job
+    }
+
+    pub(crate) fn cancel_snapshot_copy(&mut self) {
+        if let Some(job) = self.pending_snapshot_copy.take() {
+            self.snapshot_jobs.reprioritize(|key, priority| (*key != job).then_some(priority));
+        }
+    }
+
+    pub(crate) fn poll_snapshots(&mut self, ctx: &egui::Context) {
+        #[cfg(target_arch = "wasm32")]
+        self.snapshot_jobs.run_inline(1);
+        while let Some(done) = self.snapshot_jobs.try_recv() {
+            (done.result)(self, ctx);
+            ctx.request_repaint();
+        }
+    }
+
+    fn area_render(&self, ctx: &egui::Context, index: usize, page: usize, rect: [f32; 4]) -> Result<AreaRender, String> {
         let view = self.views.get(index).ok_or("no document")?;
         let doc = self.session.get(view.id).ok_or("no document")?;
-        let scale = snapshot_scale(view.render_scale(ctx.pixels_per_point()), view_rect[2] - view_rect[0], view_rect[3] - view_rect[1]);
-        let tile = Tile {
-            x: (view_rect[0] * scale).floor().max(0.0) as u32,
-            y: (view_rect[1] * scale).floor().max(0.0) as u32,
-            w: ((view_rect[2] - view_rect[0]) * scale).ceil().max(1.0) as u32,
-            h: ((view_rect[3] - view_rect[1]) * scale).ceil().max(1.0) as u32,
-        };
-        if (tile.w as u64) * (tile.h as u64) > 64_000_000 {
-            return Err("the area is too large at this zoom".into());
-        }
+        let (scale, tile) = snapshot_tile(view.render_scale(ctx.pixels_per_point()), rect)
+            .ok_or_else(|| tl!("The area is too large or invalid").to_string())?;
         let config = RenderConfig { password: doc.password.as_deref().map(std::sync::Arc::from), ..RenderConfig::default() };
-        let mut r = lantern_pdf_render::PageRenderer::new(doc.bytes.clone(), config);
-        let out = r.render(RenderRequest { page, kind: RequestKind::Pixels, tile: Some(tile), scale, tag: 0, preview: false });
-        if let Some(e) = out.error {
-            return Err(e);
+        Ok(AreaRender { bytes: doc.bytes.clone(), config, page, scale, tile })
+    }
+}
+
+struct AreaRender {
+    bytes: std::sync::Arc<Vec<u8>>,
+    config: RenderConfig,
+    page: usize,
+    scale: f32,
+    tile: Tile,
+}
+
+impl AreaRender {
+    fn render(self) -> Result<(u32, u32, lantern_pdf_render::Pixels), String> {
+        let mut renderer = lantern_pdf_render::PageRenderer::new(self.bytes, self.config);
+        let out = renderer.render(RenderRequest {
+            page: self.page, kind: RequestKind::Pixels, tile: Some(self.tile), scale: self.scale, tag: 0, preview: false,
+        });
+        match out.error {
+            Some(e) => Err(e),
+            None => Ok((out.width, out.height, out.rgba)),
         }
-        Ok((out.width, out.height, out.rgba))
     }
 }
 
@@ -279,10 +363,34 @@ const SNAPSHOT_MIN_SCALE: f32 = 300.0 / 72.0;
 /// and cuts a larger area short, and this leaves room for rounding up.
 const SNAPSHOT_MAX_SIDE: f32 = 4095.0;
 
+/// At most 32 MB of RGBA, before the clipboard's own copy.
+const SNAPSHOT_MAX_PIXELS: u64 = 8_000_000;
+
 /// The pixels per point to draw a `width` × `height` point area at, given the `on_screen` scale:
-/// the finer of that and the minimum, or as fine as the renderer can draw the whole area.
+/// the finer of that and the minimum, reduced to fit the whole area within the raster budget.
 fn snapshot_scale(on_screen: f32, width: f32, height: f32) -> f32 {
-    on_screen.max(SNAPSHOT_MIN_SCALE).min(SNAPSHOT_MAX_SIDE / width.max(height).max(1.0)).max(0.01)
+    // Rounding both sides up adds at most one row and one column.
+    let area_budget = SNAPSHOT_MAX_PIXELS as f64 - 2.0 * f64::from(SNAPSHOT_MAX_SIDE) - 3.0;
+    let by_area = (area_budget / (f64::from(width) * f64::from(height))).sqrt() as f32;
+    on_screen.max(SNAPSHOT_MIN_SCALE).min(400.0).min(SNAPSHOT_MAX_SIDE / width.max(height).max(1.0)).min(by_area)
+}
+
+fn snapshot_tile(on_screen: f32, rect: [f32; 4]) -> Option<(f32, Tile)> {
+    let (width, height) = (rect[2] - rect[0], rect[3] - rect[1]);
+    if !rect.iter().all(|v| v.is_finite()) || !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    let scale = snapshot_scale(on_screen, width, height);
+    if scale < 0.01 {
+        return None; // The renderer would increase the scale and crop the selection.
+    }
+    let tile = Tile {
+        x: (rect[0] * scale).floor().max(0.0) as u32,
+        y: (rect[1] * scale).floor().max(0.0) as u32,
+        w: (width * scale).ceil().max(1.0) as u32,
+        h: (height * scale).ceil().max(1.0) as u32,
+    };
+    (u64::from(tile.w) * u64::from(tile.h) <= SNAPSHOT_MAX_PIXELS).then_some((scale, tile))
 }
 
 /// The normalised bounds [u0, v0, u1, v1] of the pixels that aren't (near) white, if any.
@@ -326,6 +434,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn an_over_cap_snapshot_clamps_the_entire_selection() {
+        let (_, square) = super::snapshot_tile(32.0, [0.0, 0.0, 2000.0, 2000.0]).unwrap();
+        assert_eq!(square.w, square.h);
+        assert!(square.w < SNAPSHOT_MAX_SIDE as u32);
+        assert!(u64::from(square.w) * u64::from(square.h) <= super::SNAPSHOT_MAX_PIXELS);
+
+        let (_, strip) = super::snapshot_tile(32.0, [0.0, 0.0, 2000.0, 100.0]).unwrap();
+        assert!(strip.w.abs_diff(4095) <= 1);
+        assert!((strip.w as f32 / strip.h as f32 - 20.0).abs() < 0.1);
+    }
     #[test]
     fn ink_bounds_finds_the_marked_area() {
         let (w, h) = (10, 20);

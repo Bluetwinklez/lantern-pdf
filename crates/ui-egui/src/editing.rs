@@ -602,7 +602,7 @@ impl LanternPdfApp {
         self.run_focus_scripts(ctx, i);
         self.run_field_triggers(ctx, i);
         if let Some((at, files)) = self.views.get_mut(i).and_then(|v| v.dropped_files.take()) {
-            self.insert_dropped(ctx, files, at);
+            self.insert_dropped(files, at);
         }
         match self.views.get_mut(i).and_then(|v| v.pending_action.take()) {
             Some(crate::canvas::ViewAction::InsertFromFile) => self.insert_from_file_dialog(),

@@ -757,9 +757,7 @@ fn app_creator<'a>(
         startup_stage(startup_time, "restoring session and opening requested documents");
         let defer_layout = two_paged && !files.is_empty() && !create_images;
         if create_images {
-            if let Err(e) = app.begin_image_import_paths(&cc.egui_ctx, &files) {
-                app.notify(e);
-            }
+            app.begin_image_import_paths(&cc.egui_ctx, &files);
         } else if combine {
             app.reopen_last_files(&[]);
             app.combine_paths(&cc.egui_ctx, &files);

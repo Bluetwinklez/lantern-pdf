@@ -6,7 +6,7 @@ use lantern::host::queue::{JobQueue, Priority};
 use crate::LanternPdfApp;
 use crate::notices::{self, ProgressKey, ProgressNotice};
 
-type Completion = Box<dyn FnOnce(&mut LanternPdfApp, &egui::Context) + Send>;
+pub(crate) type Completion = Box<dyn FnOnce(&mut LanternPdfApp, &egui::Context) + Send>;
 pub(crate) type DocumentJobs = JobQueue<ProgressKey, Completion>;
 
 impl LanternPdfApp {

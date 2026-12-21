@@ -5,7 +5,7 @@
 //! is a tabbed parameter dialog the app's dialog host shows; [`edited`] maps its values back to
 //! the comment's properties.
 
-use lantern::host::{PickRequest, Picked};
+use lantern::host::PickRequest;
 use lantern::theme::Srgba;
 use lantern::ui::contract::Bind;
 use lantern::ui::dialog::DialogId;
@@ -333,23 +333,10 @@ impl LanternPdfApp {
     /// Attach file: ask for a file and attach it at `at`, on the document the pick started on.
     pub fn attach_file_comment(&mut self, page: usize, at: [f64; 2]) {
         let target = self.pick_target(self.active_ids().map(|(_, id)| id));
-        self.pick_file(PickRequest::open("attach").title(tl!("Attach a file")), target, move |app, ctx, picked| match picked {
-            Picked::Paths(paths) => {
-                let Some(p) = paths.into_iter().next() else { return };
-                match std::fs::read(&p) {
-                    Ok(data) => {
-                        app.add_attachment_comment(ctx, page, at, p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), data)
-                    }
-                    Err(e) => app.notify_fmt("Couldn't read {name}: {e}", &[("name", &p.display().to_string()), ("e", &e.to_string())]),
-                }
-            }
-
-            Picked::Contents(files) => {
-                if let Some((file, data)) = files.into_iter().next() {
-                    app.add_attachment_comment(ctx, page, at, file, data);
-                }
-            }
-            _ => {}
+        self.pick_file(PickRequest::open("attach").title(tl!("Attach a file")), target, move |app, ctx, picked| {
+            app.read_picked_asset(ctx, picked, target, crate::app::asset_reads::ASSET_BYTE_LIMIT, move |app, ctx, file, data| {
+                app.add_attachment_comment(ctx, page, at, file, data);
+            });
         });
     }
 

@@ -2187,7 +2187,7 @@ fn files_dropped_between_pages_are_inserted_there() {
     h.hover_at(gap + egui::vec2(0.0, 40.0));
     h.run_steps(2);
     drop_files(&mut h, vec![Dropped("extra.pdf", fixture(2)), Dropped("note.txt", b"a note".to_vec())]);
-    h.run_steps(4);
+    support::wait_until(&mut h, "the dropped pages", |app| app.session.get(app.views[0].id).unwrap().info.pages.len() == 6);
     assert_eq!(h.state().views.len(), 1, "dropped files are not opened as documents");
     assert_eq!(texts_of(h.state(), 0), ["Page 1", "Page 1", "Page 2", "a note", "Page 2", "Page 3"]);
     assert_eq!(picked(&h), [1, 2, 3], "the inserted pages are selected");
@@ -2201,7 +2201,7 @@ fn files_dropped_between_pages_are_inserted_there() {
     h.hover_at(last.center() + egui::vec2(last.width() * 0.4, 0.0));
     h.run_steps(2);
     drop_files(&mut h, vec![Dropped("note.txt", b"a note".to_vec())]);
-    h.run_steps(4);
+    support::wait_until(&mut h, "the dropped pages", |app| app.session.get(app.views[0].id).unwrap().info.pages.len() == 4);
     assert_eq!(texts_of(h.state(), 0), ["Page 1", "Page 2", "Page 3", "a note"]);
 }
 
@@ -2214,7 +2214,7 @@ fn files_dropped_before_the_pointer_is_known_wait_for_it() {
     assert_eq!(texts_of(h.state(), 0).len(), 2, "not placed yet");
     let gap = h.get_by_label("Insert a file before page 2").rect().center();
     h.hover_at(gap + egui::vec2(0.0, 40.0));
-    h.run_steps(3);
+    support::wait_until(&mut h, "the dropped pages", |app| app.session.get(app.views[0].id).unwrap().info.pages.len() == 3);
     assert_eq!(texts_of(h.state(), 0), ["Page 1", "a note", "Page 2"]);
 }
 
@@ -2251,7 +2251,7 @@ fn files_dropped_on_the_pages_panel_are_inserted_there() {
     h.step();
     assert_eq!(h.state().views[0].panel_gap, Some(1));
     drop_files(&mut h, vec![Dropped("extra.pdf", fixture(2)), Dropped("note.txt", b"a note".to_vec())]);
-    h.run_steps(4);
+    support::wait_until(&mut h, "the dropped pages", |app| app.session.get(app.views[0].id).unwrap().info.pages.len() == 6);
     assert_eq!(h.state().views.len(), 1, "dropped files are not opened as documents");
     assert_eq!(texts_of(h.state(), 0), ["Page 1", "Page 1", "Page 2", "a note", "Page 2", "Page 3"]);
     assert_eq!(picked(&h), [1, 2, 3], "the inserted pages are selected");
@@ -2261,7 +2261,7 @@ fn files_dropped_on_the_pages_panel_are_inserted_there() {
     h.hover_at(last.center() + egui::vec2(0.0, last.height() * 0.25));
     h.run_steps(2);
     drop_files(&mut h, vec![Dropped("note.txt", b"a note".to_vec())]);
-    h.run_steps(4);
+    support::wait_until(&mut h, "the dropped pages", |app| app.session.get(app.views[0].id).unwrap().info.pages.len() == 3);
     assert_eq!(h.state().views.len(), 1);
     assert_eq!(texts_of(h.state(), 0), ["Page 1", "Page 2", "a note"]);
 }
@@ -3123,6 +3123,7 @@ fn copying_out_of_a_document_honours_its_security() {
     assert!(copy(&mut h, &copies), "the owner may copy");
     assert!(h.execute("edit.snapshot"));
     snapshot(&mut h);
+    support::wait_until(&mut h, "the owner's snapshot", |app| app.last_snapshot.is_some());
     assert!(h.state().last_snapshot.is_some());
 }
 

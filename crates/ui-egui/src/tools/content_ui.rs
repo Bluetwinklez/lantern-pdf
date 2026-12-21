@@ -1264,19 +1264,15 @@ pub(crate) fn hint(ui: &mut egui::Ui) {
 
 impl crate::LanternPdfApp {
     /// Pick an image file for the active document, read it, and call `then` with its name and
-    /// bytes on the frame the answer arrives, and only if that document is still the active one.
+    /// bytes after the worker reads them, while the target document is still active and unchanged.
     #[cfg(not(target_arch = "wasm32"))]
-    fn pick_image(&mut self, title: &str, then: impl FnOnce(&mut Self, &egui::Context, String, Vec<u8>) + 'static) {
+    fn pick_image(&mut self, title: &str, then: impl FnOnce(&mut Self, &egui::Context, String, Vec<u8>) + Send + 'static) {
         let request = lantern::host::PickRequest::open("image")
             .title(title)
             .filter(tl!("Images"), &["png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp", "jp2", "j2k", "jpx"]);
         let target = self.pick_target(self.active_ids().map(|(_, id)| id));
-        self.pick_first(request, target, move |app: &mut Self, ctx: &egui::Context, path: std::path::PathBuf| match std::fs::read(&path) {
-            Ok(bytes) => {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                then(app, ctx, name, bytes);
-            }
-            Err(e) => app.notify_fmt("Couldn't read {name}: {e}", &[("name", &path.display().to_string()), ("e", &e.to_string())]),
+        self.pick_file(request, target, move |app, ctx, picked| {
+            app.read_picked_asset(ctx, picked, target, crate::app::asset_reads::ASSET_BYTE_LIMIT, then);
         });
     }
 
@@ -1322,8 +1318,6 @@ impl crate::LanternPdfApp {
 
     /// Copy Image: image `index` on `page`, at its own resolution, to the clipboard.
     pub fn copy_page_image(&mut self, page: usize, index: usize) -> bool {
-        // PLAN: a newer copy wins over a whole-document copy still reading its pages; `text_copies` has no
-        // cancel, so its drain (pdf-shell-w17, pdf-hub-w1) drops a finished copy older than this write.
         let Some((_, id)) = self.active_ids() else { return false };
         if !self.may_copy(id) {
             return false;
@@ -1338,6 +1332,7 @@ impl crate::LanternPdfApp {
         });
         match copied {
             Ok((w, h)) => {
+                self.cancel_text_copies();
                 self.notify_fmt("The image has been copied ({w} × {h} pixels)", &[("w", &w.to_string()), ("h", &h.to_string())]);
                 true
             }

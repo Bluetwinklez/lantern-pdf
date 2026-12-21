@@ -117,27 +117,35 @@ impl LanternPdfApp {
         }
     }
 
-    /// Inserts the pages of the dropped `files` into the active document before page `at`, and
-    /// selects them. Each file is read here (its bytes, else its path); one that can't be read is
-    /// named and skipped by [`Self::insert_each`], the rest are inserted.
-    pub(crate) fn insert_dropped(&mut self, ctx: &egui::Context, files: Vec<OsFile>, at: usize) {
-        let read: Vec<DroppedRead> = files
-            .into_iter()
-            .map(|file| {
-                let name = if file.name.is_empty() { DROPPED_NAME.to_string() } else { file.name.clone() };
-                let bytes = match (&file.bytes, &file.path) {
-                    (Some(bytes), _) => Ok(bytes.to_vec()),
-                    (None, Some(path)) => std::fs::read(path).map_err(|e| e.to_string()),
-                    (None, None) => Err("the file has no contents".to_string()),
+    /// Reads dropped files off the UI thread, then inserts the readable ones at the drop position.
+    pub(crate) fn insert_dropped(&mut self, files: Vec<OsFile>, at: usize) {
+        use super::asset_reads::{ASSET_BYTE_LIMIT, ReadError, read_capped};
+
+        let Some((_, id)) = self.active_ids() else { return };
+        let target = self.pick_target(Some(id));
+        self.submit_asset_read(target, move || {
+            let mut remaining = ASSET_BYTE_LIMIT;
+            files.into_iter().map(|file| {
+                let name = if file.name.is_empty() { DROPPED_NAME.to_string() } else { file.name };
+                let bytes = match (file.bytes, file.path) {
+                    (Some(bytes), _) if bytes.len() <= remaining => Ok(bytes.to_vec()),
+                    (Some(_), _) => Err(ReadError::TooLarge),
+                    (None, Some(path)) => read_capped(&path, remaining),
+                    (None, None) => Err(ReadError::NoContents),
                 };
-                bytes.map(|bytes| (name.clone(), bytes)).map_err(|error| (name, error))
-            })
-            .collect();
-        let Some(view) = self.active.and_then(|i| self.views.get_mut(i)) else { return };
-        view.insert_at = Some(at);
-        self.insert_each(ctx, read);
+                match bytes {
+                    Ok(bytes) => {
+                        remaining -= bytes.len();
+                        Ok((name, bytes))
+                    }
+                    Err(e) => Err((name, e)),
+                }
+            }).collect()
+        }, move |app, ctx, files| {
+            if let Some((index, _)) = app.active_ids() {
+                app.views[index].insert_at = Some(at);
+                app.insert_each(ctx, files.into_iter().map(|file| file.map_err(|(name, e)| (name, e.message(ASSET_BYTE_LIMIT)))));
+            }
+        });
     }
 }
-
-/// A dropped file read: its name and bytes, or its name and why it couldn't be read.
-type DroppedRead = Result<(String, Vec<u8>), (String, String)>;
