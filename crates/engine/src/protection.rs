@@ -13,7 +13,7 @@ const PASSWORD_IGNORED: &str = "passwords can't be empty or made only of charact
 const PASSWORDS_SAME_EFFECTIVE: &str = "the open password and the permissions password must be different (PDF readers treat these two as the same password)";
 
 /// Every sentence above.
-pub(crate) const WORDINGS: &[&str] = &[NEED_A_PASSWORD, PASSWORDS_DIFFER, PASSWORD_EMPTY, ASCII_ONLY, PASSWORD_IGNORED, PASSWORDS_SAME_EFFECTIVE];
+pub const WORDINGS: &[&str] = &[NEED_A_PASSWORD, PASSWORDS_DIFFER, PASSWORD_EMPTY, ASCII_ONLY, PASSWORD_IGNORED, PASSWORDS_SAME_EFFECTIVE];
 
 /// Document Properties ▸ Security.
 #[derive(Clone, Debug, PartialEq)]
