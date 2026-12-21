@@ -710,10 +710,13 @@ impl LanternPdfApp {
         self.notify(tl!(text).to_string());
     }
 
-    /// Notify with an error's own text. Engine and OS messages are not translated: matching their
-    /// English wording would break silently whenever it changes.
+    /// Notify with an error's own text. Engine and OS messages are not translated, except the engine
+    /// sentences it lists as wordings (`PROTECTION_WORDINGS`): those are whole sentences it shares with
+    /// this window, so a change to one changes the key with it instead of breaking silently.
     pub fn notify_error(&mut self, error: impl std::fmt::Display) {
-        self.notify(error.to_string());
+        let text = error.to_string();
+        let text = if lantern_pdf_engine::PROTECTION_WORDINGS.contains(&text.as_str()) { i18n::words(&text) } else { text };
+        self.notify(text);
     }
 
     /// Notify with a `{name}`-style template in the UI language (placeholders filled once).

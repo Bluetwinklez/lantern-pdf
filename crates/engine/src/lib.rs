@@ -173,6 +173,8 @@ pub use pictures::{MarkFile, image_dimensions};
 use pictures::{embed_image, fit_picture, mark_source, model_poster};
 use protection::unrestricted;
 pub use protection::{Changes, Printing, Protection, SecuritySummary};
+/// The sentences of the password checks, for an interface to say in its own language.
+pub use protection::WORDINGS as PROTECTION_WORDINGS;
 pub use rename::{RenameError, new_file_name, rename_target};
 pub use session::{PreparedSave, PreparedWholeEdit, RecoverySource, SaveSnapshot, Session, SplitOutput, SplitPlan, TimestampJob};
 #[cfg(not(target_arch = "wasm32"))]

@@ -473,6 +473,7 @@ fn spanish_keeps_the_holes_in_what_the_engine_says() {
         lantern_pdf_engine::sign::pdf::WORDINGS,
         lantern_pdf_engine::print::WORDINGS,
         lantern_pdf_engine::field_table::WORDINGS,
+        lantern_pdf_engine::PROTECTION_WORDINGS,
     ];
     for wording in lists.into_iter().flatten() {
         let said = tr(es, wording);
@@ -617,7 +618,7 @@ fn english_ui_strings() -> std::collections::BTreeSet<String> {
         }
     }
     lantern_pdf_engine::catalog::TOOL_CATEGORIES.iter().for_each(|category| add(category.label));
-    let engine: [&[&str]; 9] = [
+    let engine: [&[&str]; 10] = [
         lantern_pdf_engine::a11y::WORDINGS,
         lantern_pdf_engine::a11y::REPORT_WORDS,
         lantern_pdf_engine::pdfa::WORDINGS,

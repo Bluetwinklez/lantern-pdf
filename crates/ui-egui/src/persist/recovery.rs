@@ -612,6 +612,26 @@ mod idle_tests {
         }
     }
 
+    /// P44: a run that was killed leaves its instance lock behind (nothing runs the store's drop).
+    /// The next start opens the same folder anyway, still lists what the killed run saved, and the
+    /// saved copy reads back whole.
+    #[test]
+    fn a_killed_runs_leftover_lock_does_not_stop_the_next_start_from_recovering() {
+        use lantern::platform::autosave::{RecoveryMeta, RecoveryStore};
+
+        let dir = TestDir::new();
+        let folder = dir.path().join("recovery");
+        let meta = RecoveryMeta { name: "killed.pdf".into(), original: None, extension: "pdf".into(), revision: 1, protected: false };
+        let killed = RecoveryStore::open(&folder).unwrap();
+        killed.write(1, &meta, b"%PDF-1.7\n").unwrap();
+        // A killed process never drops its store, so its lock file stays where it was.
+        std::mem::forget(killed);
+        let next = RecoveryStore::open(&folder).expect("a leftover lock must not stop the folder from opening");
+        let entries = next.leftovers();
+        assert_eq!(entries.len(), 1, "the killed run's copy is offered");
+        assert_eq!(crate::open_worker::read_recovery_copy(&entries[0].path).unwrap().as_slice(), b"%PDF-1.7\n");
+    }
+
     /// Check that an edit after autosave is not written before its deadline, is written at it
     /// into the same entry, and lets the window sleep after.
     #[test]

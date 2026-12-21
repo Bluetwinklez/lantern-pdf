@@ -3,6 +3,18 @@
 
 use crate::EditError;
 
+/// The sentences a password check can say, kept whole so an interface can say each in its own language
+/// (see `lantern_pdf_engine::PROTECTION_WORDINGS`). A check's error text is exactly one of them.
+const NEED_A_PASSWORD: &str = "enter a password to open the document, a permissions password, or both";
+const PASSWORDS_DIFFER: &str = "the open password and the permissions password must be different";
+const PASSWORD_EMPTY: &str = "passwords can't be empty";
+const ASCII_ONLY: &str = "this compatibility level supports only plain ASCII passwords; use AES-256";
+const PASSWORD_IGNORED: &str = "passwords can't be empty or made only of characters that passwords ignore, such as soft hyphens";
+const PASSWORDS_SAME_EFFECTIVE: &str = "the open password and the permissions password must be different (PDF readers treat these two as the same password)";
+
+/// Every sentence above.
+pub(crate) const WORDINGS: &[&str] = &[NEED_A_PASSWORD, PASSWORDS_DIFFER, PASSWORD_EMPTY, ASCII_ONLY, PASSWORD_IGNORED, PASSWORDS_SAME_EFFECTIVE];
+
 /// Document Properties ▸ Security.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SecuritySummary {
@@ -122,17 +134,17 @@ impl Protection {
     pub(crate) fn validate(&self) -> Result<(), EditError> {
         let bad = |m: &str| Err(EditError::Protection(m.to_string()));
         match (&self.open_password, &self.permissions_password) {
-            (None, None) => return bad("enter a password to open the document, a permissions password, or both"),
-            (Some(a), Some(b)) if a == b => return bad("the open password and the permissions password must be different"),
+            (None, None) => return bad(NEED_A_PASSWORD),
+            (Some(a), Some(b)) if a == b => return bad(PASSWORDS_DIFFER),
             _ => {}
         }
         if [&self.open_password, &self.permissions_password].into_iter().flatten().any(String::is_empty) {
-            return bad("passwords can't be empty");
+            return bad(PASSWORD_EMPTY);
         }
         if self.algorithm != lantern_pdf_cos::Algorithm::Aes256
             && [&self.open_password, &self.permissions_password].into_iter().flatten().any(|p| p.chars().any(|c| !(' '..='~').contains(&c)))
         {
-            return bad("this compatibility level supports only plain ASCII passwords; use AES-256");
+            return bad(ASCII_ONLY);
         }
         // Encryption keys on a password as `effective_password` gives it (AES-256: SASLprep,
         // which drops soft hyphens and folds compatibility forms; older levels: the first 32
@@ -142,10 +154,10 @@ impl Protection {
         let (open, permissions) = (self.open_password.as_deref().map(effective), self.permissions_password.as_deref().map(effective));
         let empty = effective("");
         if open.iter().chain(&permissions).any(|p| *p == empty) {
-            return bad("passwords can't be empty or made only of characters that passwords ignore, such as soft hyphens");
+            return bad(PASSWORD_IGNORED);
         }
         if open.is_some() && open == permissions {
-            return bad("the open password and the permissions password must be different (PDF readers treat these two as the same password)");
+            return bad(PASSWORDS_SAME_EFFECTIVE);
         }
         Ok(())
     }

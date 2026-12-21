@@ -3001,6 +3001,19 @@ fn combine_source_check_says_why_a_file_cannot_be_combined() {
     assert!(matches!(crate::combine_source_check(&Arc::new(b"not a pdf".to_vec()), None), Err(crate::SourceProblem::Unreadable(_))));
 }
 
+/// Each password check says one of the listed wordings, whole, so an interface can translate it.
+#[test]
+fn password_check_sentences_are_listed_wordings() {
+    let rc4 = Protection { algorithm: lantern_pdf_cos::Algorithm::Rc4_128, ..protection(Some("pässword"), None) };
+    for p in [protection(None, None), protection(Some("same"), Some("same")), protection(Some(""), None), rc4] {
+        let said = match p.validate() {
+            Err(EditError::Protection(said)) => said,
+            other => panic!("{p:?} should be refused, got {other:?}"),
+        };
+        assert!(crate::PROTECTION_WORDINGS.contains(&said.as_str()), "{said:?} is not in PROTECTION_WORDINGS");
+    }
+}
+
 #[test]
 fn protection_is_validated_undoable_and_never_logged() {
     let (mut s, id) = session_with(1);
