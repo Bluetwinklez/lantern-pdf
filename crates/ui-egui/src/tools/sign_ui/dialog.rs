@@ -98,14 +98,15 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
         SignStep::SignAs => tl!("Sign"),
     };
 
+    let busy = app.signing_busy();
     let mut asked = Asked::default();
     let mut open = true;
     let out = {
         let LanternPdfApp { sign_draft, digital_ids, signature, .. } = &mut *app;
         let Some(draft) = sign_draft.as_mut() else { return };
         let ids: &[DigitalIdEntry] = digital_ids;
-        let extras = extra_buttons(draft, ids);
-        let ok_enabled = step != SignStep::Choose || draft.selected.is_some();
+        let extras = if busy { Vec::new() } else { extra_buttons(draft, ids) };
+        let ok_enabled = !busy && (step != SignStep::Choose || draft.selected.is_some());
         let english_note = tl!("The labels are in English: the signature's font can't draw them in this language.");
         FormDialog::new(title, Bind::bound(draft))
             .opened(Bind::bound(&mut open))
@@ -114,6 +115,13 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
             .accept_stays_open(true)
             .extra_buttons(extras)
             .show(ui, |ui, _, d| {
+                if busy {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new());
+                        ui.label(tl!("Working"));
+                    });
+                    return true;
+                }
                 match d.step {
                     SignStep::Choose => choose(ui, d, ids, &mut asked),
                     SignStep::Configure => configure(ui, d, &mut asked),
@@ -127,7 +135,9 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
         app.sign_draft = None;
         return;
     }
-    run(ui.ctx(), app, step, out.picked, asked);
+    if !busy {
+        run(ui.ctx(), app, step, out.picked, asked);
+    }
 }
 
 /// The footer buttons that follow OK and Cancel at this step.
@@ -185,19 +195,7 @@ fn run(ctx: &egui::Context, app: &mut LanternPdfApp, step: SignStep, picked: Opt
         (SignStep::Choose, Some(n)) if n == FIRST_EXTRA + 1 => {
             d.confirm_remove = removable(d, &app.digital_ids);
         }
-        (SignStep::Configure, Some(OK)) => {
-            let result = if d.new_id.create { app.create_digital_id() } else { app.import_digital_id() };
-            let Some(d) = app.sign_draft.as_mut() else { return };
-            match result {
-                Ok(i) => {
-                    d.selected = Some(i);
-                    d.step = SignStep::Choose;
-                    d.error = None;
-                    d.new_id = NewIdDraft::default();
-                }
-                Err(e) => d.error = Some(e),
-            }
-        }
+        (SignStep::Configure, Some(OK)) => app.configure_digital_id(ctx),
         (SignStep::Configure, Some(n)) if n == FIRST_EXTRA && has_ids => {
             d.new_id = NewIdDraft::default();
             d.step = SignStep::Choose;
@@ -211,15 +209,11 @@ fn run(ctx: &egui::Context, app: &mut LanternPdfApp, step: SignStep, picked: Opt
         (SignStep::SignAs, Some(OK)) => sign_now = true,
         _ => {}
     }
-    if sign_now {
-        match app.finish_signing(ctx) {
-            Ok(()) => app.sign_draft = None,
-            Err(e) => {
-                if let Some(d) = app.sign_draft.as_mut() {
-                    d.error = Some(e);
-                }
-            }
-        }
+    if sign_now
+        && let Err(e) = app.finish_signing(ctx)
+        && let Some(d) = app.sign_draft.as_mut()
+    {
+        d.error = Some(e);
     }
 }
 

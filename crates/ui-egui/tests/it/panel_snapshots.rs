@@ -198,6 +198,7 @@ fn open(p: RightPanel) -> (Harness<'static, LanternPdfApp>, &'static str) {
             h.run_steps(2);
             h.get_by_label("Start Checking").click();
             h.run_steps(3);
+            support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
             return (h, "accessibility");
         }
         RightPanel::Search => {

@@ -1465,7 +1465,7 @@ fn flattening_while_typing_flattens_the_typed_text() {
     h.event(egui::Event::Text("Flat Ada".into()));
     h.run_steps(2);
     assert!(h.execute("form.flatten"));
-    h.run_steps(2);
+    crate::support::wait_for_edit(&mut h, "Flatten form fields");
     let s = h.state();
     let doc = s.session.get(s.views[0].id).unwrap();
     assert!(doc.form.iter().all(|f| f.name != "name"), "the field is flattened");

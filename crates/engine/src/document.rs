@@ -291,6 +291,12 @@ impl Document {
         self.editor.as_ref().map(|e| a11y::check(&e.cos, options))
     }
 
+    /// Capture the object graph for an accessibility check on a worker.
+    pub fn accessibility_job(&self) -> Option<impl FnOnce(&a11y::Options) -> a11y::Report + Send + use<>> {
+        let cos = self.editor.as_ref()?.cos.clone();
+        Some(move |options: &a11y::Options| a11y::check(&cos, options))
+    }
+
     /// A script of this XFA form ran past its time limit and was abandoned, so the form's
     /// scripts no longer run in this document (reopening it runs them again). The script's
     /// error is in the JavaScript output; this is the state, for a viewer to show.

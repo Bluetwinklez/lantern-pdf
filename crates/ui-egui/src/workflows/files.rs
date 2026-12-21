@@ -9,11 +9,13 @@ use std::sync::Arc;
 use lantern::docpath::names::{is_plain_file_name, safe_file_stem};
 use lantern::host::{PickRequest, Picked, WriteIntent};
 use lantern::ui::contract::OsFile;
-use lantern_pdf_engine::{DocId, Edit, SplitBy};
+use lantern_pdf_engine::{DocId, Edit, SplitOutput};
+pub use lantern_pdf_engine::SplitPlan;
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::office_import;
 use crate::LanternPdfApp;
+use crate::notices::ProgressKey;
 
 pub(super) type InputFile = Result<(String, Vec<u8>), (String, String)>;
 
@@ -107,14 +109,6 @@ fn picker_request(purpose: FilePurpose, multiple: bool) -> PickRequest {
 pub struct PickTarget {
     doc: DocId,
     generation: Option<u64>,
-}
-
-/// What Split does once confirmed.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SplitPlan {
-    By(SplitBy),
-    Size(usize),
-    Bookmarks,
 }
 
 /// Organize ▸ Extract options.
@@ -711,32 +705,41 @@ impl LanternPdfApp {
     /// Split the active document and write the parts: into a chosen folder (desktop, written on
     /// a later frame once the user has chosen it) or as downloads (web).
     pub fn split_active(&mut self, ctx: &egui::Context, plan: &SplitPlan) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.split_folder_pending {
+            return;
+        }
+        if self.document_jobs.contains(&ProgressKey::Split) {
+            return;
+        }
         // What's typed in a form field is part of the document (#166).
         if !self.commit_form_typing(ctx) {
             return;
         }
         let Some((_, id)) = self.active_ids() else { return };
         let stem = self.session.get(id).map(|d| strip_pdf(&d.name).to_string()).unwrap_or_else(|| "document".into());
-        let (parts, titles) = match plan {
-            SplitPlan::By(by) => (self.session.split(id, by), Vec::new()),
-            SplitPlan::Size(max) => (self.session.split_by_size(id, *max), Vec::new()),
-            SplitPlan::Bookmarks => {
-                let marks = self.session.bookmark_splits(id);
-                let cuts: Vec<usize> = marks.iter().map(|m| m.0).collect();
-                (self.session.split(id, &SplitBy::Before(cuts)), marks)
-            }
-        };
-        let parts = match parts {
-            Ok(p) => p,
+        let work = match self.session.split_job(id, plan.clone()) {
+            Ok(work) => work,
             Err(e) => {
                 self.notify_fmt("Couldn't split: {e}", &[("e", &e.to_string())]);
                 return;
             }
         };
+        self.submit_document_work(
+            ProgressKey::Split,
+            tl!("Split document").into(),
+            move || work().map(|output| Self::split_names(&stem, output)).map_err(|e| e.to_string()),
+            |app, _, result| match result {
+                Ok(named) => app.write_split_files(named),
+                Err(e) => app.notify_fmt("Couldn't split: {e}", &[("e", &e)]),
+            },
+        );
+    }
+
+    fn split_names(stem: &str, SplitOutput { parts, titles }: SplitOutput) -> Vec<(String, Arc<Vec<u8>>)> {
         let safe = |t: &str| t.chars().map(|c| if c.is_alphanumeric() || " -_.,()".contains(c) { c } else { '_' }).collect::<String>();
         let mut used = std::collections::HashSet::new();
-        let named: Vec<(String, Arc<Vec<u8>>)> = parts
-            .into_iter()
+        parts.into_iter()
             .map(|(a, b, bytes)| {
                 // Bookmark splits are named after the bookmark that starts the part.
                 let title = titles.iter().find(|(p, _)| *p + 1 == a).map(|(_, t)| safe(t));
@@ -754,8 +757,43 @@ impl LanternPdfApp {
                 }
                 (unique, bytes)
             })
-            .collect();
-        self.write_files(&named, "Choose a folder for the split files");
+            .collect()
+    }
+
+    fn write_split_files(&mut self, named: Vec<(String, Arc<Vec<u8>>)>) {
+        #[cfg(target_arch = "wasm32")]
+        self.download_files(&named);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if !self.plain_file_names(&named) {
+                return;
+            }
+            self.split_folder_pending = true;
+            let request = PickRequest::folder("export.folder").title("Choose a folder for the split files");
+            self.pick_file(request, None, move |app, _, picked| {
+                app.split_folder_pending = false;
+                let Some(dir) = picked.first_path() else { return };
+                let count = named.len();
+                let folder = dir.display().to_string();
+                let host = app.host.clone();
+                app.submit_document_work(
+                    ProgressKey::Split,
+                    tl!("Split document").into(),
+                    move || {
+                        let written = named.into_iter().try_for_each(|(name, bytes)| {
+                            host.files().write(&dir.join(&name), &bytes, WriteIntent::SaveAs).map_err(|e| (name, e.to_string()))
+                        });
+                        Ok(written)
+                    },
+                    move |app, _, result| match result {
+                        Ok(Ok(())) if count == 1 => app.notify_fmt("Wrote 1 file to {dir}", &[("dir", &folder)]),
+                        Ok(Ok(())) => app.notify_fmt("Wrote {n} files to {dir}", &[("n", &count.to_string()), ("dir", &folder)]),
+                        Ok(Err((name, e))) => app.notify_fmt("Couldn't write {name}: {e}", &[("name", &name), ("e", &e)]),
+                        Err(e) => app.notify_fmt("Couldn't split: {e}", &[("e", &e)]),
+                    },
+                );
+            });
+        }
     }
 
     /// Summarize Comments: make the summary and open it as a new document.

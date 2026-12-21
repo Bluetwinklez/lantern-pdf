@@ -24,6 +24,9 @@ pub enum ProgressKey {
     Export,
     /// A long action.
     Action,
+    Split,
+    Accessibility,
+    WholeEdit(crate::DocId),
     /// A print job being spooled.
     Print,
     /// Scan clean-up.
@@ -32,6 +35,8 @@ pub enum ProgressKey {
     Ocr,
     /// A PDF save.
     Save,
+    /// Saving a signed PDF.
+    Sign,
     /// A PDF reload.
     Reload(crate::DocId),
     /// Recovery snapshots.
@@ -70,11 +75,12 @@ pub fn title(key: ProgressKey) -> String {
         ProgressKey::Optimize => tl!("Optimizing").to_owned(),
         ProgressKey::Compare => tl!("Comparison").to_owned(),
         ProgressKey::Export => tl!("Exporting").to_owned(),
-        ProgressKey::Action => tl!("Working").to_owned(),
+        ProgressKey::Action | ProgressKey::Split | ProgressKey::Accessibility | ProgressKey::WholeEdit(_) => tl!("Working").to_owned(),
         ProgressKey::Print => tl!("Printing").to_owned(),
         ProgressKey::ScanClean => tl!("Cleaning up scans").to_owned(),
         ProgressKey::Ocr => tl!("Recognizing text").to_owned(),
         ProgressKey::Save => tl!("Saving").to_owned(),
+        ProgressKey::Sign => tl!("Sign").to_owned(),
         ProgressKey::Reload(_) => tl!("Reloading").to_owned(),
         ProgressKey::Autosave => tl!("Autosaving").to_owned(),
         ProgressKey::Open => tl!("Opening").to_owned(),
@@ -213,8 +219,12 @@ fn route(app: &mut LanternPdfApp, end: &NoticeEnd) {
         ProgressKey::Export
         | ProgressKey::Compare
         | ProgressKey::Action
+        | ProgressKey::Split
+        | ProgressKey::Accessibility
+        | ProgressKey::WholeEdit(_)
         | ProgressKey::Print
         | ProgressKey::Save
+        | ProgressKey::Sign
         | ProgressKey::Reload(_)
         | ProgressKey::Autosave
         | ProgressKey::Open => {}

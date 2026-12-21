@@ -580,6 +580,7 @@ pub struct LanternPdfApp {
     pub(crate) summarize_dialog: Option<lantern::ui::dialog::DialogId>,
     /// The signing dialogs' state.
     pub sign_draft: Option<SignDraft>,
+    pub(crate) signing_jobs: sign_ui::SigningJobs,
     /// A dynamic form's preSign step, run when signing a field began: the document and its undo
     /// depth after the step. Taken back if signing ends without a signature.
     pub(crate) presign: Option<(DocId, usize)>,
@@ -681,6 +682,9 @@ pub struct LanternPdfApp {
     /// The running optimization (Optimize PDF ▸ Advanced optimization).
     pub optimize_run: Option<optimize_ui::OptimizeRun>,
     pub(crate) optimize_jobs: optimize_ui::OptimizeJobs,
+    pub(crate) document_jobs: workflows::document_jobs::DocumentJobs,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) split_folder_pending: bool,
     /// Scan & OCR ▸ Enhance scanned file: the dialog's choices and the running clean-up.
     pub scan_clean_draft: scan_clean_ui::ScanCleanDraft,
     pub scan_clean_run: Option<scan_clean_ui::ScanCleanRun>,

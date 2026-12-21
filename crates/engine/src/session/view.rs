@@ -248,7 +248,11 @@ impl Session {
             Some(editor) => lantern_pdf_organize::top_level_bookmarks(&editor.cos).into_iter().map(|b| (b.page, b.title)).collect(),
             None => doc.info.outline.iter().map(|o| (o.page, o.title.clone())).collect(),
         };
-        let mut out: Vec<(usize, String)> = top.into_iter().filter_map(|(page, title)| Some((page?, title))).collect();
+        Self::split_bookmark_points(top.into_iter())
+    }
+
+    pub(super) fn split_bookmark_points(top: impl Iterator<Item = (Option<usize>, String)>) -> Vec<(usize, String)> {
+        let mut out: Vec<(usize, String)> = top.filter_map(|(page, title)| Some((page?, title))).collect();
         out.sort_by_key(|x| x.0);
         out.dedup_by_key(|x| x.0);
         out

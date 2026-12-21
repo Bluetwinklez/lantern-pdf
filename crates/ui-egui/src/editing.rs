@@ -3,9 +3,10 @@
 //! "save changes?" prompt when closing a tab or quitting with unsaved edits.
 
 use lantern::behavior::edit_history::Step;
-use lantern_pdf_engine::Edit;
+use lantern_pdf_engine::{DocId, Edit, EditError, Session};
 
 use crate::LanternPdfApp;
+use crate::notices::ProgressKey;
 
 mod close;
 pub(crate) mod save;
@@ -165,9 +166,84 @@ fn form_edit_pages(
 }
 
 impl LanternPdfApp {
-    /// Apply an edit to the active document. Returns `true` on success; failures are shown.
+    /// Apply an edit to the active document. For a whole-document edit, `true` means it was queued.
     pub fn apply_edit(&mut self, ctx: &egui::Context, edit: Edit) -> bool {
         let Some((i, id)) = self.active_ids() else { return false };
+        if matches!(edit, Edit::ApplyRedactions { .. } | Edit::Sanitize | Edit::Flatten { .. }) {
+            return self.queue_whole_edit(i, id, edit);
+        }
+        self.apply_edit_to(ctx, i, id, edit, |session, id, edit| session.apply(id, edit.clone()))
+    }
+
+    fn queue_whole_edit(&mut self, index: usize, id: DocId, edit: Edit) -> bool {
+        let key = ProgressKey::WholeEdit(id);
+        if self.document_jobs.contains(&key) {
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.save_jobs.contains(&id) {
+            self.notify_tr("Saving");
+            return false;
+        }
+        let label = crate::i18n::edit_label(&edit.label());
+        let job = match self.session.whole_edit_job(id, edit.clone()) {
+            Ok(job) => job,
+            Err(e) => {
+                self.notify_fmt("{label} failed: {e}", &[("label", &label), ("e", &e.to_string())]);
+                return false;
+            }
+        };
+        let view_key = self.views[index].view_key();
+        let marks = match (&edit, self.session.get(id)) {
+            (Edit::ApplyRedactions { pages: None }, Some(doc)) => doc.redaction_marks(),
+            (Edit::ApplyRedactions { pages: Some(pages) }, Some(doc)) => {
+                doc.info.annotations.iter().filter(|a| a.subtype == "Redact" && pages.contains(&a.page)).count()
+            }
+            _ => 0,
+        };
+        self.submit_document_work(
+            key,
+            label,
+            move || Ok(job()),
+            move |app, ctx, result| {
+                let Some(index) = app
+                    .active_ids()
+                    .filter(|(_, active)| *active == id)
+                    .map(|(index, _)| index)
+                    .or_else(|| app.views.iter().position(|v| v.id == id && v.view_key() == view_key))
+                    .or_else(|| app.views.iter().position(|v| v.id == id))
+                else {
+                    return;
+                };
+                let result = result.map_err(EditError::Invalid).and_then(|prepared| prepared);
+                if result.is_ok() && app.views.iter().enumerate().any(|(i, view)| view.id == id && app.has_unsaved_typing(i)) {
+                    let label = crate::i18n::edit_label(&edit.label());
+                    app.notify_fmt("{label} failed: {e}", &[("label", &label), ("e", tl!("Finish typing before trying again."))]);
+                    return;
+                }
+                let redacted = matches!(edit, Edit::ApplyRedactions { .. });
+                let sanitized = matches!(edit, Edit::Sanitize);
+                if app.apply_edit_to(ctx, index, id, edit, |session, _, _| result.and_then(|p| session.commit_whole_edit(p))) {
+                    if redacted {
+                        crate::redact_ui::redactions_applied(app, id, marks);
+                    } else if sanitized {
+                        app.renew_recovery(id);
+                        app.notify_tr("Document sanitized. Save to finish: saving rewrites the whole file.");
+                    }
+                }
+            },
+        );
+        true
+    }
+
+    fn apply_edit_to(
+        &mut self,
+        ctx: &egui::Context,
+        i: usize,
+        id: DocId,
+        edit: Edit,
+        apply: impl FnOnce(&mut Session, DocId, &Edit) -> Result<(), EditError>,
+    ) -> bool {
         // Taken whatever happens to this edit, so it never carries over to another.
         let across_pages = std::mem::take(&mut self.views[i].session.marks_across_pages).filter(|_| annotated_pages(&edit).is_some());
         let label = edit.label();
@@ -213,7 +289,7 @@ impl LanternPdfApp {
             }
             _ => Vec::new(),
         };
-        match self.session.apply(id, edit.clone()) {
+        match apply(&mut self.session, id, &edit) {
             Ok(()) => {
                 let Some(doc) = self.session.get(id) else { return true };
                 let info = &doc.info;

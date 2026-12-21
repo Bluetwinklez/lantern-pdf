@@ -5,6 +5,7 @@ pub(super) mod combine_ui;
 pub(super) mod compare_ui;
 pub(super) mod create_multiple_ui;
 pub(super) mod create_ui;
+pub(super) mod document_jobs;
 pub(super) mod export_ui;
 pub(super) mod files;
 pub(crate) mod job_count;

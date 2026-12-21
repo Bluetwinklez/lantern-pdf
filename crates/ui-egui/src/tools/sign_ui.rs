@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use lantern::host::PickRequest;
 use lantern::review::{SavedSignature, SignatureImage};
 use lantern_pdf_engine::sign::{self, Appearance, AppearanceLabels, Certificate, DigitalId, Name, PrivateKey};
-use lantern_pdf_engine::{SignOptions, SignatureInfo, SignatureStatus, StatusCaptions};
+use lantern_pdf_engine::{SignatureInfo, SignatureStatus, StatusCaptions};
 
 use crate::FilePurpose;
 use crate::LanternPdfApp;
@@ -16,6 +16,7 @@ use crate::canvas::{DocView, Snapshot, SnapshotKind};
 
 pub(crate) mod cert_viewer;
 pub(crate) mod dialog;
+mod jobs;
 mod panel;
 pub(crate) mod tool;
 
@@ -23,6 +24,7 @@ pub(crate) mod tool;
 use dialog::detail_lines;
 use dialog::graphic_of;
 pub(crate) use dialog::{appearance_labels, status_captions};
+pub(crate) use jobs::SigningJobs;
 pub use panel::{CertViewer, PanelAction, certificate_pem};
 pub(crate) use panel::{banner, panel, status_tone};
 
@@ -224,6 +226,38 @@ fn save_new_id_file(dir: &std::path::Path, stem: &str, p12: &[u8]) -> std::io::R
     Err(std::io::Error::new(ErrorKind::AlreadyExists, "no free file name for the digital ID"))
 }
 
+/// Create and save a self-signed digital ID in the app data folder.
+fn create_id_file(d: &NewIdDraft, dir: Option<PathBuf>, now: i64) -> Result<(PathBuf, Certificate), String> {
+    if d.name.trim().is_empty() {
+        return Err("Enter a name.".into());
+    }
+    // The message is a catalogue key, so it spells the number out; keep the two in step.
+    const _: () = assert!(sign::pkcs12::MIN_PASSWORD_CHARS == 8);
+    if d.password.chars().count() < sign::pkcs12::MIN_PASSWORD_CHARS {
+        return Err("The password must have at least 8 characters.".into());
+    }
+    if d.password != d.confirm {
+        return Err("The passwords do not match.".into());
+    }
+    let key = match KEY_ALGORITHMS[d.key.min(KEY_ALGORITHMS.len() - 1)].1 {
+        "rsa3072" => PrivateKey::generate_rsa(3072),
+        "rsa4096" => PrivateKey::generate_rsa(4096),
+        "p256" => PrivateKey::generate_p256(),
+        _ => PrivateKey::generate_rsa(2048),
+    }
+    .map_err(|e| e.to_string())?;
+    let dn = Name::build(&d.name, &d.unit, &d.organization, &d.email, &d.country);
+    let serial = sign::keys::DigestAlg::Sha256.digest(&[d.name.as_bytes(), &now.to_be_bytes()])[..8].to_vec();
+    let cert = Certificate::self_signed(&dn, &key, sign::Time::from_unix(now), 5, &serial).map_err(|e| e.to_string())?;
+    let id = DigitalId { key, certificate: cert.clone(), chain: Vec::new(), friendly_name: Some(d.name.trim().to_string()) };
+    let p12 = sign::pkcs12::write(&id, &d.password).map_err(|e| e.to_string())?;
+    let dir = dir.ok_or("There is no folder to save the digital ID in.")?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let stem: String = d.name.trim().chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
+    let path = save_new_id_file(&dir, &stem, &p12).map_err(|e| e.to_string())?;
+    Ok((path, cert))
+}
+
 /// A Keychain identity by its `keychain:` reference.
 fn keychain_id(reference: &str) -> Result<DigitalId, String> {
     #[cfg(target_os = "macos")]
@@ -274,6 +308,9 @@ impl LanternPdfApp {
     /// Start signing: the rectangle (or field) is known; show Sign with a Digital ID, after a
     /// dynamic form's preSign scripts for the field.
     pub fn start_signing(&mut self, ctx: &egui::Context, page: usize, rect: Option<[f64; 4]>, field: Option<String>, certify: Option<u8>) {
+        if self.signing_busy() {
+            return;
+        }
         self.refresh_os_key_store_ids();
         let mut draft = SignDraft::new(page, rect, field.clone(), certify, &self.digital_ids);
         draft.graphic = match &self.sign_graphic {
@@ -313,7 +350,7 @@ impl LanternPdfApp {
     /// back. Called every frame.
     pub(crate) fn settle_presign(&mut self, ctx: &egui::Context) {
         let Some((doc, depth)) = self.presign else { return };
-        if self.picks_pending() {
+        if self.picks_pending() || self.signing_busy() {
             return;
         }
         if self.sign_draft.is_some() {
@@ -373,11 +410,15 @@ impl LanternPdfApp {
 
     /// Add a digital ID file to the list (or select it if it's there).
     pub fn add_digital_id(&mut self, path: &str, cert: &Certificate) -> usize {
-        if let Some(i) = self.digital_ids.iter().position(|e| e.path == path) {
-            self.digital_ids[i] = entry_for(path, cert);
+        self.store_digital_id(entry_for(path, cert))
+    }
+
+    fn store_digital_id(&mut self, entry: DigitalIdEntry) -> usize {
+        if let Some(i) = self.digital_ids.iter().position(|e| e.path == entry.path) {
+            self.digital_ids[i] = entry;
             return i;
         }
-        self.digital_ids.push(entry_for(path, cert));
+        self.digital_ids.push(entry);
         self.digital_ids.len() - 1
     }
 
@@ -401,174 +442,6 @@ impl LanternPdfApp {
             }
         }
         true
-    }
-
-    /// Configure New Digital ID ▸ Create: a self-signed ID saved as a .p12 next to the app data.
-    /// Returns its list index.
-    fn create_digital_id(&mut self) -> Result<usize, String> {
-        self.create_digital_id_in(id_dir())
-    }
-
-    /// [`Self::create_digital_id`], saving into `dir` (`None`: there is no folder to save in).
-    fn create_digital_id_in(&mut self, dir: Option<PathBuf>) -> Result<usize, String> {
-        let (path, cert) = {
-            let Some(d) = self.sign_draft.as_ref().map(|d| &d.new_id) else { return Err("nothing to create".into()) };
-            if d.name.trim().is_empty() {
-                return Err("Enter a name.".into());
-            }
-            // The message is a catalogue key, so it spells the number out; keep the two in step.
-            const _: () = assert!(sign::pkcs12::MIN_PASSWORD_CHARS == 8);
-            if d.password.chars().count() < sign::pkcs12::MIN_PASSWORD_CHARS {
-                return Err("The password must have at least 8 characters.".into());
-            }
-            if d.password != d.confirm {
-                return Err("The passwords do not match.".into());
-            }
-            let key = match KEY_ALGORITHMS[d.key.min(KEY_ALGORITHMS.len() - 1)].1 {
-                "rsa3072" => PrivateKey::generate_rsa(3072),
-                "rsa4096" => PrivateKey::generate_rsa(4096),
-                "p256" => PrivateKey::generate_p256(),
-                _ => PrivateKey::generate_rsa(2048),
-            }
-            .map_err(|e| e.to_string())?;
-            let now = self.session.now_secs();
-            let dn = Name::build(&d.name, &d.unit, &d.organization, &d.email, &d.country);
-            let serial = sign::keys::DigestAlg::Sha256.digest(&[d.name.as_bytes(), &now.to_be_bytes()])[..8].to_vec();
-            let cert = Certificate::self_signed(&dn, &key, sign::Time::from_unix(now), 5, &serial).map_err(|e| e.to_string())?;
-            let id = DigitalId { key, certificate: cert.clone(), chain: Vec::new(), friendly_name: Some(d.name.trim().to_string()) };
-            let p12 = sign::pkcs12::write(&id, &d.password).map_err(|e| e.to_string())?;
-            let dir = dir.ok_or("There is no folder to save the digital ID in.")?;
-            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let stem: String = d.name.trim().chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
-            let path = save_new_id_file(&dir, &stem, &p12).map_err(|e| e.to_string())?;
-            (path, cert)
-        };
-        Ok(self.add_digital_id(&path.to_string_lossy(), &cert))
-    }
-
-    /// Configure New Digital ID ▸ Use a Digital ID from a file.
-    fn import_digital_id(&mut self) -> Result<usize, String> {
-        let (file, cert) = {
-            let Some(d) = self.sign_draft.as_ref().map(|d| &d.new_id) else { return Err("nothing to import".into()) };
-            let bytes = std::fs::read(&d.file).map_err(|e| format!("{}: {e}", d.file))?;
-            let id = sign::pkcs12::open(&bytes, &d.file_password).map_err(|e| match e {
-                sign::SignError::WrongPassword => "The password is incorrect.".to_string(),
-                e => e.to_string(),
-            })?;
-            (d.file.clone(), id.certificate)
-        };
-        Ok(self.add_digital_id(&file, &cert))
-    }
-
-    /// Sign as …: open the ID, sign, save the signed file (Save As), and show it.
-    fn finish_signing(&mut self, ctx: &egui::Context) -> Result<(), String> {
-        // What's typed in a form field is signed with the document (#166). A rejected value keeps
-        // the dialog open; the notice says why.
-        if !self.commit_form_typing(ctx) {
-            return Err(String::new());
-        }
-        let Some((_, doc_id)) = self.active_ids() else { return Err("no document".into()) };
-        let d = self.sign_draft.as_ref().ok_or("nothing to sign")?;
-        let entry = d.selected.and_then(|i| self.digital_ids.get(i)).filter(|e| e.unusable.is_none()).cloned().ok_or("Choose a digital ID.")?;
-        let id = if entry.path.starts_with("keychain:") {
-            keychain_id(&entry.path)?
-        } else if entry.path.starts_with("windows:") {
-            windows_id(&entry.path)?
-        } else {
-            let bytes = std::fs::read(&entry.path).map_err(|e| format!("{}: {e}", entry.path))?;
-            sign::pkcs12::open(&bytes, &d.password).map_err(|e| match e {
-                sign::SignError::WrongPassword => "The password is incorrect.".to_string(),
-                e => e.to_string(),
-            })?
-        };
-        let some = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
-        // Only a visible signature shows its graphic.
-        let graphic = match self.graphic_sig(&d.graphic) {
-            Some(saved) if d.rect.is_some() || d.field.is_some() => {
-                Some(crate::fill_sign::graphic(&saved).ok_or("The saved signature has nothing to draw.")?)
-            }
-            _ => None,
-        };
-        let choice = d.graphic.clone();
-        let opts = SignOptions {
-            field: d.field.clone(),
-            page: d.page,
-            rect: d.rect,
-            reason: some(&d.reason),
-            location: some(&d.location),
-            certify: d.certify,
-            appearance: d.appearance.clone(),
-            // The labels the preview shows: in the interface language, or all in English.
-            appearance_labels: appearance_labels(crate::i18n::current()).0,
-            graphic,
-            ..SignOptions::default()
-        };
-        // Signing saves, as in Acrobat: choose where (a cancelled save cancels signing). The
-        // document is signed once the user has chosen.
-        let name = self.session.get(doc_id).map(|d| d.name.clone()).unwrap_or_default();
-        let folder = self.session.get(doc_id).and_then(|d| d.path.clone());
-        let stem = name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_string();
-        let sign_and_save = move |app: &mut Self, ctx: &egui::Context, path: PathBuf| -> Result<(), String> {
-            // Sign what was typed while the save panel was open, too (#166); a refused value
-            // has said why already.
-            if !app.commit_typing_in(ctx, doc_id) {
-                return Err(String::new());
-            }
-            // The form's preSign step (run when signing began) is signed with it; if signing fails
-            // the step stays pending, and is taken back if signing ends without a signature.
-            let field = opts.field.clone();
-            let pending = app.presign.take();
-            let signed = match app.session.sign(doc_id, &id, opts) {
-                Ok(s) => s,
-                Err(e) => {
-                    app.presign = pending;
-                    return Err(e.to_string());
-                }
-            };
-            if let Err(e) = lantern::atomic::atomic_write(&path, signed.as_slice()) {
-                // Not saved, so not signed: the preSign step stays pending as well.
-                app.presign = pending;
-                return Err(format!("Could not save: {e}"));
-            }
-            // Our own write is not a change on disk to reload (#431).
-            #[cfg(not(target_arch = "wasm32"))]
-            app.watch.known_now(doc_id, &path);
-            app.session.mark_signed(doc_id, signed, Some(path.to_string_lossy().into_owned())).map_err(|e| e.to_string())?;
-            // Then its postSign scripts; what they change is a change after signing, to save.
-            // What they say shows once signing is done, after the notice that it was saved.
-            // The file is signed and saved by now: a postSign step that fails is said, not a failure.
-            let after = field.as_deref().and_then(|f| app.session.run_sign_event(doc_id, f, lantern_pdf_engine::js::SignEvent::After).err());
-            let said = app.session.take_js_output(doc_id);
-            #[cfg(target_os = "macos")]
-            crate::macos_association::repair(&path);
-            app.sign_graphic = choice;
-            if let Some(view) = app.views.iter_mut().find(|v| v.id == doc_id) {
-                view.invalidate_content();
-            }
-            app.set_right(Some(crate::RightPanel::Signatures));
-            app.notify_fmt("Signed and saved to {path}", &[("path", &path.display().to_string())]);
-            app.handle_js(ctx, doc_id, said);
-            if let Some(e) = after {
-                app.notify_fmt("Signed and saved, but the form's postSign script couldn't finish: {e}", &[("e", &e.to_string())]);
-            }
-            Ok(())
-        };
-        // The signature's page, rectangle and field refer to the document as it is now:
-        // the pick is dropped (with a notice) if it is edited or switched away from
-        // meanwhile. An error after the pick arrives as a notice.
-        let mut request = PickRequest::save(FilePurpose::SignedCopy.key()).file_name(format!("{stem}_signed.pdf")).filter("PDF", &["pdf"]);
-        if let Some(parent) = folder.as_deref().and_then(|p| std::path::Path::new(p).parent()) {
-            request = request.default_directory(parent);
-        }
-        let target = self.pick_target(Some(doc_id));
-        self.pick_first(request, target, move |app: &mut Self, ctx: &egui::Context, path: PathBuf| {
-            if let Err(e) = sign_and_save(app, ctx, path)
-                && !e.is_empty()
-            {
-                app.notify(e);
-            }
-        });
-        Ok(())
     }
 
     /// The saved signature or image `g` stands for (`None`: the name).
@@ -757,17 +630,14 @@ mod tests {
     /// Create a digital ID named "Grace Hopper" in `dir`, as Configure New Digital ID ▸ Create
     /// does. Returns where it was saved.
     fn create_in(dir: &std::path::Path) -> Result<PathBuf, String> {
-        let mut app = LanternPdfApp::for_unit_tests();
-        let mut draft = SignDraft::new(0, None, None, None, &[]);
         // P-256 keeps the test fast.
         let key = KEY_ALGORITHMS.iter().position(|k| k.1 == "p256").unwrap();
-        draft.new_id.name = "Grace Hopper".into();
-        draft.new_id.key = key;
-        draft.new_id.password = "secret12".into();
-        draft.new_id.confirm = "secret12".into();
-        app.sign_draft = Some(draft);
-        let i = app.create_digital_id_in(Some(dir.to_path_buf()))?;
-        Ok(PathBuf::from(&app.digital_ids[i].path))
+        let mut draft = NewIdDraft::default();
+        draft.name = "Grace Hopper".into();
+        draft.key = key;
+        draft.password = "secret12".into();
+        draft.confirm = "secret12".into();
+        create_id_file(&draft, Some(dir.to_path_buf()), lantern_pdf_engine::Session::new().now_secs()).map(|(path, _)| path)
     }
 
     #[test]
@@ -879,6 +749,8 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = scratch();
         let saved = create_in(&dir).unwrap();
+        let legacy = saved.with_extension("pfx");
+        std::fs::rename(saved, &legacy).unwrap();
         let mode = std::fs::metadata(&saved).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0, "the private key is not readable by others: {mode:o}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1064,35 +936,72 @@ mod tests {
         h.run_steps(2);
         assert!(!h.state().modal_open());
         assert!(h.state().sign_draft.is_none(), "sign_draft must be cleared when the sign dialog is dismissed");
+    }
 
-        // Importing a digital ID file and signing work by borrowing the draft in place.
+    #[test]
+    fn sign_request_waits_for_workers_and_applies_written_result() {
+        use std::sync::Arc;
+
+        use lantern::host::{AppInfo, Host, ManualJobs, Picked, ScriptedFiles, Wake};
+
         let dir = scratch();
         let saved = create_in(&dir).unwrap();
         let out_pdf = dir.join("signed.pdf");
-        let files = std::sync::Arc::new(lantern::host::ScriptedFiles::answering([lantern::host::Picked::Paths(vec![out_pdf.clone()])]));
-        let host = lantern::host::Host::builder(lantern::host::AppInfo { id: "lantern-pdf", name: "Lantern PDF", version: "0" }).files(files).build();
-        let (intake, _) = lantern::platform::open::FileIntake::new(lantern::host::Wake::none());
+        let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![out_pdf.clone()])]));
+        let jobs = Arc::new(ManualJobs::new());
+        let host = Host::builder(AppInfo { id: "lantern-pdf", name: "Lantern PDF", version: "0" }).files(files).jobs(jobs.clone()).build();
+        let (intake, _) = lantern::platform::open::FileIntake::new(Wake::none());
         let clipboard = lantern::platform::clipboard::Clipboard::new(lantern::platform::clipboard::EventClipboard::new(|| 0, |_| Ok(0)));
-        let watch = lantern::platform::watch::FileWatch::new(lantern::host::Wake::none()).inline();
-        let services = crate::AppServices::new(lantern::host::Wake::none(), clipboard, None, None, intake, watch);
-        let mut import_app = LanternPdfApp::with_host(std::sync::Arc::new(host), services);
+        let watch = lantern::platform::watch::FileWatch::new(Wake::none()).inline();
+        let services = crate::AppServices::new(Wake::none(), clipboard, None, None, intake, watch);
+        let mut app = LanternPdfApp::with_host(Arc::new(host), services);
+        let ctx = egui::Context::default();
         let mut import_draft = SignDraft::new(0, None, None, None, &[]);
         import_draft.new_id.create = false;
-        import_draft.new_id.file = saved.to_string_lossy().into_owned();
+        import_draft.new_id.file = legacy.to_string_lossy().into_owned();
         import_draft.new_id.file_password = "secret12".into();
-        import_app.sign_draft = Some(import_draft);
-        assert_eq!(import_app.import_digital_id(), Ok(0));
-        assert_eq!(import_app.digital_ids[0].name, "Grace Hopper");
+        app.sign_draft = Some(import_draft);
+        app.configure_digital_id(&ctx);
+        assert!(app.signing_busy());
+        assert!(app.digital_ids.is_empty());
+        jobs.run_all();
+        app.poll_signing_jobs(&ctx);
+        assert_eq!(app.digital_ids[0].name, "Grace Hopper");
+        assert_eq!(app.sign_draft.as_ref().unwrap().selected, Some(0));
 
         let bytes = lantern_pdf_engine::Session::new().create_blank(200.0, 200.0, 1).unwrap();
-        import_app.open_bytes(&egui::Context::default(), "unsigned.pdf", None, bytes.as_ref().clone()).unwrap();
-        let mut sign_draft = SignDraft::new(0, None, None, None, &import_app.digital_ids);
+        app.open_bytes(&ctx, "unsigned.pdf", None, bytes.as_ref().clone()).unwrap();
+        let doc = app.views[0].id;
+        let mut sign_draft = SignDraft::new(0, None, None, None, &app.digital_ids);
         sign_draft.step = SignStep::SignAs;
         sign_draft.password = "secret12".into();
-        import_app.sign_draft = Some(sign_draft);
-        assert_eq!(import_app.finish_signing(&egui::Context::default()), Ok(()));
-        import_app.process_picks(&egui::Context::default());
+        app.sign_draft = Some(sign_draft);
+        assert_eq!(app.finish_signing(&ctx), Ok(()));
+        app.poll_signing_jobs(&ctx);
+        assert!(app.signing_busy(), "the signing request returned while the identity was still queued");
+        assert!(!app.picks_pending());
+        assert!(!app.session.get(doc).unwrap().is_signed());
+
+        jobs.run_all();
+        app.poll_signing_jobs(&ctx);
+        assert!(app.picks_pending());
+        app.process_picks(&ctx);
+        assert!(app.signing_busy());
+
+        jobs.run_all();
+        app.poll_signing_jobs(&ctx);
+        assert!(app.signing_busy(), "writing waits for the worker too");
+        assert!(!out_pdf.exists());
+        assert!(!app.session.get(doc).unwrap().is_signed());
+
+        jobs.run_all();
         assert!(out_pdf.exists());
+        assert!(!app.session.get(doc).unwrap().is_signed(), "only the frame adopts the result");
+        app.poll_signing_jobs(&ctx);
+        assert!(!app.signing_busy());
+        let document = app.session.get(doc).unwrap();
+        assert!(document.is_signed());
+        assert_eq!(document.path.as_deref(), out_pdf.to_str());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

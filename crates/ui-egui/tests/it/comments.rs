@@ -2331,6 +2331,7 @@ fn flatten_from_the_panel_menu_row() {
     h.run_steps(2);
     h.get_by_label("Flatten comments").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Flatten comments");
     assert!(comments(&h).is_empty(), "the panel's menu flattens the comments into the page");
     undo(&mut h);
     h.run_steps(3);
@@ -5425,6 +5426,9 @@ fn comment_menu_rows_follow_permissions_and_run_their_action() {
         }
         h.get_by_role_and_label(Role::MenuItem, label).click();
         h.run_steps(4);
+        if matches!(does, Does::Flattens) {
+            crate::support::wait_for_edit(&mut h, "Flatten comments");
+        }
         match does {
             Does::Marks => assert!(comments(&h).iter().any(|a| a.state.as_deref() == Some("Marked")), "{what}"),
             Does::OpensProperties => {

@@ -5,6 +5,19 @@ use super::{
     print_layer_states, print_raster, set_default_layer_state, source_kind, writable, write_full,
 };
 
+/// How to divide a PDF into parts.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SplitPlan {
+    By(lantern_pdf_organize::SplitBy),
+    Size(usize),
+    Bookmarks,
+}
+
+pub struct SplitOutput {
+    pub parts: Vec<SplitPart>,
+    pub titles: Vec<(usize, String)>,
+}
+
 /// Why printer's marks were refused for a print that goes as pictures.
 const MARKS_AS_PICTURES: &str = "printer marks print with the pages as they are, not as pictures: leave out as_image and app-managed colour (a document that allows only low-resolution printing always prints as pictures)";
 
@@ -544,7 +557,10 @@ impl Session {
 
     /// Split the document into several new PDFs.
     pub fn split(&self, id: DocId, by: &lantern_pdf_organize::SplitBy) -> Result<Vec<SplitPart>, EditError> {
-        let src = self.cos(id)?;
+        self.split_cos(self.cos(id)?, by)
+    }
+
+    fn split_cos(&self, src: &lantern_pdf_cos::Document, by: &lantern_pdf_organize::SplitBy) -> Result<Vec<SplitPart>, EditError> {
         if src.permissions().is_some_and(|p| !p.extract_pages()) {
             return Err(EditError::NotPermitted("splitting the document"));
         }
@@ -562,7 +578,10 @@ impl Session {
     /// order while their size (as single-page files, an over-estimate because shared fonts and
     /// images count once per part) fits; a page larger than the limit is a part of its own.
     pub fn split_by_size(&self, id: DocId, max_bytes: usize) -> Result<Vec<SplitPart>, EditError> {
-        let src = self.cos(id)?;
+        self.split_cos_by_size(self.cos(id)?, max_bytes)
+    }
+
+    fn split_cos_by_size(&self, src: &lantern_pdf_cos::Document, max_bytes: usize) -> Result<Vec<SplitPart>, EditError> {
         if src.permissions().is_some_and(|p| !p.extract_pages()) {
             return Err(EditError::NotPermitted("splitting the document"));
         }
@@ -577,7 +596,28 @@ impl Session {
             }
             used += size;
         }
-        self.split(id, &lantern_pdf_organize::SplitBy::Before(cuts))
+        self.split_cos(src, &lantern_pdf_organize::SplitBy::Before(cuts))
+    }
+
+    /// Split a snapshot, including reading the bookmark tree and validating each output file.
+    pub fn split_job(&self, id: DocId, plan: SplitPlan) -> Result<impl FnOnce() -> Result<SplitOutput, EditError> + Send + use<>, EditError> {
+        let src = self.cos(id)?.clone();
+        let output = self.output_session_factory();
+        Ok(move || {
+            let session = output();
+            let mut titles = Vec::new();
+            let parts = match plan {
+                SplitPlan::By(by) => session.split_cos(&src, &by),
+                SplitPlan::Size(max) => session.split_cos_by_size(&src, max),
+                SplitPlan::Bookmarks => {
+                    let top = lantern_pdf_organize::top_level_bookmarks(&src).into_iter().map(|b| (b.page, b.title));
+                    titles = Self::split_bookmark_points(top);
+                    let cuts = titles.iter().map(|(p, _)| *p).collect();
+                    session.split_cos(&src, &lantern_pdf_organize::SplitBy::Before(cuts))
+                }
+            }?;
+            Ok(SplitOutput { parts, titles })
+        })
     }
 
     fn cos(&self, id: DocId) -> Result<&lantern_pdf_cos::Document, EditError> {

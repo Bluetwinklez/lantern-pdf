@@ -123,7 +123,123 @@ fn sync_script_history(doc: &Document, previous: &lantern_pdf_cos::Document, res
     }
 }
 
+/// A whole-document edit and its refreshed view data, ready to install on the owning thread.
+pub struct PreparedWholeEdit {
+    document: Document,
+    base_generation: u64,
+    js_off: bool,
+}
+
 impl Session {
+    /// Prepare a standalone full edit on a detached working copy. Keep the live script realm
+    /// and the document visible while the worker edits, verifies, writes and inspects its copy.
+    pub fn whole_edit_job(
+        &self,
+        id: DocId,
+        edit: Edit,
+    ) -> Result<impl FnOnce() -> Result<PreparedWholeEdit, EditError> + Send + use<>, EditError> {
+        if !matches!(edit, Edit::ApplyRedactions { .. } | Edit::Sanitize | Edit::Flatten { .. }) {
+            return Err(EditError::Invalid("expected a whole-document edit".into()));
+        }
+        let doc = self.get(id).ok_or(EditError::NoDocument)?;
+        let editor = doc.editor.clone().ok_or_else(|| EditError::ReadOnly(doc.read_only_reason.clone().unwrap_or_default()))?;
+        let base_generation = doc.generation;
+        let js_off = self.js_off;
+        let config = doc.config.clone();
+        let snapshot = Document {
+            id,
+            name: doc.name.clone(),
+            path: None,
+            bytes: doc.bytes.clone(),
+            display: doc.display.clone(),
+            info: doc.info.clone(),
+            renderer: RenderPool::new_inline(Arc::new(Vec::new()), config.clone()),
+            password: doc.password.clone(),
+            dirty: doc.dirty,
+            generation: base_generation,
+            read_only_reason: None,
+            form: doc.form.clone(),
+            marker_scan: OnceLock::new(),
+            links: OnceLock::new(),
+            signatures: doc.signatures.clone(),
+            trust: doc.trust.clone(),
+            captions: doc.captions.clone(),
+            sig_cache: doc.sig_cache.clone(),
+            editor: Some(editor),
+            config,
+            js_output: Default::default(),
+            js_runtime: Default::default(),
+            js_zoom: doc.js_zoom,
+            js_page: doc.js_page,
+            live: Default::default(),
+            xfa: doc.xfa.clone(),
+            xfa_template: doc.xfa_template.clone(),
+            xfa_scripts_off: doc.xfa_scripts_off,
+            xfa_exited: Default::default(),
+            fonts_stale: doc.fonts_stale,
+            xfa_warnings: doc.xfa_warnings.clone(),
+            edit_notices: Vec::new(),
+        };
+        let mut worker = Self {
+            docs: vec![snapshot],
+            clock: self.clock,
+            utc_offset: self.utc_offset,
+            js_off,
+            field_highlight: self.field_highlight,
+            xfa_time_scale: self.xfa_time_scale,
+            ..Self::default()
+        };
+        Ok(move || {
+            guard(|| worker.apply(id, edit)).map_err(EditError::Invalid)??;
+            let document = worker.docs.pop().ok_or(EditError::NoDocument)?;
+            Ok(PreparedWholeEdit { document, base_generation, js_off })
+        })
+    }
+
+    /// Adopt an edit only if its source is still current, preserving live view and script state.
+    pub fn commit_whole_edit(&mut self, prepared: PreparedWholeEdit) -> Result<(), EditError> {
+        let PreparedWholeEdit { document: next, base_generation, js_off } = prepared;
+        let scripts_changed = self.js_off != js_off;
+        let doc = self.doc_mut(next.id)?;
+        if doc.generation != base_generation
+            || scripts_changed
+            || !Arc::ptr_eq(&doc.trust, &next.trust)
+            || !Arc::ptr_eq(&doc.captions, &next.captions)
+            || !Arc::ptr_eq(&doc.config.layers, &next.config.layers)
+        {
+            return Err(EditError::Invalid("the document changed while the edit was running; try again".into()));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if doc.js_runtime.lock().map_err(|_| EditError::Invalid("script runtime unavailable".into()))?.is_pending() {
+            js::replace_runtime(&mut doc.js_runtime);
+        }
+        doc.editor = next.editor;
+        doc.config = next.config;
+        doc.password = next.password;
+        doc.bytes = next.bytes;
+        doc.display = next.display;
+        doc.renderer = next.renderer;
+        doc.info = next.info;
+        doc.form = next.form;
+        doc.signatures = next.signatures;
+        doc.marker_scan = next.marker_scan;
+        doc.links = next.links;
+        doc.fonts_stale = next.fonts_stale;
+        doc.dirty = next.dirty;
+        doc.generation = next.generation;
+        doc.edit_notices = next.edit_notices;
+        doc.xfa = next.xfa;
+        doc.xfa_template = next.xfa_template;
+        doc.xfa_scripts_off |= next.xfa_scripts_off;
+        doc.xfa_exited = next.xfa_exited;
+        doc.xfa_warnings = next.xfa_warnings;
+        doc.js_output.append(next.js_output);
+        if let Ok(mut runtime) = doc.js_runtime.lock() {
+            runtime.sync_field_ids(doc.form.iter().map(|f| crate::js::field_object_id(f.obj)));
+        }
+        Ok(())
+    }
+
     /// Apply an edit. On success the previous state is undoable and the view data is refreshed.
     pub fn apply(&mut self, id: DocId, edit: Edit) -> Result<(), EditError> {
         self.apply_reporting(id, edit).map(|_| ())

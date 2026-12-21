@@ -286,6 +286,9 @@ impl LanternPdfApp {
             action_jobs: queue(&host, &wake, "lantern-pdf-actions"),
             space_audit_jobs: queue(&host, &wake, "lantern-pdf-space-audit"),
             optimize_jobs: queue(&host, &wake, "lantern-pdf-optimize"),
+            document_jobs: queue(&host, &wake, "lantern-pdf-document-work"),
+            #[cfg(not(target_arch = "wasm32"))]
+            split_folder_pending: false,
             compare_jobs: queue(&host, &wake, "lantern-pdf-compare"),
             scan_cleans: queue(&host, &wake, "lantern-pdf-scan-clean"),
             export_jobs: queue(&host, &wake, "lantern-pdf-export"),
@@ -460,6 +463,7 @@ impl LanternPdfApp {
             summary_sort: Default::default(),
             summarize_dialog: None,
             sign_draft: None,
+            signing_jobs: Default::default(),
             presign: None,
             digital_ids: Vec::new(),
             sig_open: Default::default(),
@@ -902,10 +906,12 @@ impl LanternPdfApp {
         self.auto_ocr_scanned_page(ctx);
         self.poll_ocr(ctx);
         self.poll_optimize();
+        self.poll_document_work(ctx);
         self.poll_compare(ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_combine_reads();
         self.poll_combine_jobs(ctx);
+        self.poll_signing_jobs(ctx);
         self.poll_scan_clean();
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_timestamp(ctx);

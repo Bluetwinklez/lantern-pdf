@@ -105,6 +105,7 @@ fn checking_fixing_skipping_and_reporting() {
     h.get_by_label("Document title is showing in title bar");
     h.get_by_label("Start Checking").click();
     h.run_steps(3);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert!(h.state().dialogs.is_empty());
     assert_eq!(crate::support::right(h.state()), Some(RightPanel::Accessibility));
     h.get_by_label("Document (3 issues)");
@@ -114,6 +115,7 @@ fn checking_fixing_skipping_and_reporting() {
     right_click(&mut h, "Title - Failed");
     h.get_by_label("Fix").click();
     h.run_steps(3);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert_eq!(status(&h, Rule::Title), Status::Passed);
     assert_eq!(h.state().a11y.previous.as_ref().unwrap().1.result(Rule::Title).unwrap().status, Status::Failed);
     assert!(!h.state().dialogs.is_empty(), "Document Properties opens to edit the title");
@@ -129,6 +131,7 @@ fn checking_fixing_skipping_and_reporting() {
     h.run_steps(2);
     h.get_by_label("Check again").click();
     h.run_steps(3);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert_eq!(status(&h, Rule::TaggedPdf), Status::Skipped);
     h.get_by_label("Document (1 issue)");
     // Explain shows why the rule matters; findings list the problems.
@@ -177,6 +180,7 @@ fn a_rule_skipped_in_one_document_is_not_skipped_in_another() {
     };
     assert!(h.execute("a11y.check"));
     h.run_steps(3);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert!(h.state().dialogs.is_empty(), "no options dialog while it is turned off");
     right_click(&mut h, "Tagged PDF - Failed");
     h.get_by_label("Skip Rule").click();
@@ -187,6 +191,7 @@ fn a_rule_skipped_in_one_document_is_not_skipped_in_another() {
     h.run_steps(2);
     assert!(h.execute("a11y.check"));
     h.run_steps(3);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert!(h.state().dialogs.is_empty());
     assert_eq!(tagged(&h), (Status::Failed, 2), "b.pdf's own result");
     // Starting again from the options dialog forgets b.pdf's skips, not a.pdf's.
@@ -200,12 +205,14 @@ fn a_rule_skipped_in_one_document_is_not_skipped_in_another() {
     assert!(!h.state().dialogs.is_empty(), "the options dialog opens");
     h.get_by_label("Start Checking").click();
     h.run_steps(3);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert_eq!(tagged(&h), (Status::Failed, 2));
 
     h.state_mut().active = Some(0);
     h.run_steps(2);
     h.state_mut().run_accessibility_check();
     h.run_steps(2);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert_eq!(tagged(&h), (Status::Skipped, 0), "a.pdf keeps its skip");
 }
 
@@ -222,6 +229,7 @@ fn checker_summary_does_not_hide_manual_review() {
     });
     h.run_steps(3);
     h.state_mut().run_accessibility_check();
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     let report = &mut h.state_mut().a11y.report.as_mut().unwrap().1;
     for result in &mut report.results {
         result.status = Status::Passed;
@@ -256,6 +264,7 @@ fn a_saved_page_range_past_the_document_still_checks_its_pages() {
     (o.show_dialog, o.all_pages, o.from, o.to) = (false, false, 2, 2);
     assert!(h.execute("a11y.check"));
     h.run_steps(2);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert_eq!(status(&h, Rule::TaggedContent), Status::Failed);
     assert_eq!(h.state().a11y.options.as_ref().and_then(|o| o.pages.clone()), Some(vec![0]));
 }
@@ -318,6 +327,7 @@ fn checker_shows_a_figure_finding_on_its_page() {
     h.run_steps(4);
     h.state_mut().run_accessibility_check();
     h.run_steps(3);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     // The rule opens as a user opens a tree row: select it, then Right.
     h.get_by_label("Figures alternate text - Failed").click();
     h.key_press(egui::Key::ArrowRight);
@@ -474,6 +484,7 @@ fn checker_finding_opens_its_structure_tag() {
     });
     h.run_steps(4);
     h.state_mut().run_accessibility_check();
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     h.state_mut().a11y.expanded.insert(Rule::FiguresAltText);
     h.run_steps(3);
     let finding = h.state().a11y.report.as_ref().unwrap().1.result(Rule::FiguresAltText).unwrap().findings[0].clone();
@@ -507,6 +518,7 @@ fn finding_untagged_content_shows_the_focused_accessibility_results() {
     h.run_steps(3);
     assert!(h.execute("a11y.find_untagged"));
     h.run_steps(2);
+    crate::support::wait_until(&mut h, "the accessibility check", |app| app.a11y.checking.is_none());
     assert_eq!(crate::support::right(h.state()), Some(RightPanel::Accessibility));
     let report = &h.state().a11y.report.as_ref().unwrap().1;
     let active: Vec<Rule> = report.results.iter().filter(|result| result.status != Status::Skipped).map(|result| result.rule).collect();

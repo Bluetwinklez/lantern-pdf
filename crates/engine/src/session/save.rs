@@ -30,6 +30,15 @@ pub struct PreparedSave {
 }
 
 impl SaveSnapshot {
+    /// Sign and reopen this snapshot on a worker, ready for the session to adopt after writing.
+    pub fn prepare_signature(self, id: &lantern_pdf_sign::DigitalId, opts: SignOptions) -> Result<PreparedSave, EditError> {
+        let (cos, saved, _, keys) = self.editor.ok_or_else(|| EditError::ReadOnly(self.read_only_reason.unwrap_or_default()))?;
+        let bytes = sign_bytes(&cos, id, &opts)?;
+        let reopened = reopen_save(&bytes, &keys)?;
+        let preserves_objects = bytes.starts_with(saved.as_slice()) || bytes.starts_with(cos.bytes().as_slice());
+        Ok(PreparedSave { stamp: self.stamp, path: self.path, bytes, reopened: Some(reopened), keys: Some(keys), preserves_objects })
+    }
+
     pub fn prepare(self, full: bool) -> Result<PreparedSave, EditError> {
         if full && self.signed {
             return Err(EditError::Signed);
@@ -476,9 +485,7 @@ impl Session {
         if opts.date.is_empty() {
             opts.date = self.signing_date();
         }
-        // A typed Password-field value is not signed into the file (#3926), as it isn't saved.
-        let cos = drawn_for_first_signature(writable(&editor.cos)?);
-        Ok(Arc::new(lantern_pdf_sign::sign(&cos, id, &opts)?))
+        sign_bytes(&editor.cos, id, &opts)
     }
 
     /// [`Session::sign`], embedding an RFC 3161 signature timestamp (PAdES B-T) produced by
@@ -531,6 +538,16 @@ impl Session {
     /// and the edit history before signing is dropped (signing can't be undone).
     pub fn mark_signed(&mut self, id: DocId, bytes: Arc<Vec<u8>>, path: Option<String>) -> Result<(), EditError> {
         self.mark_saved(id, bytes, path)?;
+        self.clear_signature_history(id)
+    }
+
+    /// Adopt a signed file prepared by a worker once its write has completed.
+    pub fn mark_prepared_signed(&mut self, id: DocId, prepared: PreparedSave, path: String) -> Result<(), EditError> {
+        self.mark_prepared_saved(id, prepared, Some(path))?;
+        self.clear_signature_history(id)
+    }
+
+    fn clear_signature_history(&mut self, id: DocId) -> Result<(), EditError> {
         let doc = self.doc_mut(id)?;
         if let Some(e) = doc.editor.as_mut() {
             e.undo.clear();
@@ -538,6 +555,12 @@ impl Session {
         }
         Ok(())
     }
+}
+
+fn sign_bytes(cos: &CosDocument, id: &lantern_pdf_sign::DigitalId, opts: &SignOptions) -> Result<Arc<Vec<u8>>, EditError> {
+    // A typed Password-field value is not signed into the file (#3926), as it isn't saved.
+    let cos = drawn_for_first_signature(writable(cos)?);
+    Ok(Arc::new(lantern_pdf_sign::sign(&cos, id, opts)?))
 }
 
 fn incremental_bytes(

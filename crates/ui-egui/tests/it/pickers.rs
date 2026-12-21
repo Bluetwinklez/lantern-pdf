@@ -1125,6 +1125,7 @@ fn files_written_from_an_attachment_tab_stay_inside_the_chosen_folder() {
         assert_eq!(h.state().views.len(), 2, "{name}: the attachment opens as a tab");
         let ctx_h = h.ctx.clone();
         h.state_mut().split_active(&ctx_h, &lantern_pdf_ui_egui::SplitPlan::By(lantern_pdf_engine::SplitBy::PageCount(1)));
+        h.steps(1);
         h.answer(Picked::Paths(vec![out.clone()]));
         let written = files_written(&h);
         assert_eq!(written.len(), 2, "{name}: two split parts, got {written:?}");

@@ -21,7 +21,9 @@ use crate::{
 };
 
 mod editing;
+pub use editing::PreparedWholeEdit;
 mod files;
+pub use files::{SplitOutput, SplitPlan};
 mod save;
 pub use save::{PreparedSave, RecoverySource, SaveSnapshot, TimestampJob};
 mod view;

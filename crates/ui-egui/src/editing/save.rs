@@ -723,6 +723,10 @@ impl LanternPdfApp {
     }
 
     fn begin_document_save(&mut self, ctx: &egui::Context, id: DocId, target: SaveTarget, dest: Option<&str>) -> Option<(String, bool)> {
+        if self.document_jobs.contains(&crate::notices::ProgressKey::WholeEdit(id)) {
+            self.notify_tr("Working");
+            return None;
+        }
         // Save As answers on a later pass: commit what was typed meanwhile, too (#166), even if
         // another tab is active by then.
         if !self.commit_typing_in(ctx, id) || !self.flatten_fill_sign_for_save(ctx, id) {

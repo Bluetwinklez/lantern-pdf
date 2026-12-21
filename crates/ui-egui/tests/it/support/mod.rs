@@ -82,6 +82,10 @@ pub fn wait_until(h: &mut Harness<'static, LanternPdfApp>, what: &str, ready: im
     );
 }
 
+pub fn wait_for_edit(h: &mut Harness<'static, LanternPdfApp>, label: &str) {
+    wait_until(h, label, |app| app.active_ids().and_then(|(_, id)| app.session.get(id)).and_then(|doc| doc.can_undo()) == Some(label));
+}
+
 /// Fire `command` as a menu row does, through the board, and run a frame. For a command with
 /// parameters (`window.document`), pass a `CommandRef` with them.
 pub fn fire_menu(h: &mut Harness<'static, LanternPdfApp>, command: impl Into<CommandRef>) {

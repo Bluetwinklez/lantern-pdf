@@ -284,14 +284,14 @@ impl LanternPdfApp {
     }
 }
 
-/// The Apply redactions prompt was confirmed: apply every mark, count the step for the
-/// `_Redacted` save rules, and say what the removed text left behind.
+/// The Apply redactions prompt was confirmed: queue the edit for every mark.
 pub(crate) fn finish_apply(ctx: &egui::Context, app: &mut LanternPdfApp) {
-    let marks = app.active_ids().and_then(|(_, id)| app.session.get(id)).map_or(0, |d| d.redaction_marks());
-    if !app.apply_edit(ctx, Edit::ApplyRedactions { pages: None }) {
-        return;
-    }
-    if let Some(view) = app.active.and_then(|i| app.views.get_mut(i)) {
+    app.apply_edit(ctx, Edit::ApplyRedactions { pages: None });
+}
+
+/// Count the committed step for the `_Redacted` save rules and say what the edit left behind.
+pub(crate) fn redactions_applied(app: &mut LanternPdfApp, doc_id: lantern_pdf_engine::DocId, marks: usize) {
+    for view in app.views.iter_mut().filter(|view| view.id == doc_id) {
         let delivered_undone = view.redactions_applied < view.redactions_downloaded;
         view.redactions_applied = view.redactions_applied.saturating_add(1);
         // A new step clears the redo history, so the undone saved steps can't come back.
@@ -300,9 +300,7 @@ pub(crate) fn finish_apply(ctx: &egui::Context, app: &mut LanternPdfApp) {
             view.saved_redactions_cut_off = true;
         }
     }
-    if let Some((_, id)) = app.active_ids() {
-        app.renew_recovery(id);
-    }
+    app.renew_recovery(doc_id);
     let applied = if marks == 1 {
         tl!("Applied 1 redaction mark. Save to remove the content from the file.").to_string()
     } else {
@@ -311,7 +309,7 @@ pub(crate) fn finish_apply(ctx: &egui::Context, app: &mut LanternPdfApp) {
     // Where the removed text is still held that applying leaves as it is, and what
     // became of a PDF/A or PDF/UA claim in the document XMP it removed: said in the
     // same notification, so neither can replace the first sentence.
-    let doc = app.active_ids().and_then(|(_, id)| app.session.get(id));
+    let doc = app.session.get(doc_id);
     let left = doc.and_then(|d| d.redaction_elsewhere()).and_then(|e| still_holding_note(&e));
     let id = doc.and_then(|d| d.redaction_identification()).and_then(|id| identification_note(&id));
     let message = [Some(applied), left, id].into_iter().flatten().collect::<Vec<_>>().join(" ");
@@ -320,12 +318,7 @@ pub(crate) fn finish_apply(ctx: &egui::Context, app: &mut LanternPdfApp) {
 
 /// The Sanitize prompt was confirmed: remove every kind of hidden information.
 pub(crate) fn finish_sanitize(ctx: &egui::Context, app: &mut LanternPdfApp) {
-    if app.apply_edit(ctx, Edit::Sanitize) {
-        if let Some((_, id)) = app.active_ids() {
-            app.renew_recovery(id);
-        }
-        app.notify_tr("Document sanitized. Save to finish: saving rewrites the whole file.");
-    }
+    app.apply_edit(ctx, Edit::Sanitize);
 }
 
 /// The sentence telling the user where the removed text is still held that applying redactions

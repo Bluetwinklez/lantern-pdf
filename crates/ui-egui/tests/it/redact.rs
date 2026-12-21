@@ -105,6 +105,7 @@ fn marking_applying_and_clearing() {
     h.get_by_label("Apply");
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     let s = h.state();
     let doc = s.session.get(s.views[0].id).unwrap();
     assert_eq!((doc.redaction_marks(), doc.can_undo()), (0, Some("Apply redactions")));
@@ -134,6 +135,7 @@ fn saving_after_applying_redactions_asks_where() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     assert_eq!(marks(&h), 0);
     assert_eq!(h.state().views[0].redactions_applied, 1);
     let copy = dir.join("contract_Redacted.pdf");
@@ -171,6 +173,7 @@ fn undoing_saved_redactions_does_not_save_over_the_redacted_copy() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     let copy = dir.join("contract_Redacted.pdf");
     pick(&files, &copy);
     let ctx_h = h.ctx.clone();
@@ -224,6 +227,7 @@ fn redoing_a_new_apply_after_undoing_saved_redactions_still_asks_where() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     let copy = dir.join("contract_Redacted.pdf");
     pick(&files, &copy);
     let ctx_h = h.ctx.clone();
@@ -237,6 +241,7 @@ fn redoing_a_new_apply_after_undoing_saved_redactions_still_asks_where() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     h.execute("edit.undo");
     h.run_steps(3);
     let view = &h.state().views[0];
@@ -274,6 +279,7 @@ fn undoing_delivered_redactions_asks_where() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     // The state a web save leaves: the step is delivered and stays counted.
     h.state_mut().views[0].redactions_downloaded = 1;
     h.execute("edit.undo");
@@ -295,6 +301,7 @@ fn undoing_delivered_redactions_asks_where() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     assert!(h.state().views[0].saved_redactions_cut_off);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -327,6 +334,7 @@ fn delivered_redactions_save_in_place() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     // The state a web save leaves: the step is delivered and stays counted.
     h.state_mut().views[0].redactions_downloaded = 1;
     let ctx_h = h.ctx.clone();
@@ -356,6 +364,7 @@ fn undoing_saved_redactions_while_the_save_dialog_is_open_asks_again() {
         h.run_steps(2);
         h.get_by_label("Apply").click();
         h.run_steps(4);
+        crate::support::wait_for_edit(&mut h, "Apply redactions");
     };
     apply(&mut h);
     let copy = dir.join("contract_Redacted.pdf");
@@ -406,6 +415,7 @@ fn undoing_apply_redactions_while_the_save_dialog_is_open_asks_again() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     let copy = dir.join("contract_Redacted.pdf");
     let ctx_h = h.ctx.clone();
     assert!(!h.state_mut().save_active(&ctx_h, SaveTarget::InPlace));
@@ -451,6 +461,7 @@ fn undoing_apply_redactions_saves_in_place_again() {
         h.run_steps(2);
         h.get_by_label("Apply").click();
         h.run_steps(4);
+        crate::support::wait_for_edit(&mut h, "Apply redactions");
     }
     assert_eq!(h.state().views[0].redactions_applied, 2);
     h.execute("edit.undo");
@@ -502,6 +513,7 @@ fn reverting_after_apply_redactions_saves_in_place_again() {
     h.run_steps(2);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     assert_eq!(h.state().views[0].redactions_applied, 1);
     assert!(h.execute("file.revert"));
     h.run_steps(2);
@@ -727,6 +739,7 @@ fn removing_hidden_information_and_sanitizing() {
     h.run_steps(2);
     h.get_by_label("Sanitize").click();
     h.run_steps(3);
+    crate::support::wait_for_edit(&mut h, "Sanitize document");
     let s = h.state();
     assert_eq!(s.session.get(s.views[0].id).unwrap().can_undo(), Some("Sanitize document"));
 }
@@ -786,6 +799,7 @@ fn applying_says_where_the_removed_text_is_still_held() {
     h.run_steps(3);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     assert_eq!(marks(&h), 0);
     let toast = latest_notice(&h);
     assert_eq!(
@@ -842,6 +856,7 @@ fn applying_says_the_pdfa_identification_was_written_back() {
     h.run_steps(3);
     h.get_by_label("Apply").click();
     h.run_steps(4);
+    crate::support::wait_for_edit(&mut h, "Apply redactions");
     assert_eq!(marks(&h), 0);
     let toast = latest_notice(&h);
     assert_eq!(

@@ -29,6 +29,7 @@ use lantern_pdf_engine::DocId;
 use lantern_pdf_engine::a11y::{Category, Figure, Options, Report, Rule, Status};
 
 use crate::{LanternPdfApp, PropsTab, RightPanel};
+use crate::notices::ProgressKey;
 
 /// The options dialog's settings (kept for the session, like Acrobat's).
 #[derive(Clone, Debug, PartialEq)]
@@ -64,6 +65,8 @@ impl Default for A11yOptions {
 #[derive(Clone, Debug, Default)]
 pub struct A11yState {
     pub report: Option<(DocId, Report)>,
+    pub checking: Option<DocId>,
+    save_when_checked: bool,
     /// The prior check of the same document with the same checker options.
     pub previous: Option<(DocId, Report)>,
     pub options: Option<Options>,
@@ -335,6 +338,10 @@ fn summary(report: &Report) -> String {
 
 /// The Accessibility Checker panel.
 pub(crate) fn panel(ui: &mut Ui, state: &mut A11yState, doc: DocId) -> Option<PanelAction> {
+    if state.checking == Some(doc) {
+        Text::new(tl!("Checking…")).shade(Shade::Muted).show(ui);
+        return None;
+    }
     let A11yState { report, previous, collapsed, expanded, explain, menu, .. } = state;
     let mut action = None;
     let Some((_, report)) = report.as_ref().filter(|(d, _)| *d == doc) else {
@@ -492,18 +499,15 @@ pub(crate) fn panel(ui: &mut Ui, state: &mut A11yState, doc: DocId) -> Option<Pa
 impl LanternPdfApp {
     /// Prepare for accessibility ▸ Find untagged content.
     pub(crate) fn find_untagged_content(&mut self) {
-        let Some((_, id)) = self.active_ids() else { return };
-        let Some(doc) = self.session.get(id) else { return };
         let options = Options { rules: [Rule::TaggedContent, Rule::TaggedAnnotations, Rule::TaggedFormFields].into_iter().collect(), pages: None };
-        let Some(report) = doc.accessibility_check(&options) else {
-            self.notify_tr("This document can't be checked: it couldn't be read for editing");
-            return;
-        };
+        self.queue_accessibility_check(options, true, false);
+    }
+
+    fn finish_untagged_check(&mut self, id: DocId, options: Options, report: Report) {
         let failed = report.count(Status::Failed);
         self.a11y.previous = None;
         self.a11y.options = Some(options);
         self.a11y.report = Some((id, report));
-        self.set_right(Some(RightPanel::Accessibility));
         self.notify(if failed == 0 {
             tl!("No untagged content was found.").to_string()
         } else {
@@ -523,6 +527,10 @@ impl LanternPdfApp {
 
     /// Run the full check with the current options and show the results.
     pub fn run_accessibility_check(&mut self) {
+        self.queue_full_accessibility_check(self.a11y_options.create_report);
+    }
+
+    fn queue_full_accessibility_check(&mut self, save: bool) {
         let Some((_, id)) = self.active_ids() else { return };
         let Some(doc) = self.session.get(id) else { return };
         let o = &self.a11y_options;
@@ -531,12 +539,60 @@ impl LanternPdfApp {
         let to = o.to.clamp(1, doc.info.pages.len().max(1));
         let from = o.from.clamp(1, to);
         let options = Options { rules: o.rules.clone(), pages: (!o.all_pages).then(|| (from - 1..to).collect()) };
-        let Some(report) = doc.accessibility_check(&options) else {
+        self.queue_accessibility_check(options, false, save);
+    }
+
+    fn queue_accessibility_check(&mut self, options: Options, untagged: bool, save: bool) {
+        let Some((_, id)) = self.active_ids() else { return };
+        if self.a11y.checking.is_some() {
+            self.notify_tr("Checking…");
+            return;
+        }
+        let Some(doc) = self.session.get(id) else { return };
+        let generation = doc.edit_generation();
+        let Some(job) = doc.accessibility_job() else {
             self.notify_tr("This document can't be checked: it couldn't be read for editing");
             return;
         };
+        self.a11y.checking = Some(id);
+        self.a11y.save_when_checked = save;
+        self.set_right(Some(RightPanel::Accessibility));
+        self.submit_document_work(
+            ProgressKey::Accessibility,
+            tl!("Checking…").into(),
+            move || {
+                let report = job(&options);
+                Ok((options, report))
+            },
+            move |app, _, result| {
+                app.a11y.checking = None;
+                let save = std::mem::take(&mut app.a11y.save_when_checked);
+                let Some(doc) = app.session.get(id) else { return };
+                if doc.edit_generation() != generation {
+                    app.notify_tr("The document changed during the accessibility check. Check again.");
+                    return;
+                }
+                let (options, report) = match result {
+                    Ok(result) => result,
+                    Err(e) => {
+                        app.notify_fmt("That didn't work: an internal error stopped it ({m}).", &[("m", &e)]);
+                        return;
+                    }
+                };
+                if untagged {
+                    app.finish_untagged_check(id, options, report);
+                } else {
+                    app.finish_full_accessibility_check(id, options, report);
+                }
+                if save {
+                    app.write_accessibility_report(id);
+                }
+            },
+        );
+    }
+
+    fn finish_full_accessibility_check(&mut self, id: DocId, options: Options, mut report: Report) {
         // Rules skipped by hand stay skipped when checking again.
-        let mut report = report;
         for r in report.results.iter_mut().filter(|r| self.a11y_skipped.contains(&(id, r.rule))) {
             r.status = Status::Skipped;
             r.findings.clear();
@@ -548,7 +604,6 @@ impl LanternPdfApp {
             if self.a11y.options.as_ref() == Some(&options) { self.a11y.report.take().filter(|(prior_id, _)| *prior_id == id) } else { None };
         self.a11y.options = Some(options);
         self.a11y.report = Some((id, report));
-        self.set_right(Some(RightPanel::Accessibility));
         self.notify(if failed == 0 && manual == 0 && skipped == 0 {
             tl!("The checker found no problems in this document.").to_string()
         } else if failed == 1 {
@@ -563,19 +618,21 @@ impl LanternPdfApp {
         } else {
             format!("{}: {skipped}", tl!("Skipped"))
         });
-        if self.a11y_options.create_report {
-            self.show_accessibility_report();
-        }
     }
 
     /// Save the accessibility report (HTML) for the last check, checking first if needed.
     pub fn show_accessibility_report(&mut self) {
         let Some((_, id)) = self.active_ids() else { return };
-        if !self.a11y.report.as_ref().is_some_and(|(d, _)| *d == id) {
-            let create = std::mem::replace(&mut self.a11y_options.create_report, false);
-            self.run_accessibility_check();
-            self.a11y_options.create_report = create;
+        if self.a11y.checking == Some(id) {
+            self.a11y.save_when_checked = true;
+        } else if self.a11y.report.as_ref().is_some_and(|(d, _)| *d == id) {
+            self.write_accessibility_report(id);
+        } else {
+            self.queue_full_accessibility_check(true);
         }
+    }
+
+    fn write_accessibility_report(&mut self, id: DocId) {
         let Some((_, report)) = self.a11y.report.as_ref().filter(|(d, _)| *d == id) else { return };
         let Some(doc) = self.session.get(id) else { return };
         let (y, m, d) = self.session.today();
