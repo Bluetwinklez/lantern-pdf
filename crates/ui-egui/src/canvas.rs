@@ -36,6 +36,7 @@ pub(crate) mod bars;
 mod cache;
 pub(super) mod crop;
 mod find;
+mod keyboard;
 pub(super) mod image_pick;
 mod navigation;
 pub(crate) mod organize;
@@ -295,6 +296,7 @@ pub struct DocView {
 /// editor and overlay drawn over the pages. The page body's functions take `&mut PageSession`, never the whole
 /// [`DocView`], so the page view can hold the view state while they run.
 pub struct PageSession {
+    keyboard: keyboard::AnnotationFocus,
     /// The pages placed in the last run of the page body (this pass's while the body runs), with their pictures.
     pub placed: Vec<PlacedPage>,
     /// The text selection, and the selection gesture in progress.
@@ -433,6 +435,7 @@ impl PageSession {
     /// The session of a newly opened document.
     fn new(info: &DocInfo, highlight_fields: bool) -> Self {
         Self {
+            keyboard: Default::default(),
             placed: Vec::new(),
             text: TextSelectState::default(),
             select_dragged: false,
@@ -1305,6 +1308,7 @@ fn page_before(ui: &mut egui::Ui, body: &PageBody<'_>, callbacks: &mut PageCallb
     let focus = crate::forms_ui::focus_owner(&session.forms, cx.form);
     let parts_out = PageParts::new(&parts).id(page_parts::control_id(cx.view_key)).focus(focus).show_at(ui, body.rect);
     if session.forms.refocus
+        && session.pending_page.is_none()
         && let Some(at) = focus.and_then(|owner| page_parts::focus_stop(&parts, owner))
     {
         session.forms.refocus = false;
@@ -1340,11 +1344,11 @@ fn page_before(ui: &mut egui::Ui, body: &PageBody<'_>, callbacks: &mut PageCallb
         _ => false,
     };
     if let Some((Owner::Field { .. }, forward)) = &parts_out.tab {
-        if let Some(edit) = crate::forms_ui::field_tab(session, cx.info, cx.form, *forward, cx.geometry(body)) {
+        if let Some(edit) = crate::forms_ui::field_tab(session, cx.doc, *forward, cx.geometry(body)) {
             session.pending_edit = Some(edit);
         }
     } else if let Some((Owner::Field { .. }, key)) = &parts_out.key
-        && let Some(edit) = crate::forms_ui::field_key(session, cx.info, cx.form, key, cx.geometry(body))
+        && let Some(edit) = crate::forms_ui::field_key(session, cx.doc, key, cx.geometry(body))
     {
         session.pending_edit = Some(edit);
     }
@@ -1665,6 +1669,8 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     }
     let doc_id = app.views.get(index)?.id;
     let doc = app.session.get(doc_id)?;
+    let focus_region = crate::keyboard_focus::Region::Canvas(app.views[index].view_key());
+    let pane_focus = app.panes.keyboard.stop(ui, focus_region, tl!("Page content"));
     // PLAN: the print preview is the dialog's own `Thumbnails<PrintPage>` store (pdf-canvas-w10 note 2); no view keeps
     // print rasters to drop while `HostedPrint` is closed, so the old `Dialog::Print` check has nothing left to guard.
     let show_secured_notice = app.show_secured_notice;
@@ -1732,6 +1738,12 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     // PLAN: assumed `page_tools::seen_tool(&PageSession, QuickTool) -> QuickTool`, the placing rule `page_tool`
     // applies (copied comments on the pointer make the page see Select), so the parts gate on the same tool.
     let tool = page_tools::seen_tool(&view.session, chosen);
+    let keyboard_enabled = unobstructed && tool == QuickTool::Select && !preparing && !presenting && view.session.comments.paste.is_none();
+    let keyboard_link = if keyboard_enabled {
+        keyboard::input(ui, &pane_focus, view, doc)
+    } else {
+        None
+    };
     if preparing {
         crate::prepare::after_refresh(&mut view.session, &form);
     } else {
@@ -2020,7 +2032,10 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     }
     let prepare = body_out.prepare.take().unwrap_or_default();
     let field_props = prepare.properties.then(|| view.session.prepare.selected.clone()).flatten();
-    let (clicked_link, javascript_link) = body_out.link.take().map_or((None, None), |(target, js)| (Some(target), js));
+    if keyboard_enabled {
+        keyboard::paint(ui, rect, &pane_focus, view, doc);
+    }
+    let (clicked_link, javascript_link) = body_out.link.take().or(keyboard_link).map_or((None, None), |(target, js)| (Some(target), js));
     // In full screen a secondary click turns the page, so the page menu must not open on it.
     let menu_for = view.session.menu_for.as_ref().map(|(_, owner)| *owner);
     let pick = if presenting {

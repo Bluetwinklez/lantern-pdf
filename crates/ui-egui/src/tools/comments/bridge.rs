@@ -527,19 +527,7 @@ pub(crate) fn edit(e: AnnotationEdit, map: &PageMap<'_>, view: &mut CommentView,
         AnnotationEdit::Open(id) => {
             let (page, index) = key_of(id);
             let a = engine(info, page, index)?;
-            // A double-click opens the comment's pop-up window, as in Acrobat; a text box, whose text is the comment
-            // itself, is edited in place.
-            if has_popup(a) {
-                return (!a.popup.is_some_and(|p| p.open)).then_some(Edit::SetAnnotationPopup { page, index, rect: None, open: Some(true) });
-            }
-            view.composer = Some(Composer {
-                page,
-                at: edit_anchor(info, a),
-                kind: ComposerKind::Edit(index),
-                text: a.contents.clone().unwrap_or_default(),
-                focus: true,
-            });
-            None
+            open_on_canvas(view, info, a)
         }
         AnnotationEdit::Place(p) => {
             place(&p, map, view);
@@ -548,6 +536,22 @@ pub(crate) fn edit(e: AnnotationEdit, map: &PageMap<'_>, view: &mut CommentView,
         // The tool holds the selection; whole-stroke erasing is off (the app's tool erases along the path).
         _ => None,
     }
+}
+
+/// Open the same popup or in-place editor from a double-click or the keyboard.
+pub(crate) fn open_on_canvas(view: &mut CommentView, info: &DocInfo, a: &Annotation) -> Option<Edit> {
+    let (page, index) = (a.page, a.index);
+    if has_popup(a) {
+        return (!a.popup.is_some_and(|p| p.open)).then_some(Edit::SetAnnotationPopup { page, index, rect: None, open: Some(true) });
+    }
+    view.composer = Some(Composer {
+        page,
+        at: edit_anchor(info, a),
+        kind: ComposerKind::Edit(index),
+        text: a.contents.clone().unwrap_or_default(),
+        focus: true,
+    });
+    None
 }
 
 fn moved(ids: &[AnnotationId], delta: Vec2, map: &PageMap<'_>, info: &DocInfo) -> Option<Edit> {

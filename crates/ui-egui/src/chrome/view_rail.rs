@@ -32,6 +32,7 @@ fn controls(app: &mut LanternPdfApp, ui: &mut Ui) {
     // Without a current page there is nothing to view or zoom.
     let Some(page) = doc.info.pages.get(current) else { return };
     let page_size = Size::new(f64::from(page.width.max(1.0)), f64::from(page.height.max(1.0)));
+    app.panes.keyboard.stop(ui, crate::keyboard_focus::Region::Navigation, tl!("View"));
 
     let field_size = {
         let env = Env::of(ui);

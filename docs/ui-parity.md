@@ -69,6 +69,7 @@ No dump of Acrobat's menu tree has been diffed against the registry yet (gap 24)
 | Platform shortcuts for registered commands | yes | yes; ⌘ on macOS, Ctrl elsewhere (#695) | shipped; find bar still shows ⌘ on Windows (#746) |
 | Keyboard shortcuts reference | yes | yes | shipped |
 | Full keyboard operation of the app | yes | no | planned (`a11y.keyboard-only`, P0) |
+| Keyboard focus across panes | yes | yes | F6 and Shift+F6 cycle visible panes. In the page canvas with Select active, arrow keys step through annotations, Enter activates the focused annotation, and Tab and Shift+Tab enter and traverse fillable form widgets. |
 | Shift-⌘-G finds previous | yes | yes (#810 fixed) | shipped |
 
 ## Dialogs and preferences

@@ -88,6 +88,7 @@ pub struct Panes {
     generations: HashMap<DocId, u64>,
     /// The pane being drawn now (for what belongs to one pane only).
     pub(crate) drawing: Place,
+    pub(crate) keyboard: crate::keyboard_focus::PaneFocus,
 }
 
 impl Panes {}
@@ -526,6 +527,10 @@ pub(crate) fn page_area(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
 
 /// What the main pane shows: tab `main`, or Home or Combine files while it has none.
 fn main_pane(app: &mut LanternPdfApp, main: Option<usize>, ui: &mut egui::Ui) {
+    if main.is_none() {
+        let label = if app.combine_showing() { tl!("Combine files") } else { tl!("Home") };
+        app.panes.keyboard.stop(ui, crate::keyboard_focus::Region::Body, label);
+    }
     match main {
         None if app.combine_showing() => crate::combine_ui::page(app, ui),
         None => crate::home::show(app, ui),

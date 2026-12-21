@@ -934,6 +934,20 @@ impl LanternPdfApp {
         false
     }
 
+    /// Leaving a pane commits its field draft and delivers the field's focus exit before changing tabs.
+    pub(crate) fn leave_form_focus(&mut self, ctx: &egui::Context) -> bool {
+        let Some(i) = self.active.filter(|&i| self.views.get(i).is_some_and(|view| view.session.forms.focus.is_some())) else { return true };
+        if !self.commit_form_typing(ctx) {
+            return false;
+        }
+        if let Some(view) = self.views.get_mut(i) {
+            view.session.forms.focus = None;
+            view.session.forms.refocus = false;
+        }
+        self.run_focus_scripts(ctx, i);
+        true
+    }
+
     /// XFA enter and exit scripts for where the focus went on tab `i` since it was last looked at,
     /// however it moved (a click, Tab or Shift+Tab, Escape, a click on the page): the
     /// field it left runs its exit, then the field it reached runs its enter. The engine skips an

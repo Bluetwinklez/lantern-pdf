@@ -935,11 +935,11 @@ title = "Show or hide gaps between pages"
 area = "B"
 tier = "P2"
 milestone = "M3"
-status = "planned"
-commands = []
+status = "shipped"
+commands = ["view.page_gaps"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/tests/it/view.rs::page_gaps_toggle_joins_edges_without_changing_the_document", "crates/ui-egui/tests/it/view.rs::page_gaps_default_survives_restart_and_applies_to_new_documents"]
+notes = "The view toggle joins or separates page edges without editing the PDF. Preferences sets the default for new views."
 
 [[feature]]
 id = "view.auto-scroll"
@@ -6367,10 +6367,10 @@ area = "H"
 tier = "P1"
 milestone = "M9"
 status = "partial"
-commands = []
+commands = ["sign.timestamp"]
 tools = []
 evidence = ["crates/sign/tests/it/pdf.rs::a_document_timestamp_covers_the_file_and_validates"]
-notes = "timestamp_document appends a standalone /ETSI.RFC3161 signature dictionary over the whole file; validation discovers and verifies these (imprint, token signature, TSA cert validity) and reports the trusted time. Missing: automation tool and timestamp-server configuration (transport is caller-injected)."
+notes = "The desktop command saves a new copy with a standalone RFC 3161 document timestamp after opt-in and HTTPS server configuration. Validation checks the timestamp and reports the trusted time. Browser and automation commands are unavailable."
 
 [[feature]]
 id = "sign.timestamp-servers"
@@ -6378,11 +6378,11 @@ title = "Configure timestamp servers"
 area = "H"
 tier = "P1"
 milestone = "M9"
-status = "planned"
-commands = []
+status = "partial"
+commands = ["sign.timestamp"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/ui-egui/src/workflows/timestamp_ui.rs::timestamp_transport_requires_consent_and_an_https_endpoint_without_credentials"]
+notes = "Desktop Document timestamps preferences let users opt in and configure one HTTPS endpoint for the document timestamp command. Multiple server profiles and authenticated endpoints are unavailable."
 
 [[feature]]
 id = "sign.pades-bt"
@@ -7275,11 +7275,11 @@ title = "Export to Excel (.xlsx) with table detection"
 area = "J"
 tier = "P1"
 milestone = "M10"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["export.xlsx", "export.xlsx_per_page"]
+tools = ["doc_export_spreadsheet"]
+evidence = ["crates/export/src/tests.rs::spreadsheet_package_keeps_borderless_table_spans_and_cell_types", "crates/automation/tests/it/automation.rs::spreadsheet_export_of_text_only_pdf_writes_one_row_per_line", "crates/ui-egui/tests/it/pickers.rs::spreadsheet_export_runs_after_the_save_picker"]
+notes = "Detected tables export to a combined worksheet or one worksheet per source page. A worksheet without detected tables puts text lines in rows. Formulas and source page layout are outside this export."
 
 [[feature]]
 id = "create.export-pptx"
@@ -7874,7 +7874,7 @@ area = "K"
 tier = "P1"
 milestone = "M11"
 status = "shipped"
-commands = ["optimize.advanced"]
+commands = ["optimize.audit", "optimize.advanced"]
 tools = ["doc_audit_space"]
 evidence = ["crates/optimize/tests/optimize.rs::space_audit_shares_the_file_out_by_kind", "crates/optimize/tests/optimize.rs::space_audit_counts_what_fields_and_comments_draw_with_by_kind", "crates/optimize/tests/optimize.rs::space_audit_survives_deeply_nested_forms", "crates/automation/tests/it/automation.rs::auditing_space_through_tools", "crates/ui-egui/tests/it/viewer.rs::optimizer_audits_space_usage"]
 notes = "PDF Optimizer ▸ Audit space usage, and Document Properties ▸ Space Audit: what the file's bytes are spent on now (not what optimizing would save), in 16 categories (images, content streams, fonts, X Object forms, structure, bookmarks, thumbnails, comments, forms, named destinations, colour spaces, shadings, patterns, graphics states, embedded files, overhead) with bytes and percentages. Resources are counted by kind wherever they are used, so the fonts and images form fields and comments draw with count as fonts and images. Still missing: sizes are each object as it would be written uncompressed, so objects packed in compressed object streams count larger than they take on disk (overhead, the rest of the file, shrinks to match). UI tests lost in the lantern framework port (#8160), still to replace: `space_audit_numbers_line_up_under_their_headers`."
@@ -8089,11 +8089,11 @@ title = "Verify PDF/X compliance"
 area = "K"
 tier = "P1"
 milestone = "M11"
-status = "planned"
-commands = []
+status = "partial"
+commands = ["standards.pdfx"]
 tools = []
-evidence = []
-notes = ""
+evidence = ["crates/preflight/src/tests.rs::pdfx_inspection_finds_print_intent_and_transparent_page_resources", "crates/ui-egui/tests/it/accessibility.rs::pdfx_command_shows_a_read_only_inspection_for_the_active_document"]
+notes = "Read-only PDF/X-1a and PDF/X-4 screening checks encryption and the PDF/X output intent, including whether it has an embedded profile stream. The PDF/X-1a screen also warns about transparency resources. Full conformance validation and conversion are still missing."
 
 [[feature]]
 id = "optimize.pdfx-convert"
@@ -9193,10 +9193,10 @@ area = "M"
 tier = "P1"
 milestone = "M12"
 status = "partial"
-commands = []
+commands = ["a11y.reading_order"]
 tools = ["accessibility_move_tag"]
-evidence = ["crates/a11y/src/tests.rs::sibling_tags_move_in_reading_order_without_changing_content", "crates/automation/tests/it/automation.rs::accessibility_check_report_and_fixes_through_tools"]
-notes = "The headless tool can move a reachable indirect tag before or after a direct sibling in their parent's /K array as one undoable edit. It preserves page content and rejects ambiguous children. The visual Reading Order tool, inline tags, arbitrary retagging, and moving across parents remain planned."
+evidence = ["crates/a11y/src/tests.rs::sibling_tags_move_in_reading_order_without_changing_content", "crates/automation/tests/it/automation.rs::accessibility_check_report_and_fixes_through_tools", "crates/ui-egui/tests/it/accessibility.rs::reading_order_command_moves_a_tag_within_its_siblings"]
+notes = "Fix reading order opens the Tags panel in reading-order mode. The panel and automation can reorder existing sibling tags without changing page content. Inline tags, arbitrary retagging and moving across parents remain missing."
 
 [[feature]]
 id = "a11y.tags-panel"

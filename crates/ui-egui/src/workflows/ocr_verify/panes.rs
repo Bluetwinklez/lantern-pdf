@@ -132,6 +132,7 @@ const TEXT_ROOM: f32 = 180.0;
 /// original box never moves), Remove/Restore, + Dictionary, the per-word Verified toggle, and
 /// suggestions within edit distance 2.
 pub(super) fn inspector(app: &mut LanternPdfApp, ui: &mut egui::Ui, n: &mut Intents) {
+    app.panes.keyboard.stop(ui, crate::keyboard_focus::Region::OcrWord, tl!("Word"));
     let key = app.ocr_verify.selected.filter(|key| app.ocr_verify.word(*key).is_some());
     let gone = app.ocr_verify.selected.is_some() && key.is_none();
     let empty = if gone { tl!("The selected word is gone; choose another") } else { tl!("Select a word on the page to inspect it") };

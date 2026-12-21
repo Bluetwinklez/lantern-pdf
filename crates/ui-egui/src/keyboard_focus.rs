@@ -1,0 +1,197 @@
+//! F6 visits the keyboard stops of the regions actually drawn by the shell.
+
+use egui::{Context, Id, Key, Modifiers, Painter, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo};
+
+use crate::{LanternPdfApp, side_panels::PanelId};
+
+/// The order stays stable when a dock panel is floated or moved to another edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Region {
+    Title,
+    Modes,
+    Dock(PanelId),
+    Navigation,
+    Body,
+    OcrPages,
+    OcrSource,
+    OcrText,
+    OcrWord,
+    Canvas(u64),
+}
+
+impl Region {
+    pub(crate) fn id(self) -> Id {
+        Id::unique(("pdf-keyboard-pane", self))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PaneFocus {
+    visible: Vec<(Region, Response, Painter, Stroke)>,
+    last: Option<Region>,
+}
+
+impl PaneFocus {
+    pub(crate) fn begin(&mut self) {
+        self.visible.clear();
+    }
+
+    pub(crate) fn stop(&mut self, ui: &mut Ui, region: Region, label: impl AsRef<str>) -> Response {
+        let rect = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+        let id = region.id();
+        // A region is an F6 destination. Keep ordinary Tab traversal on its existing controls.
+        let focused = ui.ctx().memory(|memory| memory.has_focus(id));
+        let sense = if focused { Sense::focusable_noninteractive() } else { Sense::hover() };
+        let response = ui.interact(rect, id, sense);
+        if !ui.is_sizing_pass() && rect.is_positive() && response.enabled() {
+            if focused {
+                let label = format!("{} ({})", label.as_ref(), crate::i18n::key_name("F6"));
+                response.widget_info(|| WidgetInfo::labeled(Role::Group, true, &label));
+            }
+            let stroke = Stroke::new(2.0, ui.visuals().selection.stroke.color);
+            self.visible.push((region, response.clone(), ui.painter().clone(), stroke));
+        }
+        response
+    }
+
+    pub(crate) fn paint(&self) {
+        for (_, response, painter, stroke) in &self.visible {
+            if response.has_focus() {
+                painter.rect_stroke(response.rect.shrink(1.0), 0.0, *stroke, StrokeKind::Inside);
+            }
+        }
+    }
+}
+
+pub(crate) fn cycle(app: &mut LanternPdfApp, ctx: &Context) {
+    if app.modal_open() || app.palette_open || app.close_guard.is_some() || app.prompts.full_screen.is_some() {
+        return;
+    }
+    let direction = ctx.input_mut(|input| {
+        let mut forward = None;
+        input.events.retain(|event| {
+            if let egui::Event::Key { key: Key::F6, pressed: true, modifiers, .. } = event
+                && (*modifiers == Modifiers::NONE || *modifiers == Modifiers::SHIFT)
+            {
+                forward = Some(!modifiers.shift);
+                return false;
+            }
+            true
+        });
+        forward
+    });
+    let Some(forward) = direction else { return };
+    let presenting = app.full_screen_document();
+    let keyboard = &mut app.panes.keyboard;
+    keyboard.visible.sort_by_key(|(region, ..)| *region);
+    keyboard.visible.dedup_by_key(|(region, ..)| *region);
+    let len = keyboard.visible.len();
+    if len == 0 || len == 1 && presenting {
+        return;
+    }
+    let focused = ctx.memory(|memory| memory.focused());
+    let current = keyboard
+        .visible
+        .iter()
+        .position(|(_, response, ..)| Some(response.id) == focused);
+    // When a child control owns focus, use the smallest region on its layer containing it.
+    let at = current
+        .or_else(|| {
+            let child = ctx.read_response(focused?)?;
+            keyboard
+                .visible
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, pane, ..))| pane.layer_id == child.layer_id && pane.rect.contains(child.rect.center()))
+                .min_by(|(_, (_, a, ..)), (_, (_, b, ..))| a.rect.area().total_cmp(&b.rect.area()))
+                .map(|(index, _)| index)
+        })
+        .or_else(|| keyboard.visible.iter().position(|(region, ..)| Some(*region) == keyboard.last));
+    let next = match (at, forward) {
+        (Some(index), true) => (index + 1) % len,
+        (Some(index), false) => (index + len - 1) % len,
+        (None, true) => 0,
+        (None, false) => len - 1,
+    };
+    let (region, response, ..) = &keyboard.visible[next];
+    let region = *region;
+    let response = response.clone();
+
+    if !app.leave_form_focus(ctx) || app.modal_open() {
+        return;
+    }
+    if let Region::Canvas(key) = region
+        && let Some(index) = app.tab_with_key(key)
+        && let Some(place) = app.place_of(index)
+        && app.pane_front(place) == Some(index)
+    {
+        app.activate_place(place);
+    }
+    response.request_focus();
+    app.panes.keyboard.last = Some(region);
+    ctx.request_repaint();
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::Harness;
+
+    use super::*;
+    use crate::{RightPanel, panes::Place};
+
+    #[test]
+    fn every_visible_pane_is_reachable_by_keyboard() {
+        let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| {
+            LanternPdfApp::install_runtime(&cc.egui_ctx);
+            let mut app = LanternPdfApp::for_unit_tests();
+            let bytes = app.session.create_blank(300.0, 400.0, 1).unwrap();
+            app.open_bytes(&cc.egui_ctx, "panes.pdf", None, bytes.as_ref().clone()).unwrap();
+            app.choose_right_panel(Some(RightPanel::Bookmarks));
+            app.split_tab(&cc.egui_ctx, 0, false);
+            app
+        });
+        h.run_steps(6);
+        let main = Region::Canvas(h.state().views[0].view_key());
+        let second = Region::Canvas(h.state().views[1].view_key());
+        let expected = [
+            Region::Title,
+            Region::Modes,
+            Region::Dock(PanelId::Tools),
+            Region::Dock(PanelId::Toolbar),
+            Region::Dock(PanelId::Bookmarks),
+            Region::Navigation,
+            main,
+            second,
+        ];
+        let focused = |h: &Harness<'_, LanternPdfApp>| h.ctx.memory(|memory| memory.focused());
+        let mut visited = Vec::new();
+        for _ in 0..expected.len() {
+            h.key_press(Key::F6);
+            h.run_steps(3);
+            let id = focused(&h).expect("F6 must move actual egui keyboard focus");
+            if id == main.id() {
+                assert_eq!(h.state().active.and_then(|i| h.state().place_of(i)), Some(Place::Main));
+            } else if id == second.id() {
+                assert_eq!(h.state().active.and_then(|i| h.state().place_of(i)), Some(Place::Second));
+            }
+            visited.push(id);
+        }
+        assert!(expected.iter().all(|region| visited.contains(&region.id())), "F6 visited {visited:?}");
+        for &previous in visited.iter().rev().skip(1).chain(visited.last()) {
+            h.key_press_modifiers(Modifiers::SHIFT, Key::F6);
+            h.run_steps(3);
+            assert_eq!(focused(&h), Some(previous));
+        }
+
+        h.state_mut().choose_right_panel(None);
+        h.run_steps(3);
+        let mut visible = Vec::new();
+        for _ in 0..expected.len() - 1 {
+            h.key_press(Key::F6);
+            h.run_steps(3);
+            visible.push(focused(&h).expect("a remaining pane must have focus"));
+        }
+        assert!(!visible.contains(&Region::Dock(PanelId::Bookmarks).id()));
+        assert!(expected.iter().filter(|&&r| r != Region::Dock(PanelId::Bookmarks)).all(|r| visible.contains(&r.id())));
+    }
+}

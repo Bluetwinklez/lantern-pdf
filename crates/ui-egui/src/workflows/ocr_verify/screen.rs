@@ -93,6 +93,7 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut Ui) {
         }
         Grid::new(COLUMNS).fill().show(ui, |ui, _| {
             Panel::new(tl!("Pages")).id(pages_id).least_width(LeastWidth::DockColumn).selected(focus_within(&ctx, pages_id)).show(ui, |ui, _| {
+                app.panes.keyboard.stop(ui, crate::keyboard_focus::Region::OcrPages, tl!("Pages"));
                 panes::pages(app, ui, &mut n);
             });
             centre(app, ui, &mut n);
@@ -101,7 +102,10 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut Ui) {
                     .id(text_id)
                     .least_width(LeastWidth::DockColumn)
                     .selected(focus_within(&ctx, text_id))
-                    .show(ui, |ui, _| panes::text(app, ui, &mut n));
+                    .show(ui, |ui, _| {
+                        app.panes.keyboard.stop(ui, crate::keyboard_focus::Region::OcrText, tl!("Recognized text"));
+                        panes::text(app, ui, &mut n);
+                    });
                 panes::inspector(app, ui, &mut n);
             });
         });
@@ -144,6 +148,7 @@ fn centre(app: &mut LanternPdfApp, ui: &mut Ui, n: &mut Intents) {
         .show(ui, |ui, _| {
             options_bar(app, ui, n);
             info_strip(app, ui);
+            app.panes.keyboard.stop(ui, crate::keyboard_focus::Region::OcrSource, tl!("Source page"));
             source::show(app, ui, n);
         });
 }

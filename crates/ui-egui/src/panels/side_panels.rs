@@ -26,13 +26,14 @@ use egui::Ui;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::keyboard_focus::Region;
 use crate::{LeftPanel, Mode, LanternPdfApp, RightPanel};
 
 /// Deepest split tree the old layout migration walks; the old renderer allowed far fewer.
 const MAX_DEPTH: usize = 32;
 
 /// A panel of the dock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PanelId {
     /// The tool panels (All tools, a tool's options).
@@ -483,11 +484,15 @@ impl DockPanels<PanelId> for Panels<'_> {
 
     fn body(&mut self, panel: &PanelId, ui: &mut Ui, cx: &mut BodyCx<'_>) {
         match panel {
-            PanelId::Tools => crate::panels::left_panel(self.app, ui),
+            PanelId::Tools => {
+                self.app.panes.keyboard.stop(ui, Region::Dock(*panel), tl!("Tools"));
+                crate::panels::left_panel(self.app, ui);
+            }
             // The rail and the page area are their groups' `group_view`.
             PanelId::Toolbar | PanelId::Document => {}
             side => {
                 if let Some(side) = side.side() {
+                    self.app.panes.keyboard.stop(ui, Region::Dock(*panel), side_label(side));
                     super::right::panel_body(self.app, ui, cx, side);
                 }
             }
@@ -498,6 +503,7 @@ impl DockPanels<PanelId> for Panels<'_> {
         match at {
             GroupAt::Measure(width) if panels.contains(&PanelId::Toolbar) => Some(crate::hotbar::measure_rail(self.app, ui, width)),
             GroupAt::Show(rect) if panels.contains(&PanelId::Toolbar) => {
+                self.app.panes.keyboard.stop(ui, Region::Dock(PanelId::Toolbar), tl!("Toolbar"));
                 if self.app.hotbar.layout_width != Some(rect.width()) {
                     self.app.hotbar.layout_width = Some(rect.width());
                     ui.ctx().request_repaint();
@@ -581,6 +587,7 @@ fn document_view(app: &mut LanternPdfApp, ui: &mut Ui, rect: egui::Rect) {
     } else if app.ocr_verify.open {
         crate::ocr_verify::show(app, ui);
     } else if app.mode == Mode::AllTools && app.all_tools_full && !app.hidden_interface().window_ui {
+        app.panes.keyboard.stop(ui, Region::Body, tl!("All tools"));
         crate::all_tools_ui::show(app, ui);
     } else {
         crate::panes::page_area(app, ui);

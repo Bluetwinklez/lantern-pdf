@@ -194,6 +194,36 @@ pub fn tab_order(form: &[FormField], info: &DocInfo) -> Vec<(usize, usize)> {
     order.into_iter().map(|(_, fi, wi)| (fi, wi)).collect()
 }
 
+/// The live Tab order respects document permissions and form-script visibility.
+fn keyboard_order(doc: &lantern_pdf_engine::Document) -> Vec<(usize, usize)> {
+    if !doc.allows_form_filling() {
+        return Vec::new();
+    }
+    tab_order(&doc.form, &doc.info)
+        .into_iter()
+        .filter(|&(field, widget)| {
+            let field = &doc.form[field];
+            doc.shown_by_scripts(&field.name).unwrap_or(!field.widgets[widget].hidden)
+        })
+        .collect()
+}
+
+pub(crate) fn has_tab_stop(doc: &lantern_pdf_engine::Document) -> bool {
+    !keyboard_order(doc).is_empty()
+}
+
+/// Enter the form from the canvas, even if its first or last widget is off screen.
+pub(crate) fn start_tab(session: &mut PageSession, doc: &lantern_pdf_engine::Document, forward: bool) {
+    let order = keyboard_order(doc);
+    let target = if forward { order.first() } else { order.last() };
+    if let Some(&(field, widget)) = target {
+        field_focused(session, &doc.form, &Owner::Field { field, widget });
+        session.forms.refocus = true;
+        let widget = &doc.form[field].widgets[widget];
+        session.pending_page = widget.page.map(|page| (page, Some(widget.rect.map(|coord| coord as f32))));
+    }
+}
+
 /// Whether a combo box takes typed text as well as a choice from its list: the Edit flag
 /// (ISO 32000-2 Table 233), which only means something with Combo set.
 fn editable_combo(f: &FormField) -> bool {
@@ -414,7 +444,7 @@ pub(crate) fn field_parts(
             part = part.tip(tip.to_owned());
         }
         let is_focused = session.forms.focus.as_ref().is_some_and(|x| x.is_on(f, wi));
-        if in_order.contains(&(fi, wi)) || is_focused {
+        if can_fill && (in_order.contains(&(fi, wi)) || is_focused) {
             part = part.focusable();
         }
         Some(part)
@@ -600,11 +630,11 @@ fn clicked(
 
 /// Tab or Shift+Tab on a focused non-editor field (check box, radio button, list box, non-editable combo):
 /// commits and moves to the next or previous fillable widget in the document's tab order, across pages too.
-pub(crate) fn field_tab(session: &mut PageSession, info: &DocInfo, form: &[FormField], forward: bool, geo: PageGeometry<'_>) -> Option<Edit> {
+pub(crate) fn field_tab(session: &mut PageSession, doc: &lantern_pdf_engine::Document, forward: bool, geo: PageGeometry<'_>) -> Option<Edit> {
     let focus = session.forms.focus.clone()?;
-    let f = focused_field(&focus, form)?;
-    let edit = tab_to_next_field(session, info, form, f, focus.widget, forward, geo);
-    session.forms.refocus = true;
+    let f = focused_field(&focus, &doc.form)?;
+    let edit = tab_to_next_field(session, doc, f, focus.widget, forward, geo);
+    session.forms.refocus = session.forms.focus.is_some();
     edit
 }
 
@@ -613,9 +643,9 @@ pub(crate) fn field_tab(session: &mut PageSession, info: &DocInfo, form: &[FormF
 /// step through a radio group (selecting as they go) and move the pick in a list box, Shift extending it in a
 /// multi-select one. Tab goes on to the next field in the tab order. Escape ends the session. A page key drops the
 /// focus and is the page's.
-pub(crate) fn field_key(session: &mut PageSession, info: &DocInfo, form: &[FormField], intent: &Intent, geo: PageGeometry<'_>) -> Option<Edit> {
+pub(crate) fn field_key(session: &mut PageSession, doc: &lantern_pdf_engine::Document, intent: &Intent, geo: PageGeometry<'_>) -> Option<Edit> {
     let focus = session.forms.focus.clone()?;
-    let f = focused_field(&focus, form)?;
+    let f = focused_field(&focus, &doc.form)?;
     let widget = focus.widget;
     let read_only = f.read_only() || f.widgets.get(widget).is_some_and(|w| w.read_only);
     match intent {
@@ -623,7 +653,7 @@ pub(crate) fn field_key(session: &mut PageSession, info: &DocInfo, form: &[FormF
             session.forms.focus = None;
             None
         }
-        Intent::Tab => tab_to_next_field(session, info, form, f, widget, true, geo),
+        Intent::Tab => field_tab(session, doc, true, geo),
         Intent::Activate | Intent::Space if !read_only => match f.kind {
             FormFieldKind::Radio => select_edit(f, widget),
             FormFieldKind::CheckBox => toggle_edit(f, widget),
@@ -886,18 +916,18 @@ fn paint_unbaked_widget(
 /// into it after the pass. Returns the commit's edit to apply.
 fn tab_to_next_field(
     session: &mut PageSession,
-    info: &DocInfo,
-    form: &[FormField],
+    doc: &lantern_pdf_engine::Document,
     f: &FormField,
     widget: usize,
     forward: bool,
     geo: PageGeometry<'_>,
 ) -> Option<Edit> {
+    let form = doc.form.as_slice();
     commit(session, form);
     let pending = session.pending_edit.take();
     // The next field that can be filled in, check boxes and radio buttons included (#2223), in
     // the document's tab order (each page's /Tabs: rows, columns or structure), wrapping.
-    let order = tab_order(form, info);
+    let order = keyboard_order(doc);
     let exact = order.iter().position(|(fi, wi)| form.get(*fi).is_some_and(|x| x.obj == f.obj && *wi == widget));
     let same_field = order.iter().position(|(fi, _)| form.get(*fi).is_some_and(|x| x.name == f.name));
     let next_after_removed = if exact.is_none() && same_field.is_none() {
@@ -932,7 +962,7 @@ fn tab_to_next_field(
             && let Some(page) = widget.page
             && !session
                 .page_xform(page, geo)
-                .map(|xf| widget_rect(&xf, info, page, widget.rect))
+                .map(|xf| widget_rect(&xf, &doc.info, page, widget.rect))
                 .is_some_and(|rect| geo.viewport.contains(rect.min) && geo.viewport.contains(rect.max))
         {
             session.pending_page = Some((page, Some(widget.rect.map(|coord| coord as f32))));

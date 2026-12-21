@@ -13,6 +13,7 @@ use lantern::ui::runtime::env::WindowKey;
 use lantern::ui::shell::{AppShell, Slot, TitleBar};
 
 use crate::panes::Place;
+use crate::keyboard_focus::Region;
 use crate::{LanternPdfApp, side_panels};
 
 pub(crate) mod doc_tabs;
@@ -41,8 +42,14 @@ pub(crate) fn shell(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
         // macOS with a right-to-left system language puts the traffic lights at the right: the title bar mirrors
         // with them, Home beside the lights and the tabs reading from the right (production 4448ee940).
         .title_follows_lights(true)
-        .title_bar(|ui, _, app: &mut LanternPdfApp| title_bar(app, ui))
-        .top(Slot::new("modes").visible(modes_visible), |ui, _, app: &mut LanternPdfApp| mode_bar::show(app, ui))
+        .title_bar(|ui, _, app: &mut LanternPdfApp| {
+            app.panes.keyboard.stop(ui, Region::Title, tl!("Documents"));
+            title_bar(app, ui);
+        })
+        .top(Slot::new("modes").visible(modes_visible), |ui, _, app: &mut LanternPdfApp| {
+            app.panes.keyboard.stop(ui, Region::Modes, tl!("Modes"));
+            mode_bar::show(app, ui);
+        })
         .start(
             Slot::new("view-rail-start").visible(fallback_rail && app.rail_side == lantern::behavior::DockSide::Start),
             |ui, _, app: &mut LanternPdfApp| view_rail::show(app, ui),

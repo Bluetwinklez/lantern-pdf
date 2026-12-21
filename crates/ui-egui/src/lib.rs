@@ -58,6 +58,7 @@ mod home;
 mod hotbar;
 mod panels;
 pub mod panes;
+mod keyboard_focus;
 pub mod tab_group;
 pub use print_ui::{
     DefaultPaperSource, DriverDialog, Handling as PrintHandling, OptionsSource, PrintDraft, PrinterPapersSource, PrinterSetup, PrinterSource,

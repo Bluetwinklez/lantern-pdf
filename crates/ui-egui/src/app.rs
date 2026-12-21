@@ -967,7 +967,10 @@ impl LanternPdfApp {
         // PLAN: assumed chrome::shell(&mut LanternPdfApp, &mut egui::Ui), the AppShell pass: menu bar, tab strip, mode bar, window edges and captions (pdf-chrome-w10).
         // The shell's body is the dock, whose document panel draws the page area or what takes its place
         // (`side_panels::document_view`).
+        self.panes.keyboard.begin();
         chrome::shell(self, ui);
+        crate::keyboard_focus::cycle(self, &ctx);
+        self.panes.keyboard.paint();
         // The keys the app reads itself, once the shell's pass has fired the commands and the tool host has taken
         // its tools' keys; leaving full screen is followed in this same pass.
         self.shortcuts(&ctx);

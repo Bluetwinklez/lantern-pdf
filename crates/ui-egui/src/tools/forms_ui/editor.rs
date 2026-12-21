@@ -404,12 +404,10 @@ pub(crate) fn show(
     match ended {
         Some(EditorEnd::Commit) => commit(session, form),
         Some(EditorEnd::Next) => {
-            session.pending_edit = super::tab_to_next_field(session, info, form, f, widget, true, pages);
-            session.forms.refocus = true;
+            session.pending_edit = super::field_tab(session, doc, true, pages);
         }
         Some(EditorEnd::Previous) => {
-            session.pending_edit = super::tab_to_next_field(session, info, form, f, widget, false, pages);
-            session.forms.refocus = true;
+            session.pending_edit = super::field_tab(session, doc, false, pages);
         }
         Some(EditorEnd::Cancel) => session.forms.focus = None,
         // `EditorEnd` is non-exhaustive: an end this code does not know leaves the session open.
