@@ -769,7 +769,7 @@ impl LanternPdfApp {
                 return;
             }
             self.split_folder_pending = true;
-            let request = PickRequest::folder("export.folder").title("Choose a folder for the split files");
+            let request = PickRequest::folder("export.folder").title(tl!("Choose a folder for the split files"));
             self.pick_file(request, None, move |app, _, picked| {
                 app.split_folder_pending = false;
                 let Some(dir) = picked.first_path() else { return };
@@ -802,7 +802,10 @@ impl LanternPdfApp {
         let stem =
             self.session.get(id).map(|d| std::path::Path::new(&d.name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
         match self.session.summarize_comments(id, self.summary_sort) {
-            Ok(bytes) => self.open_created(&format!("Summary of comments on {}.pdf", stem.unwrap_or_default()), bytes, "Created a comment summary"),
+            Ok(bytes) => {
+                let name = crate::i18n::fmt(tl!("Summary of comments on {name}"), &[("name", &stem.unwrap_or_default())]);
+                self.open_created(&format!("{name}.pdf"), bytes, "Created a comment summary");
+            }
             Err(e) => self.notify_fmt("Couldn't summarize comments: {e}", &[("e", &e.to_string())]),
         }
     }

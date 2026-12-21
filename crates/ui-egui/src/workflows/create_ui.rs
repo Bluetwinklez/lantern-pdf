@@ -283,8 +283,11 @@ impl LanternPdfApp {
         if images.is_empty() {
             return;
         }
-        let name =
-            if let Some((name, _)) = images.first().filter(|_| images.len() == 1) { format!("{}.pdf", stem(name)) } else { "Images.pdf".to_string() };
+        let name = if let Some((name, _)) = images.first().filter(|_| images.len() == 1) {
+            format!("{}.pdf", stem(name))
+        } else {
+            format!("{}.pdf", tl!("Images"))
+        };
         let created = self.session.create_from_images_with_resolution(&images, resolution).map_err(|e| e.to_string());
         if let Err(e) = created.and_then(|bytes| self.open_new_document(&name, bytes)) {
             self.notify_fmt("Couldn't create a PDF: {e}", &[("e", &e.to_string())]);

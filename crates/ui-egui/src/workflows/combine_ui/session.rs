@@ -337,7 +337,7 @@ impl LanternPdfApp {
         for staged in files {
             match prepare_combine_file(&self.session, staged) {
                 Ok(file) => added.push(file),
-                Err(name) => self.notify_fmt("Couldn't add {name}: {e}", &[("name", &name), ("e", "the password is wrong")]),
+                Err(name) => self.notify_fmt("Couldn't add {name}: {e}", &[("name", &name), ("e", tl!("the password is wrong"))]),
             }
         }
         self.append_combine_files(added);

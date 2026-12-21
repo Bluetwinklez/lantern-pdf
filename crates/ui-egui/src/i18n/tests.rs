@@ -695,3 +695,41 @@ fn date_languages_are_the_interface_languages() {
 fn properties_stale_notice_is_in_translation_scan() {
     assert!(ui_literals().contains("The document changed. Reopen Document Properties to edit the current version."));
 }
+
+#[test]
+fn notices_and_picker_titles_do_not_take_untranslated_literals() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut pending = vec![root];
+    let mut violations = Vec::new();
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).expect("UI source directory") {
+            let path = entry.expect("UI source entry").path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|name| name != "i18n") {
+                    pending.push(path);
+                }
+                continue;
+            }
+            if !path.extension().is_some_and(|ext| ext == "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("UI source file");
+            for method in ["notify", "notify_error", "title", "set_title", "pick_image"] {
+                for (offset, _) in source.match_indices(method) {
+                    if !source[..offset].trim_end().ends_with('.') {
+                        continue;
+                    }
+                    let Some(argument) = source[offset + method.len()..].trim_start().strip_prefix('(') else { continue };
+                    let argument = argument.trim_start();
+                    let literal = argument.starts_with('"') || argument.strip_prefix('r').is_some_and(|s| s.trim_start_matches('#').starts_with('"'));
+                    if literal {
+                        let line = source[..offset].bytes().filter(|&byte| byte == b'\n').count() + 1;
+                        violations.push(format!("{}:{line}: {method}", path.display()));
+                    }
+                }
+            }
+        }
+    }
+    violations.sort();
+    assert!(violations.is_empty(), "Use tl!, notify_tr or notify_fmt for UI literals:\n{}", violations.join("\n"));
+}

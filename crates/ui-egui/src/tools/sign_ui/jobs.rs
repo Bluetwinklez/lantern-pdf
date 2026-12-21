@@ -45,10 +45,10 @@ enum SignResult {
     Written(SignedCopy, PreparedSave),
 }
 
-fn open_id_file(path: &str, password: &str) -> Result<DigitalId, String> {
+fn open_id_file(path: &str, password: &str, lang: crate::i18n::Lang) -> Result<DigitalId, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
     sign::pkcs12::open(&bytes, password).map_err(|e| match e {
-        sign::SignError::WrongPassword => "The password is incorrect.".to_owned(),
+        sign::SignError::WrongPassword => crate::i18n::tr(lang, "The password is incorrect.").to_owned(),
         e => e.to_string(),
     })
 }
@@ -77,12 +77,13 @@ impl LanternPdfApp {
         draft.error = None;
         let draft = draft.new_id.clone();
         let now = self.session.now_secs();
+        let lang = crate::i18n::current();
         self.submit_sign_job(ctx, move || {
             let entry = if draft.create {
                 let (path, cert) = create_id_file(&draft, id_dir(), now)?;
                 entry_for(&path.to_string_lossy(), &cert)
             } else {
-                let id = open_id_file(&draft.file, &draft.file_password)?;
+                let id = open_id_file(&draft.file, &draft.file_password, lang)?;
                 entry_for(&draft.file, &id.certificate)
             };
             Ok(SignResult::Configured(entry, draft.create))
@@ -106,6 +107,7 @@ impl LanternPdfApp {
             }
             _ => None,
         };
+        let lang = crate::i18n::current();
         let opts = SignOptions {
             field: draft.field.clone(),
             page: draft.page,
@@ -114,7 +116,7 @@ impl LanternPdfApp {
             location: some(&draft.location),
             certify: draft.certify,
             appearance: draft.appearance.clone(),
-            appearance_labels: appearance_labels(crate::i18n::current()).0,
+            appearance_labels: appearance_labels(lang).0,
             graphic,
             ..SignOptions::default()
         };
@@ -125,7 +127,7 @@ impl LanternPdfApp {
             } else if path.starts_with("windows:") {
                 windows_id(&path)?
             } else {
-                open_id_file(&path, &password)?
+                open_id_file(&path, &password, lang)?
             };
             Ok(SignResult::Unlocked(request, Box::new(id)))
         });

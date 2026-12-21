@@ -302,7 +302,7 @@ impl LanternPdfApp {
     /// Export certificate: write `c` as PEM into a chosen folder, named after its subject.
     pub(crate) fn export_certificate(&mut self, c: &Certificate) {
         let name = format!("{}.cer", lantern::docpath::names::safe_file_name(&c.display_name(), "attachment"));
-        self.write_files(&[(name, std::sync::Arc::new(certificate_pem(c).into_bytes()))], "Export certificate");
+        self.write_files(&[(name, std::sync::Arc::new(certificate_pem(c).into_bytes()))], tl!("Export certificate"));
     }
 
     /// Start signing: the rectangle (or field) is known; show Sign with a Digital ID, after a

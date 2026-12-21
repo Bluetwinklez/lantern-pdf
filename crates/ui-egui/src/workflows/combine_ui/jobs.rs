@@ -16,7 +16,6 @@ type ConflictKey = Vec<(u64, u64, u64)>;
 type ScanResult = Result<Conflicts, String>;
 type MergeKey = (ConflictKey, Vec<String>);
 type MergeResult = Result<(usize, PreparedDocument), String>;
-const OUTPUT_NAME: &str = "Combined.pdf";
 
 #[derive(Default)]
 pub(crate) struct CombineJobs {
@@ -89,6 +88,7 @@ impl LanternPdfApp {
         let key = (conflict_key(&files), files.iter().map(|f| f.range.clone()).collect());
         let output_session = self.session.output_session_factory();
         let open = self.session.open_context();
+        let output_name = format!("{}.pdf", tl!("Combined"));
         let queue = JobQueue::new(
             self.host.jobs_shared().clone(),
             self.wake.clone(),
@@ -105,7 +105,7 @@ impl LanternPdfApp {
                     .collect();
                 let passwords: Vec<_> = files.iter().map(|f| f.password()).collect();
                 let bytes = output_session().combine_grouped(&sources, &groups, &passwords).map_err(|e| e.to_string())?;
-                open.prepare_open(OUTPUT_NAME, None, bytes, None).map(|prepared| (count, prepared)).map_err(|e| e.to_string())
+                open.prepare_open(output_name, None, bytes, None).map(|prepared| (count, prepared)).map_err(|e| e.to_string())
             })?
         });
         self.combine_jobs.merge = Some(queue);

@@ -228,7 +228,7 @@ impl LanternPdfApp {
             crate::i18n::fmt(tl!("Created a PDF from {n} files"), &[("n", &n)])
         };
         let before = self.views.len();
-        self.open_created("Combined.pdf", bytes, &message);
+        self.open_created(&format!("{}.pdf", tl!("Combined")), bytes, &message);
         if self.views.len() > before
             && let Some(view) = self.active.and_then(|i| self.views.get_mut(i))
         {

@@ -234,7 +234,7 @@ impl LanternPdfApp {
                 Some(pixels) => {
                     self.paste_received_image_at(ctx, page, &pixels, target.map(|(_, at)| at));
                 }
-                None => self.notify_error("the clipboard image is empty, malformed or exceeds size limits"),
+                None => self.notify_tr("the clipboard image is empty, malformed or exceeds size limits"),
             }
             return;
         }

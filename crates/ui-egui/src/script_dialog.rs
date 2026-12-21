@@ -326,7 +326,7 @@ impl LanternPdfApp {
         start: impl FnOnce(&mut lantern_pdf_engine::Session) -> Result<PendingScript, lantern_pdf_engine::EditError>,
     ) {
         if self.script_pending.is_some() {
-            self.notify("Another form script is active; this click was not run");
+            self.notify_tr("Another form script is active; this click was not run");
             return;
         }
         let Some(view) = self.views.iter().find(|v| v.id == id) else { return };
@@ -397,7 +397,7 @@ impl LanternPdfApp {
         {
             self.close_script_prompt(ctx, &pending);
             self.session.timeout_javascript(pending.run);
-            self.notify("The form script timed out; its result was discarded");
+            self.notify_tr("The form script timed out; its result was discarded");
             return;
         }
         if let (Some(id), Some(asked)) = (pending.dialog, pending.asked)
@@ -448,7 +448,7 @@ impl LanternPdfApp {
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.session.discard_javascript(&pending.run);
-                    self.notify("The form script stopped unexpectedly");
+                    self.notify_tr("The form script stopped unexpectedly");
                     return;
                 }
                 Err(TryRecvError::Empty) => {}

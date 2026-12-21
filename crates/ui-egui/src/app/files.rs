@@ -310,7 +310,7 @@ impl LanternPdfApp {
                 },
                 Err(error @ (lantern_pdf_render::OpenError::NeedsPassword | lantern_pdf_render::OpenError::WrongPassword)) => {
                     let password_error =
-                        matches!(error, lantern_pdf_render::OpenError::WrongPassword).then(|| "Incorrect password. Try again.".to_string());
+                        matches!(error, lantern_pdf_render::OpenError::WrongPassword).then(|| tl!("Incorrect password. Try again.").to_string());
                     self.password_prompt = Some(PasswordPrompt {
                         name: pending.name,
                         path: pending.path,
@@ -348,7 +348,7 @@ impl LanternPdfApp {
         let prepared = match context.prepare_open(name, path.clone(), bytes.clone(), password) {
             Ok(prepared) => prepared,
             Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword)) => {
-                let error = matches!(e, OpenError::WrongPassword).then(|| "Incorrect password. Try again.".to_string());
+                let error = matches!(e, OpenError::WrongPassword).then(|| tl!("Incorrect password. Try again.").to_string());
                 #[cfg(not(target_arch = "wasm32"))]
                 let stamp = path.as_deref().and_then(|path| FileStamp::at(std::path::Path::new(path)));
                 self.password_prompt = Some(PasswordPrompt {
@@ -826,7 +826,7 @@ impl LanternPdfApp {
                 _ => self.notify_tr("Restrictions lifted"),
             },
             Err(lantern_pdf_engine::EditError::WrongPassword) => {
-                p.error = Some("Incorrect password. Try again.".to_string());
+                p.error = Some(tl!("Incorrect password. Try again.").to_string());
                 self.unlock_prompt = Some(p);
             }
             Err(e) => self.notify_fmt("Couldn't unlock {name}: {e}", &[("name", &p.name), ("e", &e.to_string())]),

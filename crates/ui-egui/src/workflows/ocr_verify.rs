@@ -913,7 +913,7 @@ impl OcrVerify {
         }
         if let Some(region) = region {
             let Some(info) = app.session.get(doc).and_then(|d| d.info.pages.get(page)) else {
-                app.notify_error("the page is gone");
+                app.notify_tr("the page is gone");
                 return;
             };
             // Refuse before running: an empty, inverted or out-of-page rectangle never
@@ -922,12 +922,12 @@ impl OcrVerify {
             let (w, h) = (info.width * scale, info.height * scale);
             let px = [region[0] * scale, region[1] * scale, region[2] * scale, region[3] * scale];
             if clamp_region(px, w.max(1.0) as u32, h.max(1.0) as u32).is_none() {
-                app.notify_error("the selected region is empty or outside the page");
+                app.notify_tr("the selected region is empty or outside the page");
                 return;
             }
         }
         let Some(mut job) = app.session.ocr_job(doc, &[page], settings) else {
-            app.notify_error("the document is no longer open");
+            app.notify_tr("the document is no longer open");
             return;
         };
         if let Some(region) = region {
