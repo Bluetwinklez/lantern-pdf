@@ -24,12 +24,15 @@ fn combine_draw_performs_no_file_read() {
     app.open_combine_tab();
     app.combine_view = CombineView::List;
     let mut picked = Some(Picked::Paths(vec![path]));
-    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+    // No renderer here to upload textures: drop the frame's texture changes.
+    ctx.run_ui(egui::RawInput::default(), |ui| {
         if let Some(picked) = picked.take() {
             app.use_picked(ui.ctx(), crate::files::FilePurpose::Combine, picked);
         }
         super::page(&mut app, ui);
-    });
+    })
+    .textures_delta
+    .clear();
     assert_eq!(FILE_READS.with(std::cell::Cell::get), 0);
     assert!(app.combine_draft.is_empty());
     assert!(app.combine_reads.waiting());
@@ -38,7 +41,7 @@ fn combine_draw_performs_no_file_read() {
     app.poll_combine_reads();
     assert_eq!(FILE_READS.with(std::cell::Cell::get), 1);
     assert_eq!(app.combine_draft.len(), 1);
-    let _ = ctx.run_ui(egui::RawInput::default(), |ui| super::page(&mut app, ui));
+    ctx.run_ui(egui::RawInput::default(), |ui| super::page(&mut app, ui)).textures_delta.clear();
     assert_eq!(FILE_READS.with(std::cell::Cell::get), 1);
     assert!(app.combine_conflicts.per_file.is_empty(), "the scan has not run yet");
     assert!(app.request_combine_scan(&ctx));
