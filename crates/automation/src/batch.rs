@@ -119,6 +119,19 @@ impl<'a> Recipe<'a> {
     }
 }
 
+/// A path as shown in the JSON report: no Windows `\\?\` prefix. Never used for a check.
+fn shown(path: &Path) -> String {
+    crate::file_access::plain(path.to_path_buf()).to_string_lossy().into_owned()
+}
+
+/// Whether `path` is `base` or below it, comparing the two in one form (with or without Windows'
+/// `\\?\` prefix) and refusing any `..` component. A sibling that shares the name prefix, or another
+/// drive, is outside.
+fn within(base: &Path, path: &Path) -> bool {
+    let (base, path) = (crate::file_access::plain(base.to_path_buf()), crate::file_access::plain(path.to_path_buf()));
+    !path.components().any(|c| matches!(c, std::path::Component::ParentDir)) && path.starts_with(&base)
+}
+
 // Windows junctions are reparse points too; do not descend into them as ordinary folders.
 fn linked(metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -143,8 +156,7 @@ fn absolute(path: &Path) -> Result<PathBuf> {
         tail.push(ancestor.file_name().ok_or_else(|| failed("invalid batch path"))?);
         ancestor = ancestor.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     }
-    // Without Windows' `\\?\` prefix: these paths are printed in the JSON report.
-    let mut path = crate::file_access::plain(ancestor.canonicalize().map_err(failed)?);
+    let mut path = ancestor.canonicalize().map_err(failed)?;
     path.extend(tail.iter().rev());
     crate::lexical(&path).ok_or_else(|| failed("invalid batch path"))
 }
@@ -167,7 +179,7 @@ impl Discovery {
         }
         let metadata = path.symlink_metadata().map_err(|e| failed(format!("{}: {e}", path.display())))?;
         if linked(&metadata) || (!metadata.is_file() && !metadata.is_dir()) {
-            self.skipped.push(json!({"path":path.to_string_lossy(),"status":"skipped","reason":"link or special file"}));
+            self.skipped.push(json!({"path":shown(&path),"status":"skipped","reason":"link or special file"}));
         } else if (metadata.is_file() || depth == 0 || recursive) && self.seen.insert(path.to_path_buf()) {
             if metadata.is_file() {
                 self.files.insert(path.to_path_buf(), relative.to_path_buf());
@@ -226,14 +238,14 @@ impl Automation {
         let mut planned_outputs: HashSet<PathBuf> = HashSet::new();
         for (path, relative) in discovery.files {
             if stopped || !recipe.accepts(&path) {
-                files.push(json!({"path":path.to_string_lossy(),"status":"skipped","reason":if stopped {"stopped after error"} else {"unsupported input extension"}}));
+                files.push(json!({"path":shown(&path),"status":"skipped","reason":if stopped {"stopped after error"} else {"unsupported input extension"}}));
                 continue;
             }
             if dry_run {
                 let planned: Result<PathBuf> = (|| {
                     let target = out.join(&relative).with_extension("pdf");
                     let target = self.resolve(target.to_str().ok_or_else(|| failed("output path is not UTF-8"))?, true)?;
-                    if !target.starts_with(&out) {
+                    if !within(&out, &target) {
                         return Err(failed("output path leaves out_dir"));
                     }
                     let dir = target.parent().ok_or_else(|| failed("output has no parent"))?;
@@ -249,10 +261,10 @@ impl Automation {
                     Err(failed("all 10000 output names are occupied"))
                 })();
                 match planned {
-                    Ok(target) => files.push(json!({"path":path.to_string_lossy(),"status":"planned","output":target.to_string_lossy().replace('\\', "/"),"steps":recipe.steps})),
+                    Ok(target) => files.push(json!({"path":shown(&path),"status":"planned","output":shown(&target).replace('\\', "/"),"steps":recipe.steps})),
                     Err(e) => {
                         failed_count += 1;
-                        files.push(json!({"path":path.to_string_lossy(),"status":"error","error":e.to_string()}));
+                        files.push(json!({"path":shown(&path),"status":"error","error":e.to_string()}));
                         stopped = stop;
                     }
                 }
@@ -267,7 +279,7 @@ impl Automation {
                 let (bytes, log) = recipe.process(&current)?;
                 let target = out.join(relative).with_extension("pdf");
                 let target = self.resolve(target.to_str().ok_or_else(|| failed("output path is not UTF-8"))?, true)?;
-                if !target.starts_with(&out) {
+                if !within(&out, &target) {
                     return Err(failed("output path leaves out_dir"));
                 }
                 let output = publish(&target, &bytes)?;
@@ -277,11 +289,11 @@ impl Automation {
             match result {
                 Ok((output, bytes, steps)) => {
                     completed += 1;
-                    files.push(json!({"path":path.to_string_lossy(),"status":"ok","output":output.to_string_lossy(),"bytes":bytes,"steps":steps}));
+                    files.push(json!({"path":shown(&path),"status":"ok","output":shown(&output),"bytes":bytes,"steps":steps}));
                 }
                 Err(e) => {
                     failed_count += 1;
-                    files.push(json!({"path":path.to_string_lossy(),"status":"error","error":e.to_string()}));
+                    files.push(json!({"path":shown(&path),"status":"error","error":e.to_string()}));
                     stopped = stop;
                 }
             }
@@ -312,6 +324,22 @@ pub(crate) fn publish(target: &Path, bytes: &[u8]) -> Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn within_compares_one_form_and_refuses_escapes() {
+        use std::path::Path;
+        assert!(super::within(Path::new("/work/out"), Path::new("/work/out/a.pdf")));
+        assert!(super::within(Path::new("/work/out"), Path::new("/work/out")));
+        assert!(!super::within(Path::new("/work/out"), Path::new("/work/out/../x.pdf")));
+        assert!(!super::within(Path::new("/work/out"), Path::new("/work/out-other/a.pdf")));
+        assert!(!super::within(Path::new("/work/out"), Path::new("/work/a.pdf")));
+        if cfg!(windows) {
+            assert!(super::within(Path::new(r"\\?\C:\work\out"), Path::new(r"C:\work\out\a.pdf")));
+            assert!(super::within(Path::new(r"C:\work\out"), Path::new(r"\\?\C:\work\out\a.pdf")));
+            assert!(!super::within(Path::new(r"\\?\C:\work\out"), Path::new(r"D:\work\out\a.pdf")));
+            assert!(!super::within(Path::new(r"C:\work\out"), Path::new(r"C:\work\outside\a.pdf")));
+        }
+    }
+
     use super::*;
 
     #[test]
