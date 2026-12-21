@@ -582,3 +582,16 @@ fn start_up_and_the_panic_hook_never_use_eprintln() {
         offenders.join("\n")
     );
 }
+
+/// `--version` and `--help` are answered from the arguments alone, ahead of the start-up work.
+#[test]
+fn version_and_help_are_answered_from_the_arguments() {
+    let args = |list: &[&str]| list.iter().map(|a| (*a).to_string()).collect::<Vec<_>>();
+    let version = super::early_answer(args(&["--version"]), false).expect("--version has an answer");
+    assert!(version.starts_with("lantern-pdf "), "{version}");
+    let help = super::early_answer(args(&["-h"]), false).expect("-h has an answer");
+    assert_eq!(help, super::USAGE);
+    assert_eq!(super::early_answer(args(&["--help", "ignored.pdf"]), false).as_deref(), Some(super::USAGE));
+    assert!(super::early_answer(args(&["a.pdf"]), false).is_none());
+    assert!(super::early_answer(args(&[]), false).is_none());
+}

@@ -157,6 +157,18 @@ fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
     Some(early.passthrough_args)
 }
 
+/// The text `--version` or `--help` prints for `args`, or `None` when the launch is an ordinary one.
+fn early_answer(args: impl IntoIterator<Item = String>, nightly: bool) -> Option<String> {
+    let startup = startup::Arguments::parse_for_profile(args, nightly);
+    if startup.version {
+        Some(format!("lantern-pdf {}", lantern_pdf_engine::build_info::version()))
+    } else if startup.help {
+        Some(USAGE.to_string())
+    } else {
+        None
+    }
+}
+
 /// What `-h` / `--help` prints (#4076): a hint, not the full option list (that is this file's
 /// doc comment and the README). Scripts want `lantern-pdf-cli`, which never opens a window.
 const USAGE: &str = "\
@@ -263,6 +275,11 @@ fn main() -> eframe::Result {
         std::process::exit(code);
     }
     let Some(raw_args) = prepare_launch() else { return Ok(()) };
+    // `--version` and `--help` are answered before the update helper, the log file and the rest of
+    // the start-up work, so they return at once.
+    if let Some(answer) = early_answer(raw_args.iter().map(|a| a.to_string_lossy().into_owned()), is_nightly()) {
+        return print_and_exit(&answer);
+    }
     // Windows: the update helper is a copy of this program started with `--finish-update`.
     #[cfg(windows)]
     if !is_nightly()

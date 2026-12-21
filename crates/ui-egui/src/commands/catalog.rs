@@ -41,8 +41,11 @@ const CATALOG_ONLY: &[(&str, &str, &str)] = &[
     ("tool.group", "Tool group", "wrench"),
 ];
 
-/// Commands whose chords and rows are the framework's clipboard commands.
-const FRAMEWORK_EDIT: &[&str] = &["edit.copy", "edit.paste"];
+/// Commands whose chords and rows are the framework's own edit commands (clipboard, undo, redo and
+/// selection). Defining them here too made the framework log "the app catalog defines edit.undo,
+/// which a linked command set defines" for each of them on every start; the handlers are keyed by id
+/// and do not change.
+const FRAMEWORK_EDIT: &[&str] = &["edit.copy", "edit.paste", "edit.undo", "edit.redo", "edit.cut", "edit.delete", "edit.select_all"];
 
 static CATALOG_WIN: OnceLock<Option<AppCatalog>> = OnceLock::new();
 static CATALOG_MAC: OnceLock<Option<AppCatalog>> = OnceLock::new();
@@ -260,4 +263,20 @@ fn checked(app: &LanternPdfApp, command: &CommandRef) -> Option<bool> {
         PANEL => menus::panel(command).is_some_and(|p| app.right() == Some(p)),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The catalog leaves out every command a linked command set defines, so none is defined twice.
+    #[test]
+    fn catalog_has_no_command_the_framework_defines() {
+        for mac in [false, true] {
+            let catalog = catalog(mac).expect("the command catalog builds");
+            for def in catalog.defs() {
+                assert!(!FRAMEWORK_EDIT.contains(&def.command.id.as_str()), "{} is defined by the framework (mac: {mac})", def.command.id);
+            }
+        }
+    }
 }
