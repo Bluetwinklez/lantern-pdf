@@ -11,8 +11,9 @@ fn combine_draw_performs_no_file_read() {
 
     use super::imports::FILE_READS;
 
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("probe.pdf");
+    let dir = std::env::temp_dir().join(format!("lantern-pdf-test-{}-{}", std::process::id(), "probe.pdf"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("probe.pdf");
     std::fs::write(&path, locked()).unwrap();
     FILE_READS.with(|reads| reads.set(0));
     let jobs = Arc::new(ManualJobs::new());

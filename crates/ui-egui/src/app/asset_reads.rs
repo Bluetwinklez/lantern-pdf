@@ -153,8 +153,9 @@ mod tests {
 
     #[test]
     fn an_over_cap_attachment_is_refused_by_the_worker() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("too-big.bin");
+        let dir = std::env::temp_dir().join(format!("lantern-pdf-test-{}-{}", std::process::id(), "too-big.bin"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("too-big.bin");
         std::fs::File::create(&path).unwrap().set_len(ASSET_BYTE_LIMIT as u64 + 1).unwrap();
         let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![path.clone()])]));
         let jobs = Arc::new(ManualJobs::new());
