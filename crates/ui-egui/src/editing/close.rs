@@ -206,11 +206,31 @@ impl LanternPdfApp {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn defer_quit_for_save(&mut self) -> bool {
-        if self.pending_save.as_ref().is_some_and(|save| save.writing()) {
+        if self.background_writer_busy() {
             self.quit_after_save = true;
             return true;
         }
         false
+    }
+
+    /// True while any background writer still owns output: a save, a spreadsheet or image
+    /// export, or a timestamp request whose result is still to be written.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn background_writer_busy(&self) -> bool {
+        quit_waits_for(
+            self.pending_save.as_ref().is_some_and(|save| save.writing()),
+            self.export_status.is_some(),
+            self.timestamp_pending.is_some(),
+        )
+    }
+
+    /// Continues a quit that waited for a background writer, once none is left.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn resume_deferred_quit(&mut self, ctx: &egui::Context) {
+        if self.quit_after_save && !self.background_writer_busy() {
+            self.quit_after_save = false;
+            self.request_quit(ctx);
+        }
     }
 
     /// Takes the answer of the unsaved-changes dialog and runs what follows. Called once per
@@ -399,6 +419,12 @@ impl LanternPdfApp {
     }
 }
 
+/// The one quit guard's rule: quitting waits while any of these writers is still running.
+#[cfg(not(target_arch = "wasm32"))]
+fn quit_waits_for(saving: bool, exporting: bool, timestamping: bool) -> bool {
+    saving || exporting || timestamping
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -530,5 +556,27 @@ mod tests {
         let saved = lantern_pdf_render::inspect(Arc::new(std::fs::read(&path).unwrap()), None).unwrap();
         assert_eq!(saved.title.as_deref(), Some("Latest title"));
         std::fs::remove_file(path).unwrap();
+    }
+
+    /// Quitting waits for a pending export (and timestamp), then continues on its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn quit_waits_for_a_pending_export() {
+        assert!(super::quit_waits_for(false, true, false));
+        assert!(super::quit_waits_for(false, false, true));
+        assert!(super::quit_waits_for(true, false, false));
+        assert!(!super::quit_waits_for(false, false, false));
+
+        let host = Host::builder(APP_INFO).jobs(Arc::new(ManualJobs::new())).files(Arc::new(ScriptedFiles::new())).build();
+        let mut app = app(host);
+        let ctx = egui::Context::default();
+        app.export_status = Some(Arc::new(crate::JobCount::default()));
+        assert!(!app.request_quit(&ctx), "the quit waits for the export");
+        assert!(app.quit_after_save);
+        assert_eq!(app.close_requested(&ctx), CloseDecision::Hold);
+
+        app.export_status = None;
+        app.resume_deferred_quit(&ctx);
+        assert!(!app.quit_after_save, "the waiting quit continues once the export is done");
     }
 }

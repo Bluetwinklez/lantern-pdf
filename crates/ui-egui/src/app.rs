@@ -921,6 +921,8 @@ impl LanternPdfApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_timestamp(ctx);
         #[cfg(not(target_arch = "wasm32"))]
+        self.resume_deferred_quit(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
         self.poll_ocr_models();
         self.poll_action();
         // The OCR Verify screen's runs and re-reads may have finished while no frame was drawn.
