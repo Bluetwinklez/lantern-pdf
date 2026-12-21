@@ -9,7 +9,7 @@
 //! the system offers one, LibreOffice runs without network access: in a network namespace of its
 //! own on Linux (bubblewrap, or `unshare`), under a `sandbox-exec` profile on macOS. A sandbox
 //! that doesn't work on this machine is skipped, and `LANTERN_PDF_SOFFICE_SANDBOX=off` turns it
-//! off. Windows has no such wrapper without new native code, so there it runs as before.
+//! off. Conversions run without a wrapper on Windows or when none is selected, with a notice.
 
 use crate::CreateError;
 
@@ -62,6 +62,17 @@ pub fn office_to_pdf(name: &str, bytes: &[u8]) -> Result<Vec<u8>, CreateError> {
 /// Convert on a desktop worker, stopping the converter's process tree on cancellation.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn office_to_pdf_cancellable(name: &str, bytes: &[u8], cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, CreateError> {
+    office_to_pdf_reporting(name, bytes, cancelled, &|| eprintln!("The document converter ran without a sandbox."))
+}
+
+/// Convert on a desktop worker and report when the converter runs without a sandbox.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn office_to_pdf_reporting(
+    name: &str,
+    bytes: &[u8],
+    cancelled: &dyn Fn() -> bool,
+    on_unsandboxed: &dyn Fn(),
+) -> Result<Vec<u8>, CreateError> {
     if cancelled() {
         return Err(cancelled_error(name));
     }
@@ -70,7 +81,8 @@ pub fn office_to_pdf_cancellable(name: &str, bytes: &[u8], cancelled: &dyn Fn() 
             "{name}: opening Word, Excel and PowerPoint files needs LibreOffice, which isn't installed (get it free from libreoffice.org)"
         ))
     })?;
-    native::convert_capped(&program, name, bytes, TIMEOUT, MAX_PDF, cancelled)
+    let sandbox = native::sandbox();
+    native::convert_capped(&program, name, bytes, TIMEOUT, MAX_PDF, cancelled, (sandbox.as_ref(), on_unsandboxed))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -78,8 +90,8 @@ fn cancelled_error(name: &str) -> CreateError {
     CreateError::Office(format!("{name}: conversion cancelled"))
 }
 
-/// Where LibreOffice is installed, if it is: `LANTERN_PDF_SOFFICE`, then the `PATH`, then the
-/// usual install folders.
+/// Where LibreOffice is installed, if it is: `LANTERN_PDF_SOFFICE`, then the usual install
+/// folders, then absolute folders on the `PATH`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn libreoffice() -> Option<std::path::PathBuf> {
     native::libreoffice()
@@ -102,18 +114,21 @@ mod native {
 
     pub(super) fn libreoffice() -> Option<PathBuf> {
         let defaults = default_locations(&|key| std::env::var_os(key));
-        candidates(std::env::var_os("LANTERN_PDF_SOFFICE"), std::env::var_os("PATH"), defaults).into_iter().find(|p| p.is_file())
+        candidates(std::env::var_os("LANTERN_PDF_SOFFICE"), std::env::var_os("PATH"), defaults)
+            .into_iter()
+            .filter_map(|p| std::path::absolute(p).ok())
+            .find(|p| p.is_file())
     }
 
-    /// Where to look, in order: the override, each `PATH` folder, then `defaults`.
+    /// Where to look, in order: the override, absolute defaults, then absolute `PATH` folders.
     pub(super) fn candidates(override_path: Option<OsString>, path: Option<OsString>, defaults: Vec<PathBuf>) -> Vec<PathBuf> {
         let mut out: Vec<PathBuf> = override_path.filter(|p| !p.is_empty()).map(PathBuf::from).into_iter().collect();
+        out.extend(defaults.into_iter().filter(|p| p.is_absolute()));
         if let Some(path) = path {
-            for dir in std::env::split_paths(&path) {
+            for dir in std::env::split_paths(&path).filter(|dir| dir.is_absolute()) {
                 out.extend(PATH_NAMES.iter().map(|name| dir.join(name)));
             }
         }
-        out.extend(defaults);
         out
     }
 
@@ -157,13 +172,19 @@ mod native {
     pub(super) struct Sandbox {
         pub(super) program: PathBuf,
         pub(super) args: Vec<OsString>,
+        pub(super) bind_work: bool,
     }
 
     impl Sandbox {
         /// The command that runs `inner` inside the sandbox; its arguments follow.
-        pub(super) fn wrap(&self, inner: &Path) -> Command {
+        pub(super) fn wrap(&self, inner: &Path, work: Option<&Path>) -> Command {
             let mut command = Command::new(&self.program);
-            command.args(&self.args).arg(inner);
+            command.args(&self.args);
+            if let Some(work) = work.filter(|_| self.bind_work) {
+                command.arg("--bind").arg(work).arg(work).arg("--chdir").arg(work);
+                command.env("TMPDIR", work);
+            }
+            command.arg(inner);
             command
         }
     }
@@ -182,11 +203,14 @@ mod native {
         let os = |args: &[&str]| args.iter().map(OsString::from).collect::<Vec<_>>();
         let mut out = Vec::new();
         if let Some(program) = find("bwrap") {
-            // The whole file system as it is (the work folder included), no network.
-            out.push(Sandbox { program, args: os(&["--dev-bind", "/", "/", "--unshare-net", "--die-with-parent"]) });
+            out.push(Sandbox {
+                program,
+                args: os(&["--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "--die-with-parent"]),
+                bind_work: true,
+            });
         }
         if let Some(program) = find("unshare") {
-            out.push(Sandbox { program, args: os(&["--user", "--map-current-user", "--net", "--"]) });
+            out.push(Sandbox { program, args: os(&["--user", "--map-current-user", "--net", "--"]), bind_work: false });
         }
         out
     }
@@ -194,7 +218,11 @@ mod native {
     /// The sandboxes to try, best first: the system's `sandbox-exec` with [`MACOS_PROFILE`].
     #[cfg(target_os = "macos")]
     pub(super) fn sandbox_candidates(_find: &dyn Fn(&str) -> Option<PathBuf>) -> Vec<Sandbox> {
-        vec![Sandbox { program: PathBuf::from("/usr/bin/sandbox-exec"), args: vec![OsString::from("-p"), OsString::from(MACOS_PROFILE)] }]
+        vec![Sandbox {
+            program: PathBuf::from("/usr/bin/sandbox-exec"),
+            args: vec![OsString::from("-p"), OsString::from(MACOS_PROFILE)],
+            bind_work: false,
+        }]
     }
 
     /// No sandbox wrapper here: LibreOffice runs as it always has.
@@ -203,10 +231,10 @@ mod native {
         Vec::new()
     }
 
-    /// `name` in a folder of `path`, then in the system's own program folders.
+    /// `name` in the system's own program folders, then in an absolute folder of `path`.
     pub(super) fn find_program(name: &str, path: Option<OsString>) -> Option<PathBuf> {
         let folders: Vec<PathBuf> = path.map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-        folders.into_iter().chain(["/usr/bin", "/bin"].map(PathBuf::from)).map(|dir| dir.join(name)).find(|p| p.is_absolute() && p.is_file())
+        ["/usr/bin", "/bin"].map(PathBuf::from).into_iter().chain(folders).map(|dir| dir.join(name)).find(|p| p.is_absolute() && p.is_file())
     }
 
     /// Whether a sandbox was asked for: anything but `off` (or `0`, `false`, `no`) in
@@ -217,7 +245,14 @@ mod native {
 
     /// Whether `sandbox` works here: it runs `true` and that succeeds.
     pub(super) fn sandbox_works(sandbox: &Sandbox) -> bool {
-        let mut command = sandbox.wrap(Path::new("true"));
+        let Some(probe) = find_program("true", None) else { return false };
+        let work = if sandbox.bind_work {
+            let Ok(work) = WorkDir::new() else { return false };
+            Some(work)
+        } else {
+            None
+        };
+        let mut command = sandbox.wrap(&probe, work.as_ref().map(|work| work.0.as_path()));
         command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         matches!(run_limited(command, Duration::from_secs(10), None), Ok(Run::Exited(status)) if status.success())
     }
@@ -259,7 +294,7 @@ mod native {
             static NEXT: AtomicU64 = AtomicU64::new(0);
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
             let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
-            let dir = std::env::temp_dir().join(format!("lantern-pdf-office-{}-{n}-{nanos}", std::process::id()));
+            let dir = std::path::absolute(std::env::temp_dir())?.join(format!("lantern-pdf-office-{}-{n}-{nanos}", std::process::id()));
             // Not recursive: a folder that already exists is not ours. Owner-only on Unix, where the
             // temporary folder is shared: the document and its PDF are not for other users.
             #[cfg_attr(not(unix), allow(unused_mut))]
@@ -325,7 +360,7 @@ mod native {
     /// `soffice` hands the conversion to its own child, `soffice.bin`, which would
     /// otherwise outlive the kill, holding the profile folder and its memory.
     pub(super) fn run_limited(command: Command, timeout: Duration, watch: Option<(&Path, u64)>) -> std::io::Result<Run> {
-        run_limited_until(command, timeout, watch, &|| false)
+        run_limited_until(command, timeout, watch, &|| false, &|| {})
     }
 
     pub(super) fn run_limited_until(
@@ -333,6 +368,7 @@ mod native {
         timeout: Duration,
         watch: Option<(&Path, u64)>,
         cancelled: &dyn Fn() -> bool,
+        on_start: &dyn Fn(),
     ) -> std::io::Result<Run> {
         if cancelled() {
             return Ok(Run::Cancelled);
@@ -344,6 +380,7 @@ mod native {
             command.process_group(0);
         }
         let mut child = command.spawn()?;
+        on_start();
         let start = Instant::now();
         loop {
             match child.try_wait() {
@@ -404,7 +441,7 @@ mod native {
     /// Convert with the LibreOffice at `program`, giving up after `timeout`.
     #[cfg(test)]
     pub(super) fn convert_with(program: &Path, name: &str, bytes: &[u8], timeout: Duration) -> Result<Vec<u8>, CreateError> {
-        convert_capped(program, name, bytes, timeout, super::MAX_PDF, &|| false)
+        convert_capped(program, name, bytes, timeout, super::MAX_PDF, &|| false, (sandbox().as_ref(), &|| {}))
     }
 
     /// The output folder is watched while LibreOffice runs, and the finished file is checked again.
@@ -415,6 +452,7 @@ mod native {
         timeout: Duration,
         max_pdf: u64,
         cancelled: &dyn Fn() -> bool,
+        (sandbox, on_unsandboxed): (Option<&Sandbox>, &dyn Fn()),
     ) -> Result<Vec<u8>, CreateError> {
         let too_large = || format!("the converted PDF is larger than {} MB", max_pdf / (1024 * 1024));
         let failed = |why: String| CreateError::Office(format!("{name}: {why}"));
@@ -434,8 +472,8 @@ mod native {
         if let Err(e) = std::fs::metadata(program) {
             return Err(failed(format!("couldn't start LibreOffice ({}): {e}", program.display())));
         }
-        let mut command = match sandbox() {
-            Some(sandbox) => sandbox.wrap(program),
+        let mut command = match sandbox {
+            Some(sandbox) => sandbox.wrap(program, Some(&work.0)),
             None => Command::new(program),
         };
         command
@@ -452,7 +490,12 @@ mod native {
             // CREATE_NO_WINDOW: no console window flashes up during the conversion.
             command.creation_flags(0x0800_0000);
         }
-        let status = match run_limited_until(command, timeout, Some((&out, max_pdf)), cancelled) {
+        let started = std::cell::Cell::new(false);
+        let run = run_limited_until(command, timeout, Some((&out, max_pdf)), cancelled, &|| started.set(true));
+        if sandbox.is_none() && started.get() {
+            on_unsandboxed();
+        }
+        let status = match run {
             Ok(Run::Exited(status)) => status,
             Ok(Run::Cancelled) => return Err(super::cancelled_error(name)),
             Ok(Run::TooLarge) => return Err(failed(format!("{}; LibreOffice was stopped", too_large()))),
@@ -527,12 +570,16 @@ mod tests {
         }
 
         #[test]
-        fn the_override_comes_first_then_the_path_then_the_defaults() {
-            let path = std::env::join_paths([Path::new("first"), Path::new("second")]).unwrap();
-            let found = candidates(Some(OsString::from("custom/soffice")), Some(path), vec![PathBuf::from("default/soffice")]);
-            assert_eq!(found.first(), Some(&PathBuf::from("custom/soffice")));
-            assert!(found.get(1).is_some_and(|p| p.starts_with("first")));
-            assert_eq!(found.last(), Some(&PathBuf::from("default/soffice")));
+        fn the_override_comes_first_then_the_defaults_then_absolute_path_entries() {
+            let work = WorkDir::new().unwrap();
+            let default = work.0.join("default").join("soffice");
+            let path_dir = work.0.join("path");
+            let path = std::env::join_paths([Path::new("relative"), &path_dir]).unwrap();
+            let found = candidates(Some(OsString::from("custom/soffice")), Some(path), vec![default.clone()]);
+            assert_eq!(found[0], PathBuf::from("custom/soffice"));
+            assert_eq!(found[1], default);
+            assert!(found[2..].iter().all(|p| p.starts_with(&path_dir)));
+            assert!(!found[2..].is_empty());
             // An empty override is no override.
             assert_eq!(candidates(Some(OsString::new()), None, Vec::new()), Vec::<PathBuf>::new());
         }
@@ -586,6 +633,23 @@ mod tests {
         }
 
         #[test]
+        fn an_unsandboxed_run_returns_a_notice_even_if_conversion_fails() {
+            let program = std::env::current_exe().unwrap();
+            let notices = std::cell::Cell::new(0);
+            let result = convert_capped(
+                &program,
+                "Report.docx",
+                DOCX_HEAD,
+                Duration::from_secs(60),
+                super::super::MAX_PDF,
+                &|| false,
+                (None, &|| notices.set(notices.get() + 1)),
+            );
+            assert!(result.is_err(), "the test executable doesn't produce a PDF");
+            assert_eq!(notices.get(), 1);
+        }
+
+        #[test]
         fn a_converter_that_hangs_is_stopped() {
             let mut command = std::process::Command::new(std::env::current_exe().unwrap());
             command.args(["--ignored", "--exact", "office::tests::native::sleeps_for_a_minute", "--nocapture"]);
@@ -602,7 +666,7 @@ mod tests {
             command.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
             let checked = std::cell::Cell::new(false);
             let started = std::time::Instant::now();
-            let outcome = run_limited_until(command, Duration::from_secs(60), None, &|| checked.replace(true));
+            let outcome = run_limited_until(command, Duration::from_secs(60), None, &|| checked.replace(true), &|| {});
             assert!(matches!(outcome, Ok(Run::Cancelled)));
             assert!(started.elapsed() < Duration::from_secs(30));
         }
@@ -708,8 +772,8 @@ mod tests {
 
         #[test]
         fn a_sandbox_runs_the_converter_after_its_own_arguments() {
-            let sandbox = Sandbox { program: PathBuf::from("/usr/bin/wrapper"), args: vec![OsString::from("--no-net")] };
-            let command = sandbox.wrap(Path::new("/opt/soffice"));
+            let sandbox = Sandbox { program: PathBuf::from("/usr/bin/wrapper"), args: vec![OsString::from("--no-net")], bind_work: false };
+            let command = sandbox.wrap(Path::new("/opt/soffice"), None);
             assert_eq!(command.get_program().to_string_lossy(), "/usr/bin/wrapper");
             let args: Vec<String> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
             assert_eq!(args, ["--no-net", "/opt/soffice"]);
@@ -726,9 +790,28 @@ mod tests {
 
         #[test]
         fn a_sandbox_that_cannot_start_is_not_used() {
-            let missing = Sandbox { program: std::env::temp_dir().join("lantern-pdf-no-such-sandbox").join("wrapper"), args: Vec::new() };
+            let missing = Sandbox {
+                program: std::env::temp_dir().join("lantern-pdf-no-such-sandbox").join("wrapper"),
+                args: Vec::new(),
+                bind_work: false,
+            };
             assert!(!sandbox_works(&missing));
             assert_eq!(find_program("lantern-pdf-no-such-program", None), None);
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn find_program_prefers_system_directories_over_path() {
+            let work = WorkDir::new().unwrap();
+            let shadow = work.0.join("sh");
+            std::fs::write(&shadow, []).unwrap();
+            let path = std::env::join_paths([&work.0]).unwrap();
+            let found = find_program("sh", Some(path.clone())).unwrap();
+            assert_eq!(found, find_program("sh", None).unwrap());
+            assert_ne!(found, shadow);
+            let fallback = work.0.join("lantern-pdf-test-wrapper");
+            std::fs::write(&fallback, []).unwrap();
+            assert_eq!(find_program("lantern-pdf-test-wrapper", Some(path)), Some(fallback));
         }
 
         #[cfg(target_os = "linux")]
@@ -739,6 +822,15 @@ mod tests {
             assert_eq!(programs, [PathBuf::from("/usr/bin/bwrap"), PathBuf::from("/usr/bin/unshare")]);
             let has = |s: &Sandbox, arg: &str| s.args.iter().any(|a| a == arg);
             assert!(has(&found[0], "--unshare-net") && has(&found[0], "--die-with-parent"));
+            let command = found[0].wrap(Path::new("/opt/soffice"), Some(Path::new("/tmp/work")));
+            let args: Vec<_> = command.get_args().collect();
+            assert_eq!(
+                args,
+                [
+                    "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "--die-with-parent",
+                    "--bind", "/tmp/work", "/tmp/work", "--chdir", "/tmp/work", "/opt/soffice",
+                ].map(std::ffi::OsStr::new),
+            );
             assert!(has(&found[1], "--net") && has(&found[1], "--user"));
             assert!(sandbox_candidates(&|_| None).is_empty(), "nothing to wrap with: no sandbox");
         }

@@ -29,7 +29,18 @@ pub fn office_to_pdf(name: &str, bytes: &Arc<Vec<u8>>) -> Result<Arc<Vec<u8>>, E
 /// Desktop worker variant of [`office_to_pdf`] that can stop a running converter.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn office_to_pdf_cancellable(name: &str, bytes: &Arc<Vec<u8>>, cancelled: &dyn Fn() -> bool) -> Result<Arc<Vec<u8>>, EditError> {
-    let pdf = lantern_pdf_create::office_to_pdf_cancellable(name, bytes, cancelled);
+    office_to_pdf_reporting(name, bytes, cancelled, &|| eprintln!("The document converter ran without a sandbox."))
+}
+
+/// Convert on a desktop worker and report when the converter runs without a sandbox.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn office_to_pdf_reporting(
+    name: &str,
+    bytes: &Arc<Vec<u8>>,
+    cancelled: &dyn Fn() -> bool,
+    on_unsandboxed: &dyn Fn(),
+) -> Result<Arc<Vec<u8>>, EditError> {
+    let pdf = lantern_pdf_create::office_to_pdf_reporting(name, bytes, cancelled, on_unsandboxed);
     if cancelled() {
         return Err(EditError::Cancelled);
     }

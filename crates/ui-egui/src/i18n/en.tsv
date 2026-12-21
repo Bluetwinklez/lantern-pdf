@@ -15,6 +15,7 @@
 	Couldn't write {name}: {e}	Couldn't write {name}: {e}
 	the document could not be converted	the document could not be converted
 	Wait for the Office documents to finish converting	Wait for the Office documents to finish converting
+	The document converter ran without a sandbox.	The document converter ran without a sandbox.
 	Converting 1 Office document…	Converting 1 Office document…
 	Converting {n} Office documents…	Converting {n} Office documents…
 	Converting files	Converting files

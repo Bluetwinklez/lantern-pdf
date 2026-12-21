@@ -20,7 +20,7 @@ pub(crate) enum Input {
 
 pub(crate) enum ResultKind {
     /// A native import converted to PDF and prepared for an unsaved tab.
-    Converted(Box<Result<PreparedDocument, String>>),
+    Converted { result: Box<Result<PreparedDocument, String>>, unsandboxed: bool },
     Prepared {
         bytes: Arc<Vec<u8>>,
         result: Box<Result<PreparedDocument, OpenError>>,
@@ -86,8 +86,11 @@ fn prepare(job: Job, cancel: &Cancel) -> ResultKind {
         return ResultKind::Failed("the open was cancelled".into());
     }
     if let Some(kind @ (SourceKind::Image | SourceKind::Text | SourceKind::Office)) = lantern_pdf_engine::source_kind(&job.name, &bytes) {
+        let unsandboxed = std::cell::Cell::new(false);
         let created = match kind {
-            SourceKind::Office => lantern_pdf_engine::office_to_pdf(&job.name, &bytes),
+            SourceKind::Office => lantern_pdf_engine::office_to_pdf_reporting(
+                &job.name, &bytes, &|| cancel.is_cancelled(), &|| unsandboxed.set(true),
+            ),
             _ => lantern_pdf_engine::Session::new().convert_to_pdf(&job.name, &bytes).map(|(_, pdf)| pdf),
         };
         let result = created.map_err(|e| e.to_string()).and_then(|pdf| {
@@ -97,7 +100,7 @@ fn prepare(job: Job, cancel: &Cancel) -> ResultKind {
             let name = crate::workflows::create_ui::converted_name(&job.name);
             job.context.prepare_open(name, None, pdf, None).map_err(|e| e.to_string())
         });
-        return ResultKind::Converted(Box::new(result));
+        return ResultKind::Converted { result: Box::new(result), unsandboxed: unsandboxed.get() };
     }
     let password = job.password.as_deref().map(String::as_str);
     let result = job.context.prepare_open(job.name, job.path, bytes.clone(), password);

@@ -255,20 +255,23 @@ impl LanternPdfApp {
             open_worker::ResultKind::Failed(reason) => {
                 self.notify_fmt("Couldn't open {name}: {reason}", &[("name", &pending.name), ("reason", &reason)]);
             }
-            open_worker::ResultKind::Converted(created) => match (*created).and_then(|prepared| {
-                let id = self.session.commit_new(prepared);
-                self.show_new_document(id)
-            }) {
-                Ok(()) => {
-                    if let Some(idx) = self.active {
-                        self.attach_tab_to_target_group(idx, pending.target_group);
+            open_worker::ResultKind::Converted { result, unsandboxed } => {
+                self.notify_office_sandbox(unsandboxed);
+                match (*result).and_then(|prepared| {
+                    let id = self.session.commit_new(prepared);
+                    self.show_new_document(id)
+                }) {
+                    Ok(()) => {
+                        if let Some(idx) = self.active {
+                            self.attach_tab_to_target_group(idx, pending.target_group);
+                        }
+                        if let Some(command) = pending.then {
+                            self.execute(ctx, command);
+                        }
                     }
-                    if let Some(command) = pending.then {
-                        self.execute(ctx, command);
-                    }
+                    Err(error) => self.notify_fmt("Couldn't open {name}: {e}", &[("name", &pending.name), ("e", &error)]),
                 }
-                Err(error) => self.notify_fmt("Couldn't open {name}: {e}", &[("name", &pending.name), ("e", &error)]),
-            },
+            }
             open_worker::ResultKind::Prepared { bytes, result, named } => match *result {
                 Ok(prepared) => match self.finish_open(ctx, &pending.name, pending.path.clone(), bytes.len(), prepared, pending.activate) {
                     Ok(id) => {

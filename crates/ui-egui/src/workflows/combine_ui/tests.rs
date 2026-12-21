@@ -358,10 +358,11 @@ fn a_password_answered_after_combine_opens_behind_the_combine_tab() {
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
 fn office_documents_convert_in_the_background_and_join_the_list() {
-    fn stand_in(name: &str, _: &Arc<Vec<u8>>, _: &dyn Fn() -> bool) -> Result<Arc<Vec<u8>>, String> {
+    fn stand_in(name: &str, _: &Arc<Vec<u8>>, _: &dyn Fn() -> bool, on_unsandboxed: &dyn Fn()) -> Result<Arc<Vec<u8>>, String> {
         if name.ends_with(".xlsx") {
             return Err("no converter here".into());
         }
+        on_unsandboxed();
         lantern_pdf_engine::Session::new().create_blank(200.0, 300.0, 2).map_err(|e| e.to_string())
     }
     let docx = b"PK\x03\x04\x14\x00\x06\x00report".to_vec();
@@ -375,6 +376,7 @@ fn office_documents_convert_in_the_background_and_join_the_list() {
     assert_eq!(names, ["first.pdf"], "the PDF joins at once");
     assert_eq!(app.combine_office_waiting(), 2);
     app.finish_combine_office();
+    assert!(app.posted_notices.contains(&lantern::ui::notices::PostedNotice::new(tl!("The document converter ran without a sandbox."))));
     assert_eq!(app.combine_office_waiting(), 0);
     assert_eq!(app.combine_draft.len(), 3);
     assert_eq!(app.combine_draft[0].name, "first.pdf", "converted documents join after the files already listed");

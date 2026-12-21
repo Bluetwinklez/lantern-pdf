@@ -129,10 +129,20 @@ impl LanternPdfApp {
     /// worker instead, leaving this for inline callers.
     pub(crate) fn open_converted(&mut self, name: &str, bytes: &[u8]) -> Option<Result<(), String>> {
         use lantern_pdf_engine::SourceKind;
-        if !matches!(lantern_pdf_engine::source_kind(name, bytes), Some(SourceKind::Image | SourceKind::Text | SourceKind::Office)) {
+        let kind @ (SourceKind::Image | SourceKind::Text | SourceKind::Office) = lantern_pdf_engine::source_kind(name, bytes)? else {
             return None;
-        }
-        let created = self.session.convert_to_pdf(name, &Arc::new(bytes.to_vec())).map(|(_, pdf)| pdf);
+        };
+        let bytes = Arc::new(bytes.to_vec());
+        let created = match kind {
+            #[cfg(not(target_arch = "wasm32"))]
+            SourceKind::Office => {
+                let unsandboxed = std::cell::Cell::new(false);
+                let result = lantern_pdf_engine::office_to_pdf_reporting(name, &bytes, &|| false, &|| unsandboxed.set(true));
+                self.notify_office_sandbox(unsandboxed.get());
+                result
+            }
+            _ => self.session.convert_to_pdf(name, &bytes).map(|(_, pdf)| pdf),
+        };
         Some(created.map_err(|e| e.to_string()).and_then(|bytes| self.open_new_document(&converted_name(name), bytes)))
     }
 

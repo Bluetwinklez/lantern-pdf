@@ -462,13 +462,13 @@ impl LanternPdfApp {
             if files.iter().any(|file| file.as_ref().is_ok_and(|(name, bytes)| is_office(name, bytes))) {
                 let target = self.pick_target(Some(id));
                 self.start_office_import(
-                    move |convert, failed, cancelled| {
+                    move |convert, failed, cancelled, on_unsandboxed| {
                         files
                             .into_iter()
                             .take_while(|_| !cancelled())
                             .map(|file| match file {
                                 Ok((name, bytes)) if is_office(&name, &bytes) => {
-                                    match office_import::convert_office(convert, failed, &name, &Arc::new(bytes), cancelled) {
+                                    match office_import::convert_office(convert, failed, &name, &Arc::new(bytes), cancelled, on_unsandboxed) {
                                         Ok(pdf) => Ok((name, pdf)),
                                         Err(error) => Err((name, error)),
                                     }

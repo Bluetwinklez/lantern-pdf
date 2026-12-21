@@ -416,6 +416,18 @@ fn tool_from_home_runs_after_pdf_preparation() {
 }
 
 #[test]
+fn pdf_bytes_with_a_legacy_office_extension_open_as_pdf() {
+    let mut rig = Rig::empty();
+    let file = TempFile::new("office-extension", "doc", &fixture(2));
+    rig.h.state_mut().open_path(&file.path());
+    rig.release();
+    let app = rig.h.state();
+    assert!(rig.has_doc(&file.name()));
+    assert_eq!(app.session.get(app.views[0].id).unwrap().info.pages.len(), 2);
+    assert!(!rig.notice_says("The document converter ran without a sandbox."));
+}
+
+#[test]
 fn tool_from_home_runs_after_text_conversion() {
     tool_runs_after_background_open("txt", b"Synthetic document for a chosen tool".to_vec(), 1);
 }

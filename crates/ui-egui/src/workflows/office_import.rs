@@ -2,6 +2,7 @@
 //! One desktop import batch at a time. The worker never borrows the live session, and its
 //! continuation runs on the UI thread after conversion, as picker continuations do.
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -20,7 +21,7 @@ pub(crate) struct OfficeImport {
 }
 
 struct Running {
-    queue: JobQueue<(), Result<Complete, String>>,
+    queue: JobQueue<(), (Result<Complete, String>, bool)>,
     cancelled: Arc<AtomicBool>,
 }
 
@@ -36,10 +37,11 @@ pub(super) fn convert_office(
     name: &str,
     bytes: &Arc<Vec<u8>>,
     cancelled: &dyn Fn() -> bool,
+    on_unsandboxed: &dyn Fn(),
 ) -> Result<Arc<Vec<u8>>, String> {
     // The converter's diagnostic may contain untranslated product names. Keep the original file
     // name in the caller's notice and use the interface's translated conversion error.
-    lantern_pdf_engine::guard(|| convert(name, bytes, cancelled)).ok().and_then(Result::ok).ok_or_else(|| failed.to_owned())
+    lantern_pdf_engine::guard(|| convert(name, bytes, cancelled, on_unsandboxed)).ok().and_then(Result::ok).ok_or_else(|| failed.to_owned())
 }
 
 pub(super) fn convert_source(
@@ -49,14 +51,21 @@ pub(super) fn convert_source(
     name: &str,
     bytes: &Arc<Vec<u8>>,
     cancelled: &dyn Fn() -> bool,
+    on_unsandboxed: &dyn Fn(),
 ) -> Result<(SourceKind, Arc<Vec<u8>>), String> {
     if source_kind(name, bytes) == Some(SourceKind::Office) {
-        return convert_office(convert, failed, name, bytes, cancelled).map(|pdf| (SourceKind::Office, pdf));
+        return convert_office(convert, failed, name, bytes, cancelled, on_unsandboxed).map(|pdf| (SourceKind::Office, pdf));
     }
     session.convert_to_pdf_inline(name, bytes).map_err(|error| error.to_string())
 }
 
 impl LanternPdfApp {
+    pub(crate) fn notify_office_sandbox(&mut self, unsandboxed: bool) {
+        if unsandboxed {
+            self.notify_tr("The document converter ran without a sandbox.");
+        }
+    }
+
     /// Keep the lane occupied until cancellation takes effect. A new batch must not start
     /// writing into a folder while the previous batch may still be finishing a write there.
     pub(crate) fn office_import_busy(&mut self) -> bool {
@@ -69,7 +78,7 @@ impl LanternPdfApp {
 
     pub(crate) fn start_office_import<T: Send + 'static>(
         &mut self,
-        work: impl FnOnce(Convert, &str, &dyn Fn() -> bool) -> T + Send + 'static,
+        work: impl FnOnce(Convert, &str, &dyn Fn() -> bool, &dyn Fn()) -> T + Send + 'static,
         complete: impl FnOnce(&mut Self, &egui::Context, T) + Send + 'static,
     ) {
         if self.office_import_busy() {
@@ -86,10 +95,12 @@ impl LanternPdfApp {
         let failed = tl!("the document could not be converted").to_owned();
         queue.submit((), Priority::VISIBLE, move |cancel| {
             let cancelled = || flag.load(Ordering::Relaxed) || cancel.is_cancelled();
-            lantern_pdf_engine::guard(|| {
-                let result = work(convert, &failed, &cancelled);
+            let unsandboxed = Cell::new(false);
+            let result = lantern_pdf_engine::guard(|| {
+                let result = work(convert, &failed, &cancelled, &|| unsandboxed.set(true));
                 Box::new(move |app: &mut Self, ctx: &egui::Context| complete(app, ctx, result)) as Complete
-            })
+            });
+            (result, unsandboxed.get())
         });
         self.office_import.running = Some(Running { queue, cancelled });
         notices::set_progress(
@@ -112,11 +123,13 @@ impl LanternPdfApp {
         let cancelled = run.cancelled.load(Ordering::Relaxed);
         self.office_import.running = None;
         notices::end_progress(self, ProgressKey::OfficeImport);
+        let (result, unsandboxed) = done.result;
+        self.notify_office_sandbox(unsandboxed);
         if cancelled {
             self.notify_tr("File conversion cancelled");
             return;
         }
-        match done.result {
+        match result {
             Ok(complete) => complete(self, ctx),
             Err(_) => self.notify_tr("the document could not be converted"),
         }
@@ -141,7 +154,7 @@ mod tests {
         let info = AppInfo { id: "lantern-pdf", name: "Lantern PDF", version: "0" };
         let host = Host::builder(info).files(files).jobs(Arc::new(ManualJobs::new())).build();
         let mut app = LanternPdfApp::for_unit_tests_on(Arc::new(host));
-        app.combine_office.convert = |name, _, _| {
+        app.combine_office.convert = |name, _, _, _| {
             let width = match name {
                 "report.docx" => 200.0,
                 "budget.xlsx" => 300.0,

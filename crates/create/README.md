@@ -37,7 +37,8 @@ a separate process: a private temporary folder (owner-only on Unix; the document
 links blocked and Writer and Calc set never to update linked content (sections, files, external
 data) on load, no console window on Windows, and a stop after `TIMEOUT` (120 s) or as soon as the
 output grows past 512 MB (the whole process tree is stopped, not only `soffice`). LibreOffice is
-found through `LANTERN_PDF_SOFFICE`, the `PATH`, then the usual install folders (`libreoffice()`).
+found through `LANTERN_PDF_SOFFICE`, the usual install folders, then absolute folders on the
+`PATH` (`libreoffice()`). Sandbox helpers also prefer system directories.
 A snap-installed LibreOffice is not among those folders: its private `/tmp` cannot see the work
 folder. Where `/snap/bin` is on the `PATH` it can still be found there, so point
 `LANTERN_PDF_SOFFICE` at a non-snap install if conversions fail. It takes seconds, so callers keep it
@@ -45,10 +46,11 @@ off the frame thread. On the web it returns an error.
 
 On Linux and macOS the process also runs without network access where the system allows it:
 in an empty network namespace through bubblewrap (`--unshare-net`) or `unshare --user --net`, or
-under `sandbox-exec` with a profile that denies IP networking. The first wrapper that runs `true`
-successfully is used for the rest of the run; none working (user namespaces turned off, say), or
-`LANTERN_PDF_SOFFICE_SANDBOX=off`, runs LibreOffice as before. Windows has no network sandbox
-here yet (it needs a restricted token or AppContainer, i.e. native code this crate doesn't have).
+under `sandbox-exec` with a profile that denies IP networking. Bubblewrap mounts the host file
+system read-only and gives the converter write access to its private work folder. The first
+wrapper that runs `true` successfully is used for the rest of the run. When no wrapper is
+available, including on Windows, or when `LANTERN_PDF_SOFFICE_SANDBOX=off`, the conversion runs
+without a sandbox and reports a notice.
 
 Impress has no setting for linked content, and the profile settings are LibreOffice's own. Converting test documents whose linked
 sections, pictures and external cell references point at a local listener made no connection,

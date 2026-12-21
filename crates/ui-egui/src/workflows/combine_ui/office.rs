@@ -5,6 +5,7 @@
 //! waits for it; the page shows how many are still converting, with a Cancel button, and
 //! closing the tab cancels them too.
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -15,13 +16,18 @@ use super::files::Incoming;
 use crate::LanternPdfApp;
 
 /// Converts an Office document (its name and bytes) to PDF bytes, or says why it couldn't.
-pub(crate) type Convert = fn(&str, &Arc<Vec<u8>>, &dyn Fn() -> bool) -> Result<Arc<Vec<u8>>, String>;
+pub(crate) type Convert = fn(&str, &Arc<Vec<u8>>, &dyn Fn() -> bool, &dyn Fn()) -> Result<Arc<Vec<u8>>, String>;
+
+struct Converted {
+    result: Result<Arc<Vec<u8>>, String>,
+    unsandboxed: bool,
+}
 
 /// The converter the app uses: the engine's, which runs the installed office suite as a
 /// separate process (without network access where the system has a sandbox for it) and checks
 /// the PDF it makes opens.
-fn installed_converter(name: &str, bytes: &Arc<Vec<u8>>, cancelled: &dyn Fn() -> bool) -> Result<Arc<Vec<u8>>, String> {
-    lantern_pdf_engine::office_to_pdf_cancellable(name, bytes, cancelled).map_err(|e| {
+fn installed_converter(name: &str, bytes: &Arc<Vec<u8>>, cancelled: &dyn Fn() -> bool, on_unsandboxed: &dyn Fn()) -> Result<Arc<Vec<u8>>, String> {
+    lantern_pdf_engine::office_to_pdf_reporting(name, bytes, cancelled, on_unsandboxed).map_err(|e| {
         // The engine's message names the file, which the row already shows.
         let e = match e {
             lantern_pdf_engine::EditError::Source(m) => m,
@@ -44,7 +50,7 @@ struct Waiting {
 /// The Office documents Combine files is converting.
 pub(crate) struct OfficeImports {
     /// Made with the first conversion; dropped (cancelling what runs) when nothing waits.
-    queue: Option<JobQueue<u64, Result<Arc<Vec<u8>>, String>>>,
+    queue: Option<JobQueue<u64, Converted>>,
     waiting: Vec<Waiting>,
     next: u64,
     /// The converter; tests put a stand-in here.
@@ -98,11 +104,15 @@ impl LanternPdfApp {
             let (job_name, job_bytes) = (name.clone(), bytes.clone());
             let panicked = tl!("the document could not be converted").to_string();
             queue.submit(key, Priority::VISIBLE, move |cancel: &Cancel| {
-                if cancel.is_cancelled() {
-                    return Err(String::new());
-                }
+                let unsandboxed = Cell::new(false);
                 // A converter that panics on a damaged document fails that document only.
-                lantern_pdf_engine::guard(|| convert(&job_name, &job_bytes, &|| cancel.is_cancelled())).unwrap_or_else(|_| Err(panicked))
+                let result = if cancel.is_cancelled() {
+                    Err(String::new())
+                } else {
+                    lantern_pdf_engine::guard(|| convert(&job_name, &job_bytes, &|| cancel.is_cancelled(), &|| unsandboxed.set(true)))
+                        .unwrap_or_else(|_| Err(panicked))
+                };
+                Converted { result, unsandboxed: unsandboxed.get() }
             });
             self.combine_office.waiting.push(Waiting { key, name, source: bytes, modified, note, open_doc });
         }
@@ -119,7 +129,7 @@ impl LanternPdfApp {
                 finished.push((done.key, done.result));
             }
         }
-        for (key, result) in finished {
+        for (key, Converted { result, unsandboxed }) in finished {
             let Some(at) = self.combine_office.waiting.iter().position(|w| w.key == key) else { continue };
             let Waiting { name, source, modified, note, open_doc, .. } = self.combine_office.waiting.remove(at);
             let staged = match result {
@@ -130,6 +140,7 @@ impl LanternPdfApp {
             // they are looking at.
             let (focused, active) = (self.combine_tab.focused, self.active);
             self.stage_combine_files(vec![staged]);
+            self.notify_office_sandbox(unsandboxed);
             self.combine_tab.focused = focused;
             self.active = active;
         }

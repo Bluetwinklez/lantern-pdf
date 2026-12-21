@@ -132,14 +132,14 @@ impl LanternPdfApp {
                 let host = self.host.clone();
                 let already_pdf = already_pdf.to_owned();
                 self.start_office_import(
-                    move |convert, failed, cancelled| {
+                    move |convert, failed, cancelled, on_unsandboxed| {
                         let session = Session::new();
                         let result = separate(
                             files,
                             host.files(),
                             dir.as_deref(),
                             &already_pdf,
-                            |name, bytes| office_import::convert_source(&session, convert, failed, name, bytes, cancelled),
+                            |name, bytes| office_import::convert_source(&session, convert, failed, name, bytes, cancelled, on_unsandboxed),
                             cancelled,
                         );
                         (result, dir)
@@ -185,11 +185,13 @@ impl LanternPdfApp {
         #[cfg(not(target_arch = "wasm32"))]
         if has_office {
             self.start_office_import(
-                move |convert, failed, cancelled| {
+                move |convert, failed, cancelled, on_unsandboxed| {
                     let session = Session::new();
                     let mut files = files.into_iter();
                     let sources = std::iter::from_fn(|| if cancelled() { None } else { files.next() });
-                    combine(&session, sources, |name, bytes| office_import::convert_source(&session, convert, failed, name, bytes, cancelled))
+                    combine(&session, sources, |name, bytes| {
+                        office_import::convert_source(&session, convert, failed, name, bytes, cancelled, on_unsandboxed)
+                    })
                 },
                 |app, _, result| app.show_combined(result, true),
             );
