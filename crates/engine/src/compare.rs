@@ -338,6 +338,7 @@ impl SpreadsheetSource {
             false,
             0,
             &mut lantern_pdf_cos::ImageBudget::new(&self.cos),
+            true,
         );
         OfficeExport { bytes: lantern_pdf_export::xlsx(&pages, per_page), truncated_pages }
     }
@@ -386,7 +387,7 @@ impl crate::Document {
         image_work: &mut lantern_pdf_cos::ImageBudget,
     ) -> (Vec<lantern_pdf_export::Page>, Vec<usize>) {
         let Some(cos) = self.editor.as_ref().map(|e| &e.cos) else { return (Vec::new(), Vec::new()) };
-        Self::export_pages_from(cos, &self.info.pages, images, image_budget, image_work)
+        Self::export_pages_from(cos, &self.info.pages, images, image_budget, image_work, false)
     }
 
     fn export_pages_from(
@@ -395,6 +396,7 @@ impl crate::Document {
         images: bool,
         image_budget: usize,
         image_work: &mut lantern_pdf_cos::ImageBudget,
+        preserve_lines: bool,
     ) -> (Vec<lantern_pdf_export::Page>, Vec<usize>) {
         let mut truncated = Vec::new();
         // Each image object is encoded once and shared by every place that draws it.
@@ -414,6 +416,7 @@ impl crate::Document {
                 let unit = display_unit(info);
                 let reading = lantern_pdf_edit::reading_blocks_checked(cos, i).unwrap_or_default();
                 let forms_unread = reading.truncated;
+                let mut line_text = Vec::new();
                 let blocks = reading
                     .blocks
                     .into_iter()
@@ -422,6 +425,9 @@ impl crate::Document {
                         let (bold, italic) = weight_and_slant(&b.base_font);
                         // `text` is trimmed; the editor text keeps the source's own spaces.
                         let space_around = [b.editor_text.starts_with(char::is_whitespace), b.editor_text.ends_with(char::is_whitespace)];
+                        if preserve_lines {
+                            line_text.push(b.editor_text);
+                        }
                         lantern_pdf_export::Block {
                             space_around,
                             text: b.text,
@@ -465,7 +471,7 @@ impl crate::Document {
                 let background = lantern_pdf_edit::page_background(cos, i).ok().flatten();
                 // The ruled lines tell a drawn table from text that merely lines up (#5149).
                 let rules = lantern_pdf_edit::page_rules(cos, i).unwrap_or_default().into_iter().map(visible_rect).collect();
-                lantern_pdf_export::Page { width: info.width as f64, height: info.height as f64, blocks, images, background, rules }
+                lantern_pdf_export::Page { width: info.width as f64, height: info.height as f64, blocks, images, background, rules, line_text }
             })
             .collect();
         (pages, truncated)
@@ -483,8 +489,21 @@ impl crate::Document {
     /// [`Self::export_office`], and the pages whose text it had to leave out
     /// ([`OfficeExport::truncated_pages`]).
     pub fn export_office_checked(&self, format: OfficeFormat) -> OfficeExport {
-        let images = !matches!(format, OfficeFormat::Markdown | OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage);
-        let (pages, mut truncated_pages) = self.export_pages_checked(images, MAX_EXPORT_IMAGE_BYTES);
+        let spreadsheet = matches!(format, OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage);
+        let images = !spreadsheet && format != OfficeFormat::Markdown;
+        let (pages, mut truncated_pages) = self.editor.as_ref().map_or_else(
+            || (Vec::new(), Vec::new()),
+            |editor| {
+                Self::export_pages_from(
+                    &editor.cos,
+                    &self.info.pages,
+                    images,
+                    MAX_EXPORT_IMAGE_BYTES,
+                    &mut lantern_pdf_cos::ImageBudget::new(&editor.cos),
+                    spreadsheet,
+                )
+            },
+        );
         let title = self.info.title.clone().unwrap_or_else(|| self.name.trim_end_matches(".pdf").to_string());
         // Word and HTML name the document's language (`/Lang`), so spelling is checked in it.
         let language = self.initial_view().language;

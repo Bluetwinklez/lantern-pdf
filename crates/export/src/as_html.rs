@@ -154,9 +154,7 @@ mod tests {
                 Block { color: [0.0, 0.5, 0.0], ..block("Hello", 90.5, 700.0, 140.0, 712.0) },
                 Block { bold: true, ..block("\u{0}\u{2}", 72.0, 660.0, 120.0, 672.0) },
             ],
-            images: Vec::new(),
-            background: None,
-            rules: Vec::new(),
+            ..Page::default()
         };
         let out = html(&[page], "Clean");
         assert!(out.contains("<p style=\"color:#008000\">Hello</p>"), "{out}");

@@ -46,6 +46,8 @@ pub struct Page {
     /// The ruled lines the page draws (horizontal and vertical strokes, thin filled bars), each
     /// as its box [x0, y0, x1, y1] on the displayed page in points (y up).
     pub rules: Vec<[f64; 4]>,
+    /// Source text with visual line breaks, in the same order as `blocks`, when available.
+    pub line_text: Vec<String>,
 }
 
 /// One cell of a detected table. `span` is how many grid columns the cell covers (a header

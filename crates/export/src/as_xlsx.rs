@@ -1,4 +1,4 @@
-//! SpreadsheetML export of the tables inferred from PDF page layout.
+//! SpreadsheetML export of tables and text lines from PDF page layout.
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use lantern_xml::Writer;
 use lantern_zip::{Compression, Writer as ZipWriter};
 
-use crate::{Page, tables};
+use crate::{Page, layout::paragraphs, reading_order, tables};
 
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const OFFICE_RELS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -16,9 +16,9 @@ const WORKBOOK_TYPE: &str = "application/vnd.openxmlformats-officedocument.sprea
 const SHEET_TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 const MAX_ROWS: usize = 1_048_576;
 
-/// Write one workbook of extracted tables. Per-page mode uses the source page numbers as sheet
-/// names. In combined mode, a blank row separates adjacent tables. An empty result signals a
-/// worksheet limit or ZIP failure.
+/// Write one workbook of extracted tables. A worksheet without tables uses one row per text line.
+/// Per-page mode uses the source page numbers as sheet names. In combined mode, a blank row
+/// separates adjacent tables. An empty result signals a worksheet limit or ZIP failure.
 pub fn xlsx(pages: &[Page], per_page: bool) -> Vec<u8> {
     xlsx_package(pages, per_page).unwrap_or_default()
 }
@@ -90,13 +90,10 @@ fn worksheet(pages: &[Page]) -> Option<String> {
                         if let Some(value) = number(&cell.text) {
                             xml.tag("c").attr("r", &pos).open();
                             xml.tag("v").text(value);
-                        } else {
-                            xml.tag("c").attr("r", &pos).attr("t", "inlineStr").open();
-                            xml.tag("is").open();
-                            xml.tag("t").attr("xml:space", "preserve").text(&cell_text(&cell.text)?);
                             xml.close();
+                        } else {
+                            inline_string(&mut xml, &pos, &cell.text)?;
                         }
-                        xml.close();
                         if span > 1 {
                             merges.push(format!("{pos}:{}", address(column + span - 1, row)));
                         }
@@ -104,6 +101,21 @@ fn worksheet(pages: &[Page]) -> Option<String> {
                     column += span;
                 }
                 xml.close();
+            }
+        }
+    }
+    if row == 0 {
+        for page in pages {
+            for text in text_in_reading_order(page) {
+                for line in text.lines().filter(|line| !line.trim().is_empty()) {
+                    row += 1;
+                    if row > MAX_ROWS {
+                        return None;
+                    }
+                    xml.tag("row").attr("r", row).open();
+                    inline_string(&mut xml, &address(0, row), line)?;
+                    xml.close();
+                }
             }
         }
     }
@@ -116,6 +128,38 @@ fn worksheet(pages: &[Page]) -> Option<String> {
         xml.close();
     }
     Some(xml.finish())
+}
+
+fn inline_string(xml: &mut Writer, position: &str, text: &str) -> Option<()> {
+    xml.tag("c").attr("r", position).attr("t", "inlineStr").open();
+    xml.tag("is").open();
+    xml.tag("t").attr("xml:space", "preserve").text(&cell_text(text)?);
+    xml.close();
+    xml.close();
+    Some(())
+}
+
+fn text_in_reading_order(page: &Page) -> Vec<String> {
+    let mut blocks = Cow::Borrowed(page.blocks.as_slice());
+    if !page.line_text.is_empty() {
+        for (block, text) in blocks.to_mut().iter_mut().zip(&page.line_text) {
+            block.text.clone_from(text);
+        }
+    }
+    let parts = paragraphs(&blocks, &[])
+        .into_iter()
+        .filter_map(|runs| {
+            let first = runs.first()?.block;
+            let mut rect = first.rect;
+            let mut text = String::new();
+            for run in runs {
+                rect[2] = rect[2].max(run.block.rect[2]);
+                text.push_str(&run.text);
+            }
+            Some((rect, first.size, text))
+        })
+        .collect();
+    reading_order(page, parts)
 }
 
 fn address(mut column: usize, row: usize) -> String {

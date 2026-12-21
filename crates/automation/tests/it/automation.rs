@@ -10593,8 +10593,7 @@ fn standard_fonts_pdf(content: &str, fonts: &[(&str, Option<&str>)]) -> Vec<u8> 
     pdf
 }
 
-/// The text of each paragraph that holds any in `word/document.xml` of the .docx at `path`.
-fn word_paragraph_texts(path: &Path) -> Vec<String> {
+fn office_xml_part(path: &Path, name: &str) -> String {
     let zip = std::fs::read(path).unwrap();
     let mut at = 0;
     let mut xml = String::new();
@@ -10602,12 +10601,38 @@ fn word_paragraph_texts(path: &Path) -> Vec<String> {
         let size = u32::from_le_bytes(zip[at + 18..at + 22].try_into().unwrap()) as usize;
         let len = u16::from_le_bytes(zip[at + 26..at + 28].try_into().unwrap()) as usize;
         let data = at + 30 + len;
-        if &zip[at + 30..data] == b"word/document.xml" {
+        if &zip[at + 30..data] == name.as_bytes() {
             std::io::Read::read_to_string(&mut flate2::read::DeflateDecoder::new(&zip[data..data + size]), &mut xml).unwrap();
             break;
         }
         at = data + size;
     }
+    xml
+}
+
+#[test]
+fn spreadsheet_export_of_text_only_pdf_writes_one_row_per_line() {
+    let dir = workdir("spreadsheet-text");
+    let content = "BT /F1 12 Tf 16 TL 72 700 Td (First & last) Tj T* (123) Tj ET";
+    std::fs::write(dir.join("text.pdf"), standard_fonts_pdf(content, &[("Helvetica", None)])).unwrap();
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "text.pdf" }))["doc"].as_u64().unwrap();
+
+    for per_page in [false, true] {
+        let path = format!("text-{per_page}.xlsx");
+        ok(&mut a, "doc_export_spreadsheet", json!({ "doc": doc, "path": path, "per_page": per_page }));
+        let sheet = office_xml_part(&dir.join(&path), "xl/worksheets/sheet1.xml");
+        assert_eq!(sheet.matches("<row ").count(), 2, "{sheet}");
+        for (row, text) in [(1, "First &amp; last"), (2, "123")] {
+            let cell = format!("<row r=\"{row}\"><c r=\"A{row}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{text}</t>");
+            assert!(sheet.contains(&cell), "{sheet}");
+        }
+    }
+}
+
+/// The text of each paragraph that holds any in `word/document.xml` of the .docx at `path`.
+fn word_paragraph_texts(path: &Path) -> Vec<String> {
+    let xml = office_xml_part(path, "word/document.xml");
     xml.split("<w:p>")
         .skip(1)
         .map(|p| {
