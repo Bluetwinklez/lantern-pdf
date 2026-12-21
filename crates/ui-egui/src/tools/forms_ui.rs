@@ -619,7 +619,7 @@ fn clicked(
                 // A single-select list holding an array is written as one value even when its shown
                 // row is clicked again.
                 if picked != in_order || f.single_value_is_array {
-                    session.pending_edit = Some(list_pick_edit(&doc.form, f, picked));
+                    session.pending_edit = Some(list_pick_edit(form, f, picked));
                 }
             }
             // A list box's click runs its Mouse Up JavaScript after the pick is stored (#269).
@@ -682,7 +682,7 @@ pub(crate) fn field_key(session: &mut PageSession, doc: &lantern_pdf_engine::Doc
                         session.forms.list_anchor = Some((f.name.clone(), next));
                         vec![next]
                     };
-                    Some(list_pick_edit(form, f, picked))
+                    Some(list_pick_edit(&doc.form, f, picked))
                 }
                 _ => None,
             }
