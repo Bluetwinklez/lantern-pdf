@@ -476,3 +476,31 @@ fn pptx_bounds_distinct_pictures_and_reuses_media_across_slides() {
     assert!(rels.contains("Target=\"../media/image1.png\""));
     assert!(part(&bytes, "ppt/slides/_rels/slide1.xml.rels").contains("../media/image1000.png"));
 }
+
+/// Shapes are written in reading order: a title that sits below an intro line comes after it.
+#[test]
+fn pptx_title_follows_its_place_in_reading_order() {
+    let block = |text: &str, rect: [f64; 4], size: f64| Block {
+        text: text.into(),
+        rect,
+        size,
+        bold: false,
+        italic: false,
+        color: [0.0; 3],
+        rotation: 0.0,
+        space_around: [false; 2],
+    };
+    let page = Page {
+        width: 720.0,
+        height: 540.0,
+        blocks: vec![
+            block("Page text continues.", [72.0, 500.0, 300.0, 512.0], 12.0),
+            block("Hello Lantern audit", [72.0, 400.0, 400.0, 440.0], 28.0),
+        ],
+        ..Page::default()
+    };
+    let slide = part(&pptx(&[page], "Deck"), "ppt/slides/slide1.xml");
+    let intro = slide.find("Page text continues.").expect("intro text");
+    let title = slide.find("Hello Lantern audit").expect("title text");
+    assert!(intro < title, "the text above the title is written first: {slide}");
+}

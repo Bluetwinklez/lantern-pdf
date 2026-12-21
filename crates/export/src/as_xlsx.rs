@@ -15,6 +15,10 @@ const CONTENT_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/cont
 const WORKBOOK_TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
 const SHEET_TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 const MAX_ROWS: usize = 1_048_576;
+/// A worksheet has columns A to XFD.
+const MAX_COLUMNS: usize = 16_384;
+/// The most UTF-16 units one cell can hold.
+const MAX_CELL_UNITS: usize = 32_767;
 
 /// Write one workbook of extracted tables. A worksheet without tables uses one row per text line.
 /// Per-page mode uses the source page numbers as sheet names. In combined mode, a blank row
@@ -85,16 +89,17 @@ fn worksheet(pages: &[Page]) -> Option<String> {
                 let mut column = 0;
                 for cell in cells {
                     let span = cell.span;
-                    if !cell.text.is_empty() {
+                    // Cells past column XFD are dropped, as Excel could not open them.
+                    if !cell.text.is_empty() && column < MAX_COLUMNS {
                         let pos = address(column, row);
                         if let Some(value) = number(&cell.text) {
                             xml.tag("c").attr("r", &pos).open();
                             xml.tag("v").text(value);
                             xml.close();
                         } else {
-                            inline_string(&mut xml, &pos, &cell.text)?;
+                            inline_string(&mut xml, &pos, &cell.text);
                         }
-                        if span > 1 {
+                        if span > 1 && column + span <= MAX_COLUMNS {
                             merges.push(format!("{pos}:{}", address(column + span - 1, row)));
                         }
                     }
@@ -113,7 +118,7 @@ fn worksheet(pages: &[Page]) -> Option<String> {
                         return None;
                     }
                     xml.tag("row").attr("r", row).open();
-                    inline_string(&mut xml, &address(0, row), line)?;
+                    inline_string(&mut xml, &address(0, row), line);
                     xml.close();
                 }
             }
@@ -130,13 +135,12 @@ fn worksheet(pages: &[Page]) -> Option<String> {
     Some(xml.finish())
 }
 
-fn inline_string(xml: &mut Writer, position: &str, text: &str) -> Option<()> {
+fn inline_string(xml: &mut Writer, position: &str, text: &str) {
     xml.tag("c").attr("r", position).attr("t", "inlineStr").open();
     xml.tag("is").open();
-    xml.tag("t").attr("xml:space", "preserve").text(&cell_text(text)?);
+    xml.tag("t").attr("xml:space", "preserve").text(&cell_text(text));
     xml.close();
     xml.close();
-    Some(())
 }
 
 fn text_in_reading_order(page: &Page) -> Vec<String> {
@@ -191,15 +195,14 @@ fn number(text: &str) -> Option<&str> {
 
 /// Protect literal escape sequences and encode characters that cannot be written literally in
 /// a SpreadsheetML string, including carriage returns (XML normalizes them).
-fn cell_text(text: &str) -> Option<Cow<'_, str>> {
-    if text.encode_utf16().count() > 32_767 {
-        return None;
-    }
+/// Text longer than a cell can hold is cut at the limit instead of failing the export.
+fn cell_text(text: &str) -> Cow<'_, str> {
+    let text = truncate_cell(text);
     let escape = |tail: &str| {
         tail.as_bytes().get(..7).is_some_and(|b| b.starts_with(b"_x") && b[2..6].iter().all(u8::is_ascii_hexdigit) && b[6] == b'_')
     };
     if !text.contains("_x") && text.chars().all(|c| c != '\r' && lantern_xml::is_xml_char(c)) {
-        return Some(Cow::Borrowed(text));
+        return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());
     for (i, c) in text.char_indices() {
@@ -211,5 +214,33 @@ fn cell_text(text: &str) -> Option<Cow<'_, str>> {
             out.push(c);
         }
     }
-    Some(Cow::Owned(out))
+    Cow::Owned(out)
+}
+
+/// The longest prefix of `text` that fits in one cell (32,767 UTF-16 units).
+fn truncate_cell(text: &str) -> &str {
+    let mut units = 0;
+    for (i, c) in text.char_indices() {
+        units += c.len_utf16();
+        if units > MAX_CELL_UNITS {
+            return &text[..i];
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod limits {
+    use super::*;
+
+    #[test]
+    fn long_cells_are_cut_at_the_limit_and_columns_end_at_xfd() {
+        let long = "a".repeat(40_000);
+        assert_eq!(cell_text(&long).encode_utf16().count(), MAX_CELL_UNITS);
+        // A pair of UTF-16 units is never split.
+        let emoji = format!("{}{}", "a".repeat(MAX_CELL_UNITS - 1), "\u{1F600}");
+        assert_eq!(truncate_cell(&emoji).encode_utf16().count(), MAX_CELL_UNITS - 1);
+        assert_eq!(truncate_cell("short"), "short");
+        assert_eq!(address(MAX_COLUMNS - 1, 1), "XFD1");
+    }
 }

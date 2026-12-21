@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::as_docx::{image_mime, room_for};
-use crate::{Image, Page, Run, Table, hex};
+use crate::{Block, Image, Page, Run, Table, hex};
 use lantern_pptx::table::{Cell, Table as DmlTable};
 use lantern_pptx::text::{Paragraph, Run as DmlRun, RunKind, RunProps, TextBody};
 use lantern_pptx::{
@@ -16,6 +16,8 @@ use lantern_pptx::{
 
 /// Items on a slide in reading order.
 enum SlideBodyItem<'a> {
+    /// The slide's title block, placed where it falls in reading order.
+    Title(&'a Block),
     /// A paragraph's runs (at least one).
     Para(Vec<Run<'a>>),
     Table(Table),
@@ -168,33 +170,37 @@ pub fn pptx(pages: &[Page], title: &str) -> Vec<u8> {
         for im in &p.images {
             parts.push((im.rect, (im.rect[3] - im.rect[1]).max(11.0), SlideBodyItem::Img(im)));
         }
+        // The title is one more item of the reading order, so shapes follow it.
+        if let Some(title_block) = title_idx.and_then(|ti| p.blocks.get(ti)) {
+            parts.push((title_block.rect, title_block.size, SlideBodyItem::Title(title_block)));
+        }
         let items = crate::reading_order(p, parts);
 
         let mut current_y = my;
         let mut shapes: Vec<Shape> = Vec::new();
         let mut shape_id = 2u32;
 
-        if let Some(title_block) = title_idx.and_then(|ti| p.blocks.get(ti)) {
-            let title_h = height_pt((title_block.size * 1.5).max(36.0));
-            let title_run = dml_run(&title_block.text, title_block.size, title_block.bold, title_block.italic, title_block.color);
-            shapes.push(Shape {
-                id: ShapeId(shape_id),
-                name: format!("Title {shape_id}"),
-                xfrm: Some(Xfrm { x: mx, y: current_y, w: content_w, h: title_h, ..Default::default() }),
-                kind: ShapeKind::Shape,
-                geom: Geom::Preset { name: "rect".into(), adj: Vec::new() },
-                fill: Some(Fill::None),
-                text_box: true,
-                text: Some(TextBody { paragraphs: vec![Paragraph { runs: vec![title_run], ..Default::default() }], ..Default::default() }),
-                ..Default::default()
-            });
-            shape_id += 1;
-            current_y = (current_y + title_h + 18.0).min(MAX_ITEM_PT);
-        }
-
         let mut i = 0;
         while let Some(item) = items.get(i) {
             match item {
+                SlideBodyItem::Title(title_block) => {
+                    let title_h = height_pt((title_block.size * 1.5).max(36.0));
+                    let title_run = dml_run(&title_block.text, title_block.size, title_block.bold, title_block.italic, title_block.color);
+                    shapes.push(Shape {
+                        id: ShapeId(shape_id),
+                        name: format!("Title {shape_id}"),
+                        xfrm: Some(Xfrm { x: mx, y: current_y, w: content_w, h: title_h, ..Default::default() }),
+                        kind: ShapeKind::Shape,
+                        geom: Geom::Preset { name: "rect".into(), adj: Vec::new() },
+                        fill: Some(Fill::None),
+                        text_box: true,
+                        text: Some(TextBody { paragraphs: vec![Paragraph { runs: vec![title_run], ..Default::default() }], ..Default::default() }),
+                        ..Default::default()
+                    });
+                    shape_id += 1;
+                    current_y = (current_y + title_h + 18.0).min(MAX_ITEM_PT);
+                    i += 1;
+                }
                 SlideBodyItem::Para(_) => {
                     let mut paragraphs = Vec::new();
                     let mut est_h_pt = 0.0;

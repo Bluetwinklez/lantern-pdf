@@ -1823,3 +1823,20 @@ fn checked_rtf_reports_omitted_pictures_once_per_page_without_dropping_text() {
     assert!(output.contains("Surviving last-page text"));
     assert_eq!(output, crate::rtf_with_title(&pages, "Partial"));
 }
+
+/// One cell over the spreadsheet limit is cut instead of failing the whole export.
+#[test]
+fn spreadsheet_cuts_an_overlong_cell_instead_of_failing() {
+    let long = "a".repeat(40_000);
+    let page = Page {
+        width: 612.0,
+        height: 792.0,
+        blocks: vec![block("Long", 72.0, 620.0, 120.0, 645.0)],
+        line_text: vec![long],
+        ..Page::default()
+    };
+    let book = xlsx(&[page], false);
+    assert!(!book.is_empty(), "the export still succeeds");
+    let sheet = part(&book, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains(&"a".repeat(32_767)) && !sheet.contains(&"a".repeat(32_768)), "cut at the cell limit");
+}
