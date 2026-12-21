@@ -318,6 +318,8 @@ pub struct PageSession {
     /// Addresses written as plain text on a page (#4207), with the text layer they were found in.
     pub(crate) text_links: HashMap<usize, (Arc<PageText>, Arc<[TextLink]>)>,
     pub(crate) text_failed: HashSet<usize>,
+    /// The pages' sizes kept for the selection's action bar (see [`selection::PageSizes`]).
+    pub(crate) page_sizes: selection::PageSizes,
     /// The background jobs that extract text layers, made on the first pass that has the app's job host.
     // PLAN: pdf-canvas-w10's `want_text` and `cache.rs` read `text_queue` as a `JobQueue`; they take this `Option`
     // (`as_mut()`), since a `JobQueue` needs the host's jobs and `DocView::new` has none.
@@ -446,6 +448,7 @@ impl PageSession {
             texts: HashMap::new(),
             text_links: HashMap::new(),
             text_failed: HashSet::new(),
+            page_sizes: selection::PageSizes::default(),
             text_queue: None,
             visible_find_marks: Default::default(),
             highlight_fields,

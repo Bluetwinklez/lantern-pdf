@@ -208,6 +208,29 @@ fn page_sizes(info: &DocInfo) -> Vec<(f32, f32)> {
     info.pages.iter().map(|p| (p.width, p.height)).collect()
 }
 
+/// The pages' sizes in view space, kept between frames: the selection's action bar needs them every
+/// frame, and rebuilding the list each time allocated once per page. It is rebuilt only when a page's
+/// size (or the page count) differs from what is kept.
+#[derive(Default)]
+pub(crate) struct PageSizes {
+    sizes: Vec<(f32, f32)>,
+    /// How many times the list was rebuilt.
+    pub(crate) rebuilds: usize,
+}
+
+impl PageSizes {
+    /// The sizes of `info`'s pages, rebuilt only when they changed.
+    pub(crate) fn of(&mut self, info: &DocInfo) -> &[(f32, f32)] {
+        let same = self.sizes.len() == info.pages.len() && self.sizes.iter().zip(&info.pages).all(|(s, p)| *s == (p.width, p.height));
+        if !same {
+            self.sizes.clear();
+            self.sizes.extend(info.pages.iter().map(|p| (p.width, p.height)));
+            self.rebuilds += 1;
+        }
+        &self.sizes
+    }
+}
+
 // The selection's state lives in the page session, which the page body works on while the page view holds the view
 // state; the view's methods below delegate to it.
 impl PageSession {
@@ -525,9 +548,9 @@ pub(super) fn selection_bar(
     if session.actions_dismissed == Some(selection) {
         return false;
     }
-    let sizes = page_sizes(info);
+    session.page_sizes.of(info);
     let anchor = {
-        let texts = session.doc_texts(rotation, &sizes);
+        let texts = session.doc_texts(rotation, &session.page_sizes.sizes);
         if selection.text(&texts).is_none_or(|t| t.is_empty()) {
             return false;
         }
@@ -624,5 +647,21 @@ mod tests {
         let failed = HashSet::from([1]);
         let doc = DocTexts::new(&texts, &failed, 0, &sizes);
         assert!(selection.unread_pages(&doc).is_empty(), "a page that failed is not waited for");
+    }
+
+    /// The kept page sizes are built once for a document and again only when a page's size changes.
+    #[test]
+    fn page_sizes_are_rebuilt_only_when_they_change() {
+        let mut info = DocInfo::default();
+        let page = lantern_pdf_render::PageInfo { width: 300.0, height: 200.0, label: String::new(), crop: [0.0; 4], rotation: 0 };
+        info.pages = vec![page.clone(), page.clone()];
+        let mut sizes = PageSizes::default();
+        for _ in 0..5 {
+            assert_eq!(sizes.of(&info), [(300.0, 200.0), (300.0, 200.0)]);
+        }
+        assert_eq!(sizes.rebuilds, 1, "five frames, one build");
+        info.pages[1].width = 100.0;
+        assert_eq!(sizes.of(&info)[1], (100.0, 200.0));
+        assert_eq!(sizes.rebuilds, 2);
     }
 }

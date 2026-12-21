@@ -455,13 +455,38 @@ impl LanternPdfApp {
             }
         }
         // Input events wake egui immediately; idle prompts only need a coarse timeout check.
-        frame::request_repaint_after(ctx, if pending.dialog.is_some() { 1.0 } else { 0.016 });
+        frame::request_repaint_after(ctx, poll_seconds(pending.dialog.is_some(), pending.started.elapsed()));
         self.script_pending = Some(pending);
+    }
+}
+
+/// How long to wait before looking at a running form script again: a prompt only needs the timeout
+/// check, and a script that has not answered yet is looked at less often the longer it runs (the
+/// worker has no way to wake the window), instead of 60 times a second for as long as it takes.
+fn poll_seconds(prompt_open: bool, running_for: Duration) -> f32 {
+    if prompt_open {
+        1.0
+    } else if running_for < Duration::from_millis(500) {
+        0.016
+    } else if running_for < Duration::from_secs(2) {
+        0.05
+    } else {
+        0.1
     }
 }
 
 #[cfg(test)]
 mod review_tests {
+    /// A running script is polled at 60 fps only at first, and a prompt only once a second.
+    #[test]
+    fn script_polling_backs_off() {
+        assert_eq!(poll_seconds(true, Duration::ZERO), 1.0);
+        assert_eq!(poll_seconds(false, Duration::from_millis(100)), 0.016);
+        assert_eq!(poll_seconds(false, Duration::from_secs(1)), 0.05);
+        assert_eq!(poll_seconds(false, Duration::from_secs(5)), 0.1);
+    }
+
+
     use super::*;
     /// The central shortcut/page-input gate must see a real hosted script prompt.
     #[test]

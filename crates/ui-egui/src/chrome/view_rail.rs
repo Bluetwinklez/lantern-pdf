@@ -21,14 +21,20 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut Ui) {
     ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| controls(app, ui));
 }
 
+/// Every page's label, built only when a page number is typed in.
+fn page_labels(info: Option<&lantern_pdf_render::DocInfo>) -> Vec<String> {
+    info.map(|i| i.pages.iter().map(|p| p.label.clone()).collect()).unwrap_or_default()
+}
+
 fn controls(app: &mut LanternPdfApp, ui: &mut Ui) {
     let Some((index, id)) = app.active_ids() else { return };
     let Some(doc) = app.session.get(id) else { return };
     let page_count = doc.info.pages.len();
-    let labels: Vec<String> = doc.info.pages.iter().map(|p| p.label.clone()).collect();
     let rail_on_right = app.rail_side == DockSide::End;
     let Some(view) = app.views.get_mut(index) else { return };
     let current = view.current();
+    // Only the current page's label is kept for the frame; the whole list is built when a page is typed in.
+    let current_label = doc.info.pages.get(current).map(|p| p.label.clone());
     // Without a current page there is nothing to view or zoom.
     let Some(page) = doc.info.pages.get(current) else { return };
     let page_size = Size::new(f64::from(page.width.max(1.0)), f64::from(page.height.max(1.0)));
@@ -54,6 +60,7 @@ fn controls(app: &mut LanternPdfApp, ui: &mut Ui) {
     }
     if edit.submitted {
         let typed = view.page_input.clone();
+        let labels = page_labels(app.session.get(id).map(|d| &d.info));
         view.go_to_typed(&typed, &labels);
         view.page_input_draft = false;
     }
@@ -64,10 +71,10 @@ fn controls(app: &mut LanternPdfApp, ui: &mut Ui) {
     // focus is on its text part, which counts as the field.
     if !(view.page_input_draft && focus::is_focused(ui.ctx(), edit.response.id)) {
         view.page_input_draft = false;
-        view.page_input = view.current_page_label(labels.get(view.current()).map(String::as_str));
+        view.page_input = view.current_page_label(current_label.as_deref());
     }
 
-    let label = labels.get(current).map_or("", String::as_str);
+    let label = current_label.as_deref().unwrap_or("");
     // Out of range (an empty document) reads "Page 0 of 0", never past the end.
     let shown = if current < page_count { current + 1 } else { page_count };
     let of = crate::i18n::fmt(crate::i18n::t("Page {p} of {n}"), &[("p", &shown.to_string()), ("n", &page_count.to_string())]);

@@ -11,6 +11,16 @@ use super::{Arc, Color32, DocView, HashSet, PT, PageText, RenderRequest, Request
 pub(super) const MAX_CACHED_TEXT_PAGES: usize = 24;
 const SEARCH_BATCH: usize = 16;
 
+/// While a search is active every extracted page is kept, up to about this many bytes of text layers;
+/// past it the usual window applies (visible, selected, matched and nearby pages), so a search over a
+/// huge file does not hold the text of the whole file.
+const MAX_FIND_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
+/// About how many bytes `text`'s layer holds.
+fn text_layer_bytes(text: &PageText) -> usize {
+    std::mem::size_of_val(&*text.glyphs) + std::mem::size_of_val(&*text.line_of) + std::mem::size_of_val(&*text.space_before)
+}
+
 /// Pages whose raster would exceed this many device pixels on a side are drawn in tiles.
 pub(crate) const TILE_THRESHOLD: f32 = 4096.0;
 
@@ -221,16 +231,16 @@ impl DocView {
     }
 
     /// Drop text layers nothing can still need. Keep visible, selected and matched pages plus
-    /// the nearest prefetch window; evicted pages re-extract on revisit. (Count window only: unlike
-    /// pictures there is no byte budget here.) While a search is active keep everything:
-    /// demand still wants every page, so evicting would re-request evicted pages each
-    /// pass and churn the workers. Failures are never evicted either: they cost nothing
+    /// the nearest prefetch window; evicted pages re-extract on revisit. (Count window only, except
+    /// that while a search is active everything is kept up to [`MAX_FIND_TEXT_BYTES`]: demand still wants
+    /// every page, so evicting early would re-request evicted pages each pass and churn the workers.) Failures are never evicted either: they cost nothing
     /// to remember, and evicting one would re-request and re-fail it every pass.
     fn retain_text_layers(&mut self, visible: &[usize]) {
         if self.session.texts.len() <= MAX_CACHED_TEXT_PAGES {
             return;
         }
-        if self.find.as_ref().is_some_and(|f| f.active()) {
+        let searching = self.find.as_ref().is_some_and(|f| f.active());
+        if searching && self.session.texts.values().map(|t| text_layer_bytes(t)).sum::<usize>() <= MAX_FIND_TEXT_BYTES {
             return;
         }
         let mut keep: HashSet<usize> = visible.iter().copied().collect();
@@ -285,4 +295,18 @@ pub(super) fn grayscale(mut img: egui::ColorImage) -> egui::ColorImage {
         *c = Color32::from_rgba_premultiplied(gray, gray, gray, a);
     }
     img
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The text-layer estimate counts what the three vectors hold, and grows with the glyphs.
+    #[test]
+    fn text_layer_bytes_counts_the_vectors() {
+        let empty = PageText { glyphs: Vec::new(), line_of: Vec::new(), space_before: Vec::new(), truncated: false };
+        assert_eq!(text_layer_bytes(&empty), 0);
+        let some = PageText { glyphs: Vec::new(), line_of: vec![0; 10], space_before: vec![false; 10], truncated: false };
+        assert_eq!(text_layer_bytes(&some), 10 * std::mem::size_of::<u32>() + 10);
+    }
 }
