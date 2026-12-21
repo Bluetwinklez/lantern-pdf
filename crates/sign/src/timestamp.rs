@@ -52,6 +52,20 @@ impl TimestampQuery {
         Ok(Self { digest, imprint, policy: None, nonce: None, certificate_request: true })
     }
 
+    /// The same request carrying a fresh random non-zero nonce, so a replayed response for the
+    /// same imprint no longer matches ([`parse_response`] checks it comes back).
+    pub fn with_random_nonce(mut self) -> Result<Self, SignError> {
+        loop {
+            let mut bytes = [0u8; 8];
+            getrandom::fill(&mut bytes).map_err(|e| SignError::Crypto(format!("no randomness: {e}")))?;
+            let nonce = u64::from_be_bytes(bytes);
+            if nonce != 0 {
+                self.nonce = Some(nonce);
+                return Ok(self);
+            }
+        }
+    }
+
     /// Encode a DER `TimeStampReq` (RFC 3161 §2.4.1).
     pub fn encode(&self) -> Result<Vec<u8>, SignError> {
         let alg = self.digest.algorithm();
@@ -241,6 +255,16 @@ mod tests {
         assert_eq!(fields[2].oid().unwrap(), "1.2.3.4");
         assert_eq!(fields[3].u64().unwrap(), 42);
         assert_eq!(fields[4].value, &[0xff]);
+    }
+
+    #[test]
+    fn a_random_nonce_is_sent_and_differs_between_requests() {
+        let imprint = DigestAlg::Sha256.digest(&[b"document"]);
+        let a = TimestampQuery::new(DigestAlg::Sha256, imprint.clone()).unwrap().with_random_nonce().unwrap();
+        let b = TimestampQuery::new(DigestAlg::Sha256, imprint).unwrap().with_random_nonce().unwrap();
+        assert!(a.nonce.is_some_and(|n| n != 0));
+        assert_ne!(a.nonce, b.nonce);
+        assert_eq!(parse_request(&a.encode().unwrap()).unwrap().nonce, a.nonce, "the nonce is in the encoded request");
     }
 
     #[test]

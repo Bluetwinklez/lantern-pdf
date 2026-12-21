@@ -919,6 +919,33 @@ fn signing_with_a_timestamp_embeds_a_verified_rfc3161_token() {
     assert!(s.timestamp && s.timestamp_time.is_none());
 }
 
+/// A TSA that answers with another nonce than the one requested is refused, for both signing
+/// and a document timestamp.
+#[test]
+fn a_timestamp_with_a_mismatched_nonce_is_rejected() {
+    struct WrongNonce(TestTsa);
+    impl TimestampAuthority for WrongNonce {
+        fn timestamp(&self, request: &[u8]) -> Result<Vec<u8>, SignError> {
+            let mut q = lantern_pdf_sign::timestamp::parse_request(request)?;
+            assert!(q.nonce.is_some(), "the request carries a nonce");
+            q.nonce = q.nonce.map(|n| n ^ 1);
+            lantern_pdf_sign::timestamp::respond(
+                lantern_pdf_sign::timestamp::TimestampSigner {
+                    key: &self.0.id.key,
+                    certificate: &self.0.id.certificate,
+                    chain: &self.0.id.chain,
+                    digest: lantern_pdf_sign::DigestAlg::Sha256,
+                },
+                lantern_pdf_sign::timestamp::TimestampIssuance { query: &q, policy: "1.2.3.4", generation_time: self.0.time, serial: 7 },
+            )
+        }
+    }
+    let tsa = WrongNonce(TestTsa { id: tsa_id(), time: Time { year: 2026, month: 10, day: 6, hour: 12, minute: 0, second: 0 } });
+    let id = pkcs12::open(&data("ec-p256.p12"), "test").unwrap();
+    assert!(lantern_pdf_sign::sign_with_timestamp(&open(&fixture()), &id, &opts(), &tsa).is_err());
+    assert!(lantern_pdf_sign::timestamp_document(&open(&fixture()), &tsa, "D:20261006120000Z").is_err());
+}
+
 #[test]
 fn a_malformed_timestamp_response_fails_signing_without_a_file() {
     struct Bad;
