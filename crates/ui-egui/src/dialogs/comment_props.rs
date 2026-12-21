@@ -17,6 +17,7 @@ use lantern::ui::runtime::env::UnitKind;
 use lantern::ui::value_drag::SliderScale;
 use lantern_pdf_engine::{BorderShape, CommentProps, Edit, LineEnding, NoteIcon};
 
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::colour_picker::PickerHost;
 use crate::comments::{RecentColours, border_choice, fill_choice, palette};
@@ -322,8 +323,12 @@ fn comment_props_dialog<'b>(
         .shared_rows(SharedRows::Below)
         .into_param_dialog();
     if selected > 1 {
-        let n = selected.to_string();
-        dialog.title_note(crate::i18n::fmt(tl!("Changes here apply to all {n} selected comments"), &[("n", &n)]))
+        dialog.title_note(i18n::trn(
+            i18n::current(),
+            selected as u64,
+            "Changes here apply to the {n} selected comment",
+            "Changes here apply to all {n} selected comments",
+        ))
     } else {
         dialog
     }

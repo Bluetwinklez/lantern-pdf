@@ -22,6 +22,7 @@ use egui::Ui;
 use lantern_pdf_engine::actions::{Action, Step, builtin};
 
 use super::job_count::JobCount;
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::notices::{self, ProgressKey, ProgressNotice};
 
@@ -304,7 +305,7 @@ impl LanternPdfApp {
             }
             job_count.set(total, total);
             let done =
-                if ok == 1 { crate::i18n::fmt(tl!("1 file done"), &[]) } else { crate::i18n::fmt(tl!("{n} files done"), &[("n", &ok.to_string())]) };
+                i18n::trn(i18n::current(), ok as u64, "{n} file done", "{n} files done");
             let mut msg = format!("{}: {done}", action.name);
             if !failed.is_empty() {
                 msg.push_str(&crate::i18n::fmt(tl!("; failed: {list}"), &[("list", &failed.join("; "))]));

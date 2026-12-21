@@ -1,4 +1,5 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+use crate::i18n;
 use lantern::behavior::IconId;
 use lantern::theme::variant::Tone;
 use lantern::ui::dialog::{DialogId, DialogResult, PromptAnswer, PromptChoice, StandardPrompt};
@@ -136,11 +137,7 @@ impl LanternPdfApp {
     /// Ask before deleting pages.
     pub(crate) fn ask_delete_pages(&mut self, pages: &[usize]) {
         let n = pages.len();
-        let message = if n == 1 {
-            tl!("Are you Sure you want to delete this page?").to_string()
-        } else {
-            crate::i18n::fmt(tl!("Are you Sure you want to delete these {n} pages?"), &[("n", &n.to_string())])
-        };
+        let message = i18n::trn(i18n::current(), n as u64, "Are you Sure you want to delete {n} page?", "Are you Sure you want to delete these {n} pages?");
         let prompt = StandardPrompt::custom(message)
             .title(tl!("Delete page?"))
             .button(PromptChoice::Proceed, tl!("Delete"))

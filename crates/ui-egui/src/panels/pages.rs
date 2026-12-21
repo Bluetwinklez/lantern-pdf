@@ -1,4 +1,5 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+use crate::i18n;
 use super::right::PanelResult;
 use super::{Nav, LanternPdfApp};
 use lantern::behavior::GesturePhase;
@@ -32,8 +33,7 @@ pub(super) fn body(app: &mut LanternPdfApp, ui: &mut egui::Ui) -> PanelResult {
     let Some(view) = app.views.get_mut(index) else { return result };
 
     if view.selected.items.len() > 1 {
-        let count = view.selected.items.len().to_string();
-        Text::new(crate::i18n::fmt(tl!("{n} pages selected"), &[("n", &count)])).show(ui);
+        Text::new(i18n::trn(i18n::current(), view.selected.items.len() as u64, "{n} page selected", "{n} pages selected")).show(ui);
     }
 
     let source = crate::canvas::pictures::DocPages::new(&app.session, id);

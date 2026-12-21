@@ -16,8 +16,6 @@
 	the document could not be converted	the document could not be converted
 	Wait for the Office documents to finish converting	Wait for the Office documents to finish converting
 	The document converter ran without a sandbox.	The document converter ran without a sandbox.
-	Converting 1 Office document…	Converting 1 Office document…
-	Converting {n} Office documents…	Converting {n} Office documents…
 	Converting files	Converting files
 	Preparing selected files…	Preparing selected files…
 	File conversion cancelled	File conversion cancelled
@@ -86,3 +84,82 @@
 	Couldn't check form fields: {e}	Couldn't check form fields: {e}
 	The selection exceeds the {n} MiB size limit	The selection exceeds the {n} MiB size limit
 	The area is too large or invalid	The area is too large or invalid
+
+# English plural source keys (one|other) for the translation gaps report.
+@plural	 (searching… {s} of {n} page)| (searching… {s} of {n} pages)	 (searching… {s} of {n} page)| (searching… {s} of {n} pages)
+@plural	 ({n} at {dpi} dpi, the largest size it can be drawn at)| ({n} at {dpi} dpi, the largest size they can be drawn at)	 ({n} at {dpi} dpi, the largest size it can be drawn at)| ({n} at {dpi} dpi, the largest size they can be drawn at)
+@plural	; cancelled — {n} file was not run|; cancelled — {n} files were not run	; cancelled — {n} file was not run|; cancelled — {n} files were not run
+@plural	; {n} file already had text|; {n} files already had text	; {n} file already had text|; {n} files already had text
+@plural	; {n} page already had text|; {n} pages already had text	; {n} page already had text|; {n} pages already had text
+@plural	A picture covers page {pages} (a scan?), so the background won't show there.|Pictures cover pages {pages} (scans?), so the background won't show there.	A picture covers page {pages} (a scan?), so the background won't show there.|Pictures cover pages {pages} (scans?), so the background won't show there.
+@plural	Added the first {n} file in {folder}|Added the first {n} files in {folder}	Added the first {n} file in {folder}|Added the first {n} files in {folder}
+@plural	Added {n} comment|Added {n} comments	Added {n} comment|Added {n} comments
+@plural	Applied {n} redaction mark. Save to remove the content from the file.|Applied {n} redaction marks. Save to remove the content from the file.	Applied {n} redaction mark. Save to remove the content from the file.|Applied {n} redaction marks. Save to remove the content from the file.
+@plural	Applies to {n} page|Applies to {n} pages	Applies to {n} page|Applies to {n} pages
+@plural	Are you Sure you want to delete {n} page?|Are you Sure you want to delete these {n} pages?	Are you Sure you want to delete {n} page?|Are you Sure you want to delete these {n} pages?
+@plural	Changes here apply to the {n} selected comment|Changes here apply to all {n} selected comments	Changes here apply to the {n} selected comment|Changes here apply to all {n} selected comments
+@plural	Combined {n} file|Combined {n} files	Combined {n} file|Combined {n} files
+@plural	Converting {n} document…|Converting {n} documents…	Converting {n} document…|Converting {n} documents…
+@plural	Counting words… {n} page read|Counting words… {n} pages read	Counting words… {n} page read|Counting words… {n} pages read
+@plural	Created a PDF from {n} file; left out: {names}|Created a PDF from {n} files; left out: {names}	Created a PDF from {n} file; left out: {names}|Created a PDF from {n} files; left out: {names}
+@plural	Created a PDF from {n} file|Created a PDF from {n} files	Created a PDF from {n} file|Created a PDF from {n} files
+@plural	Created {n} link|Created {n} links	Created {n} link|Created {n} links
+@plural	Creates {n} file|Creates {n} files	Creates {n} file|Creates {n} files
+@plural	Detected {n} form field|Detected {n} form fields	Detected {n} form field|Detected {n} form fields
+@plural	Each file holds up to {n} page, if it fits.|Each file holds as many of the {n} pages as fit.	Each file holds up to {n} page, if it fits.|Each file holds as many of the {n} pages as fit.
+@plural	Exported the text of {n} page|Exported the text of {n} pages	Exported the text of {n} page|Exported the text of {n} pages
+@plural	Exported {n} image|Exported {n} images	Exported {n} image|Exported {n} images
+@plural	Extracted {n} page|Extracted {n} pages	Extracted {n} page|Extracted {n} pages
+@plural	Fixed what could be fixed; {n} problem remains|Fixed what could be fixed; {n} problems remain	Fixed what could be fixed; {n} problem remains|Fixed what could be fixed; {n} problems remain
+@plural	Fixed {n} hairline|Fixed {n} hairlines	Fixed {n} hairline|Fixed {n} hairlines
+@plural	Found {n} untagged content problem.|Found {n} untagged content problems.	Found {n} untagged content problem.|Found {n} untagged content problems.
+@plural	Merged {n} file into {path}|Merged {n} files into {path}	Merged {n} file into {path}|Merged {n} files into {path}
+@plural	Original: {n} page. Replacement: pages {a} to {b} of {m}.|Original: {n} pages. Replacement: pages {a} to {b} of {m}.	Original: {n} page. Replacement: pages {a} to {b} of {m}.|Original: {n} pages. Replacement: pages {a} to {b} of {m}.
+@plural	Page {pages} changed after the background was added, so its own white backdrop stays off. It looks the same on white paper.|Pages {pages} changed after the background was added, so their own white backdrops stay off. They look the same on white paper.	Page {pages} changed after the background was added, so its own white backdrop stays off. It looks the same on white paper.|Pages {pages} changed after the background was added, so their own white backdrops stay off. They look the same on white paper.
+@plural	Page {pages} paints its own white backdrop, which would hide the background. Replace it|Pages {pages} paint their own white backdrop, which would hide the background. Replace it	Page {pages} paints its own white backdrop, which would hide the background. Replace it|Pages {pages} paint their own white backdrop, which would hide the background. Replace it
+@plural	Preparing {n} sheet for printing…|Preparing {n} sheets for printing…	Preparing {n} sheet for printing…|Preparing {n} sheets for printing…
+@plural	Read {n} word|Read {n} words	Read {n} word|Read {n} words
+@plural	Recognized text applied ({n} word, one undoable step)|Recognized text applied ({n} words, one undoable step)	Recognized text applied ({n} word, one undoable step)|Recognized text applied ({n} words, one undoable step)
+@plural	Recognized {n} word|Recognized {n} words	Recognized {n} word|Recognized {n} words
+@plural	Remove {n} file|Remove {n} files	Remove {n} file|Remove {n} files
+@plural	Remove {n} page|Remove {n} pages	Remove {n} page|Remove {n} pages
+@plural	Removed {n} hidden item. Save to remove it from the file.|Removed {n} hidden items. Save to remove them from the file.	Removed {n} hidden item. Save to remove it from the file.|Removed {n} hidden items. Save to remove them from the file.
+@plural	Removed {n} link|Removed {n} links	Removed {n} link|Removed {n} links
+@plural	Searching… {s} of {n} page|Searching… {s} of {n} pages	Searching… {s} of {n} page|Searching… {s} of {n} pages
+@plural	The checker found {n} problem which may prevent the document from being fully accessible.|The checker found {n} problems which may prevent the document from being fully accessible.	The checker found {n} problem which may prevent the document from being fully accessible.|The checker found {n} problems which may prevent the document from being fully accessible.
+@plural	The page's words were applied as one undoable step ({n} word)|The page's words were applied as one undoable step ({n} words)	The page's words were applied as one undoable step ({n} word)|The page's words were applied as one undoable step ({n} words)
+@plural	This document contains {n} interactive form field.|This document contains {n} interactive form fields.	This document contains {n} interactive form field.|This document contains {n} interactive form fields.
+@plural	This measurement needs at least {n} point.|This measurement needs at least {n} points.	This measurement needs at least {n} point.|This measurement needs at least {n} points.
+@plural	Unlocked {unlocked} of {n} file|Unlocked {unlocked} of {n} files	Unlocked {unlocked} of {n} file|Unlocked {unlocked} of {n} files
+@plural	Wrote {n} file to {dir}|Wrote {n} files to {dir}	Wrote {n} file to {dir}|Wrote {n} files to {dir}
+@plural	You are about to apply {n} redaction mark. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.|You are about to apply {n} redaction marks. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.	You are about to apply {n} redaction mark. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.|You are about to apply {n} redaction marks. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.
+@plural	You can pin up to {n} folder. Unpin one first.|You can pin up to {n} folders. Unpin one first.	You can pin up to {n} folder. Unpin one first.|You can pin up to {n} folders. Unpin one first.
+@plural	from {n} page|from {n} pages	from {n} page|from {n} pages
+@plural	in {n} file|in {n} files	in {n} file|in {n} files
+@plural	on {m} of {n} page|on {m} of {n} pages	on {m} of {n} page|on {m} of {n} pages
+@plural	on {n} page|on {n} pages	on {n} page|on {n} pages
+@plural	{label} ({n} issue)|{label} ({n} issues)	{label} ({n} issue)|{label} ({n} issues)
+@plural	{name}: {n} low-confidence word on pages {pages}|{name}: {n} low-confidence words on pages {pages}	{name}: {n} low-confidence word on pages {pages}|{name}: {n} low-confidence words on pages {pages}
+@plural	{n} attachment|{n} attachments	{n} attachment|{n} attachments
+@plural	{n} bookmark title|{n} bookmark titles	{n} bookmark title|{n} bookmark titles
+@plural	{n} comment|{n} comments	{n} comment|{n} comments
+@plural	{n} difference found|{n} differences found	{n} difference found|{n} differences found
+@plural	{n} field selected|{n} fields selected	{n} field selected|{n} fields selected
+@plural	{n} file done|{n} files done	{n} file done|{n} files done
+@plural	{n} file needs attention|{n} files need attention	{n} file needs attention|{n} files need attention
+@plural	{n} file|{n} files	{n} file|{n} files
+@plural	{n} instance|{n} instances	{n} instance|{n} instances
+@plural	{n} issue|{n} issues	{n} issue|{n} issues
+@plural	{n} line|{n} lines	{n} line|{n} lines
+@plural	{n} mark|{n} marks	{n} mark|{n} marks
+@plural	{n} match marked for redaction.|{n} matches marked for redaction.	{n} match marked for redaction.|{n} matches marked for redaction.
+@plural	{n} measurement uses an unsupported format and is left out.|{n} measurements use an unsupported format and are left out.	{n} measurement uses an unsupported format and is left out.|{n} measurements use an unsupported format and are left out.
+@plural	{n} other metadata stream|{n} other metadata streams	{n} other metadata stream|{n} other metadata streams
+@plural	{n} page holds more content than Lantern PDF can read (page {page}): part of it isn't drawn, and only part of its text can be found or copied.|{n} pages hold more content than Lantern PDF can read, page {page} first: parts of them aren't drawn, and only part of their text can be found or copied.	{n} page holds more content than Lantern PDF can read (page {page}): part of it isn't drawn, and only part of its text can be found or copied.|{n} pages hold more content than Lantern PDF can read, page {page} first: parts of them aren't drawn, and only part of their text can be found or copied.
+@plural	{n} page selected.|{n} pages selected.	{n} page selected.|{n} pages selected.
+@plural	{n} page selected|{n} pages selected	{n} page selected|{n} pages selected
+@plural	{n} page|{n} pages	{n} page|{n} pages
+@plural	{n} tag|{n} tags	{n} tag|{n} tags
+@plural	{n} word or phrase|{n} words or phrases	{n} word or phrase|{n} words or phrases
+@plural	{n} word to review|{n} words to review	{n} word to review|{n} words to review
+@plural	{n} word was read|{n} words were read	{n} word was read|{n} words were read

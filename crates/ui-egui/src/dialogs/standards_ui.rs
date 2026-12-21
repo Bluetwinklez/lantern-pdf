@@ -15,6 +15,7 @@ use egui::Ui;
 use lantern_pdf_engine::pdfa::pdfx::Inspection;
 use lantern_pdf_engine::pdfa::{Issue, Level};
 
+use crate::i18n;
 use crate::LanternPdfApp;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -179,10 +180,13 @@ impl LanternPdfApp {
                 tl!("Lantern PDF's checks now find no problems for {level}. This is not a validator result. Save to keep the changes."),
                 &[("level", level.label())],
             )
-        } else if left == 1 {
-            crate::i18n::fmt(tl!("Fixed what could be fixed; 1 problem remains"), &[])
         } else {
-            crate::i18n::fmt(tl!("Fixed what could be fixed; {n} problems remain"), &[("n", &left.to_string())])
+            i18n::trn(
+                i18n::current(),
+                left as u64,
+                "Fixed what could be fixed; {n} problem remains",
+                "Fixed what could be fixed; {n} problems remain",
+            )
         });
         Some(issues)
     }

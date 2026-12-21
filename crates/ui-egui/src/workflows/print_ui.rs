@@ -12,6 +12,8 @@ use lantern::host::{Jobs, Wake};
 use lantern::print::ui::HostedPrint;
 use lantern_pdf_engine::print::{self, Binding, BookletSubset, Content, Layout, Orientation, PageOrder, SizeMode, Subset, spool};
 
+#[cfg(target_arch = "wasm32")]
+use crate::i18n;
 use crate::LanternPdfApp;
 
 mod body;
@@ -640,9 +642,9 @@ impl LanternPdfApp {
     #[cfg(target_arch = "wasm32")]
     fn print_in_browser(&mut self, name: String, bytes: Vec<u8>, sheets: Vec<(f64, f64)>) -> Result<PrintStart, String> {
         let job = crate::web_print::WebPrintJob::new(bytes, sheets, name)?;
-        let n = job.total().to_string();
+        let n = job.total();
         self.print_tasks.web_job = Some(job);
-        self.notify_fmt("Preparing {n} sheets for printing…", &[("n", &n)]);
+        self.notify(i18n::trn(i18n::current(), n as u64, "Preparing {n} sheet for printing…", "Preparing {n} sheets for printing…"));
         self.print_tasks.wake.wake();
         Ok(PrintStart::Sent)
     }

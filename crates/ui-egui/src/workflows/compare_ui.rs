@@ -26,6 +26,7 @@ use lantern_pdf_engine::{DocId, EditError};
 use lantern_pdf_engine::compare::{Comparison, Kind, VisualChanges};
 
 use super::job_count::JobCount;
+use crate::i18n;
 use crate::notices::{self, ProgressKey, ProgressNotice};
 use crate::{LanternPdfApp, RightPanel};
 
@@ -320,10 +321,8 @@ impl LanternPdfApp {
         }
         self.notify(if n == 0 {
             tl!("The text is the same").to_string()
-        } else if n == 1 {
-            tl!("1 difference found").to_string()
         } else {
-            crate::i18n::fmt(tl!("{n} differences found"), &[("n", &n.to_string())])
+            i18n::trn(i18n::current(), n as u64, "{n} difference found", "{n} differences found")
         });
     }
 
@@ -360,11 +359,7 @@ impl LanternPdfApp {
                     if let Some(info) = self.session.get(new).map(|d| d.info.clone()) {
                         self.views[index].document_changed(ctx, &info);
                     }
-                    self.notify(if n == 1 {
-                        tl!("Added 1 comment").to_string()
-                    } else {
-                        crate::i18n::fmt(tl!("Added {n} comments"), &[("n", &n.to_string())])
-                    });
+                    self.notify(i18n::trn(i18n::current(), n as u64, "Added {n} comment", "Added {n} comments"));
                 }
                 Err(e) => self.notify_error(e),
             },

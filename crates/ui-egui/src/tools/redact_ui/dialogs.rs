@@ -21,6 +21,7 @@ use egui::Ui;
 use lantern_pdf_engine::{Edit, OverlayFont, REDACT_PATTERNS, REDACTION_CODE_SETS, RedactPattern, Rgb};
 
 use super::{HiddenDraft, RedactPrefs, SearchDraft, SearchMode};
+use crate::i18n;
 use crate::comments::colours::{self, RecentColours};
 use crate::{FilePurpose, LanternPdfApp};
 
@@ -224,7 +225,7 @@ fn search_rows(ui: &mut Ui, d: &mut SearchDraft, import: &mut bool) {
                 .show(ui);
             *import = Button::new(tl!("Import list…")).enabled(mode == SearchMode::Words).show(ui).clicked();
             let n = lantern_pdf_engine::redact_word_list(&d.words).len();
-            Text::new(crate::i18n::fmt(tl!("{n} word(s) or phrase(s)"), &[("n", &n.to_string())])).shade(Shade::Muted).show(ui);
+            Text::new(i18n::trn(i18n::current(), n as u64, "{n} word or phrase", "{n} words or phrases")).shade(Shade::Muted).show(ui);
             Radio::new(SearchMode::Patterns).label(tl!("Patterns")).show(ui);
             Field::new(tl!("Pattern")).enabled(mode == SearchMode::Patterns).show(ui, |ui, _| {
                 if let Some(p) = Select::new(tl!("Pattern"), Bind::given(d.pattern), &patterns).show(ui).value().copied() {
@@ -240,7 +241,7 @@ fn search_rows(ui: &mut Ui, d: &mut SearchDraft, import: &mut bool) {
             let line = if n == 0 {
                 tl!("No matches.").to_string()
             } else {
-                crate::i18n::fmt(tl!("{n} match(es) marked for redaction."), &[("n", &n.to_string())])
+                i18n::trn(i18n::current(), n as u64, "{n} match marked for redaction.", "{n} matches marked for redaction.")
             };
             Text::new(line).show(ui);
         }
@@ -281,16 +282,12 @@ pub(crate) fn show_search(app: &mut LanternPdfApp, ui: &mut Ui) {
 /// Opens the Apply redactions prompt; `prompts_pass` routes a Proceed to `finish_apply`.
 pub(crate) fn open_apply(app: &mut LanternPdfApp) {
     let marks = app.active_ids().and_then(|(_, id)| app.session.get(id)).map_or(0, |d| d.redaction_marks());
-    let message = if marks == 1 {
-        tl!("You are about to apply 1 redaction mark. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.").to_string()
-    } else {
-        crate::i18n::fmt(
-            tl!(
-                "You are about to apply {n} redaction marks. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently."
-            ),
-            &[("n", &marks.to_string())],
-        )
-    };
+    let message = i18n::trn(
+        i18n::current(),
+        marks as u64,
+        "You are about to apply {n} redaction mark. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.",
+        "You are about to apply {n} redaction marks. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.",
+    );
     let prompt = StandardPrompt::custom(message)
         .title(tl!("Apply redactions"))
         .paragraph(tl!("Save the document afterwards: saving rewrites the whole file so no trace of the removed content stays in it."))
@@ -341,11 +338,12 @@ pub(crate) fn show_hidden(app: &mut LanternPdfApp, ui: &mut Ui) {
                 if let Some((_, id)) = app.active_ids() {
                     app.renew_recovery(id);
                 }
-                if n == 1 {
-                    app.notify_tr("Removed 1 hidden item. Save to remove them from the file.");
-                } else {
-                    app.notify_fmt("Removed {n} hidden items. Save to remove them from the file.", &[("n", &n.to_string())]);
-                }
+                app.notify(i18n::trn(
+                    i18n::current(),
+                    n as u64,
+                    "Removed {n} hidden item. Save to remove it from the file.",
+                    "Removed {n} hidden items. Save to remove them from the file.",
+                ));
             }
         }
         (None, Some(_)) => {}

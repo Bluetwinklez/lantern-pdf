@@ -11,6 +11,7 @@ use lantern::ui::dialog::{Alert, DialogResult, HostedAlert, dialog_id};
 use lantern::ui::patterns::form_dialogs::{DialogFields, HostedParamDialog, Param, ParamDialog, ParamKind};
 use lantern::ui::runtime::env::Label;
 
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::side_panels::{PanelId, set_panel_visible};
 
@@ -133,7 +134,7 @@ fn style_label(u: &TextStyleUse) -> String {
         s.push_str(", ");
         s.push_str(tl!("italic"));
     }
-    let lines = if u.lines == 1 { tl!("1 line").to_string() } else { crate::i18n::fmt(tl!("{n} lines"), &[("n", &u.lines.to_string())]) };
+    let lines = i18n::trn(i18n::current(), u.lines as u64, "{n} line", "{n} lines");
     let sample: String = u.sample.chars().take(40).collect();
     let more = if sample.chars().count() < u.sample.chars().count() { "…" } else { "" };
     format!("{s} · “{sample}{more}” ({lines})")

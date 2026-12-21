@@ -91,7 +91,15 @@ fn read_folder(session: &Session, cancel: &Cancel, dir: &Path, recursive: bool) 
     }
     let mut batch = read_paths(session, cancel, paths);
     if more && (!batch.files.is_empty() || !batch.office.is_empty()) {
-        batch.notices.push(i18n::fmt(tl!("Added the first {n} files in {folder}"), &[("n", &MAX_FOLDER_FILES.to_string()), ("folder", &folder)]));
+        batch.notices.push(i18n::fmt(
+            &i18n::trn(
+                i18n::current(),
+                MAX_FOLDER_FILES as u64,
+                "Added the first {n} file in {folder}",
+                "Added the first {n} files in {folder}",
+            ),
+            &[("folder", &folder)],
+        ));
     }
     batch
 }

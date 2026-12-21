@@ -17,6 +17,7 @@ use lantern::ui::style::Span;
 use lantern::ui::text::TextField;
 
 use super::right::PanelResult;
+use crate::i18n;
 use crate::LanternPdfApp;
 
 /// Glyphs of context shown on each side of a match.
@@ -87,16 +88,31 @@ pub(crate) fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) -> PanelResult {
     let status = if find.query.trim().is_empty() {
         String::new()
     } else if matches.is_empty() && searched < pages {
-        crate::i18n::fmt(tl!("Searching… {s} of {p} pages"), &[("s", &searched.to_string()), ("p", &pages.to_string())])
+        i18n::fmt(
+            &i18n::trn(
+                i18n::current(),
+                pages as u64,
+                "Searching… {s} of {n} page",
+                "Searching… {s} of {n} pages",
+            ),
+            &[("s", &searched.to_string())],
+        )
     } else {
         let n = matches.len();
         let more = if searched < pages {
-            crate::i18n::fmt(tl!(" (searching… {s} of {p} pages)"), &[("s", &searched.to_string()), ("p", &pages.to_string())])
+            i18n::fmt(
+                &i18n::trn(
+                    i18n::current(),
+                    pages as u64,
+                    " (searching… {s} of {n} page)",
+                    " (searching… {s} of {n} pages)",
+                ),
+                &[("s", &searched.to_string())],
+            )
         } else {
             String::new()
         };
-        // English keeps its singular; Chinese has no plural.
-        let count = if n == 1 { crate::i18n::fmt(tl!("1 instance"), &[]) } else { crate::i18n::fmt(tl!("{n} instances"), &[("n", &n.to_string())]) };
+        let count = i18n::trn(i18n::current(), n as u64, "{n} instance", "{n} instances");
         format!("{count}{more}")
     };
     if !status.is_empty() {

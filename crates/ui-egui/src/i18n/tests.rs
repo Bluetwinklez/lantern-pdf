@@ -59,6 +59,24 @@ fn keyboard_key_names_have_a_separate_context_and_english_fallback() {
 }
 
 #[test]
+fn counted_redaction_comments_use_russian_and_polish_plural_forms() {
+    let ru = fixture_lang("ru", "@plural\t{n} comment|{n} comments\t{n} комментарий|{n} комментария|{n} комментариев\n");
+    let pl = fixture_lang("pl", "@plural\t{n} comment|{n} comments\t{n} komentarz|{n} komentarze|{n} komentarzy\n");
+    let previous = current();
+    let cases = [(ru, ["1 комментарий", "2 комментария", "5 комментариев"]), (pl, ["1 komentarz", "2 komentarze", "5 komentarzy"])];
+    for (lang, expected) in cases {
+        set_current(lang);
+        for (comments, text) in [1, 2, 5].into_iter().zip(expected) {
+            let places = lantern_pdf_engine::RedactionElsewhere { comments, ..Default::default() };
+            let notice = crate::redact_ui::still_holding_note(&places).expect("a counted place");
+            let expected = format!("The redacted text also appears in {text}, which redaction doesn't change. Remove hidden information removes them.");
+            assert_eq!(notice, expected, "{}", lang.code());
+        }
+    }
+    set_current(previous);
+}
+
+#[test]
 fn shortcuts_are_written_with_the_key_names_of_the_current_language() {
     use lantern_pdf_engine::commands::Shortcut;
     let chord = Shortcut::cmd_shift("S");

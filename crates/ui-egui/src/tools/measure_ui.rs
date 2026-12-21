@@ -1,5 +1,6 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 //! Measure objects: page-space clicks, live readings and persistent drawing scales.
+use crate::i18n;
 use crate::{LeftPanel, LanternPdfApp, QuickTool, comments::PageMap};
 use lantern::behavior::{CancelReason, Cursor, CursorIcon, DisplayOrder, ItemSource, Selection, geometry::turn_to_45, kurbo};
 use lantern::host::{
@@ -556,7 +557,7 @@ fn finish(state: &mut MeasureView, pending: &mut Option<Edit>, doc: &Document, p
     }
     let minimum = if tool == Tool::Area { 3 } else { 2 };
     if state.points.len() < minimum {
-        state.error = Some(crate::i18n::fmt(tl!("This measurement needs at least {n} points."), &[("n", &minimum.to_string())]));
+        state.error = Some(i18n::trn(i18n::current(), minimum as u64, "This measurement needs at least {n} point.", "This measurement needs at least {n} points."));
         return;
     }
     if let Some(scale) = state.scale.clone() {
@@ -858,9 +859,11 @@ fn export_csv(app: &mut LanternPdfApp) {
         Ok(listing) => {
             let csv = measure::csv(&listing.measurements);
             if !listing.unsupported.is_empty() {
-                app.notify(crate::i18n::fmt(
-                    tl!("{n} measurements use an unsupported format and are left out."),
-                    &[("n", &listing.unsupported.len().to_string())],
+                app.notify(i18n::trn(
+                    i18n::current(),
+                    listing.unsupported.len() as u64,
+                    "{n} measurement uses an unsupported format and is left out.",
+                    "{n} measurements use an unsupported format and are left out.",
                 ));
             }
             let request = PickRequest::save("measurements").file_name("measurements.csv").filter("CSV", &["csv"]);

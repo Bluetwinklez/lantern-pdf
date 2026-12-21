@@ -681,7 +681,7 @@ fn redacting_an_imported_word_list() {
     let d = &h.state().redact_search;
     assert_eq!((d.mode, d.words.as_str()), (lantern_pdf_ui_egui::RedactSearchMode::Words, "Ada\nprivate\nabsent"));
     h.run_steps(2);
-    h.get_by_label("3 word(s) or phrase(s)");
+    h.get_by_label("3 words or phrases");
     h.get_by_label("Mark all").click();
     h.run_steps(3);
     assert_eq!((marks(&h), h.state().redact_search.found), (3, Some(3)));

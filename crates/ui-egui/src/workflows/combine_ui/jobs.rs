@@ -7,6 +7,7 @@ use lantern_pdf_engine::{CombineSource, PreparedDocument, Session};
 
 use super::files::CombineFile;
 use super::parts::title_of;
+use crate::i18n;
 use crate::LanternPdfApp;
 
 type Conflicts = Vec<Vec<(String, String)>>;
@@ -148,7 +149,7 @@ impl LanternPdfApp {
                 self.close_combine_tab(ctx);
                 let id = self.session.commit_new(prepared);
                 match self.show_new_document(id) {
-                    Ok(()) => self.notify_fmt("Combined {n} files", &[("n", &count.to_string())]),
+                    Ok(()) => self.notify(i18n::trn(i18n::current(), count as u64, "Combined {n} file", "Combined {n} files")),
                     Err(e) => self.notify_fmt("Couldn't open the result: {e}", &[("e", &e)]),
                 }
             }

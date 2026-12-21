@@ -1,4 +1,5 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+use crate::i18n;
 use lantern::behavior::IconId;
 use lantern::pages::ui::PageBody;
 use lantern::theme::variant::Tone;
@@ -186,7 +187,7 @@ pub(super) fn notices(
         Some((
             IconId::new("text-cursor-input"),
             Tone::Info,
-            crate::i18n::fmt(tl!("This document contains {n} interactive form fields."), &[("n", &info.fields.len().to_string())]),
+            i18n::trn(i18n::current(), info.fields.len() as u64, "This document contains {n} interactive form field.", "This document contains {n} interactive form fields."),
             true,
         ))
     } else {
@@ -265,19 +266,15 @@ fn cut_pages_bar(view: &mut DocView, ui: &mut egui::Ui) {
     let Some(&first) = cut.first() else { return };
     let page = first.saturating_add(1).to_string();
     let n = cut.len();
-    let text = if n == 1 {
-        crate::i18n::fmt(
-            tl!("Page {page} holds more content than Lantern PDF can read: part of it isn't drawn, and only part of its text can be found or copied."),
-            &[("page", &page)],
-        )
-    } else {
-        crate::i18n::fmt(
-            tl!(
-                "{n} pages hold more content than Lantern PDF can read, page {page} first: parts of them aren't drawn, and only part of their text can be found or copied."
-            ),
-            &[("n", &n.to_string()), ("page", &page)],
-        )
-    };
+    let text = i18n::fmt(
+        &i18n::trn(
+            i18n::current(),
+            n as u64,
+            "{n} page holds more content than Lantern PDF can read (page {page}): part of it isn't drawn, and only part of its text can be found or copied.",
+            "{n} pages hold more content than Lantern PDF can read, page {page} first: parts of them aren't drawn, and only part of their text can be found or copied.",
+        ),
+        &[("page", &page)],
+    );
     if bar(Tone::Warn, IconId::new("triangle-alert"), text).dismiss().show(ui).dismissed {
         view.cut_notice_dismissed.extend(cut);
     }

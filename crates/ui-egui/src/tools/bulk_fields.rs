@@ -24,6 +24,7 @@ use egui::{Context, Ui};
 use lantern_pdf_engine::{BorderStyle, CheckStyle, DocId, Edit, FieldFont, FieldLookPatch, FieldProps, FormFieldKind, field_flags};
 use serde_json::{Value as Json, json};
 
+use crate::i18n;
 use crate::comments::colours::{self, RecentColours};
 use crate::{LanternPdfApp, prepare};
 
@@ -528,7 +529,7 @@ fn note(ui: &mut Ui, text: &str) {
 /// value is used.
 fn body(ui: &mut Ui, d: &mut Draft, recent: &RecentColours, request: &mut Option<ColorRequest>, refusal: Option<&Label>) {
     Stack::new().show(ui, |ui, _| {
-        Text::new(crate::i18n::fmt(tl!("{n} fields selected"), &[("n", &d.names.len().to_string())])).show(ui);
+        Text::new(i18n::trn(i18n::current(), d.names.len() as u64, "{n} field selected", "{n} fields selected")).show(ui);
         note(ui, "Only checked properties will change. Mixed means the selected fields have different values.");
         tabs(ui, d);
         match d.tab {

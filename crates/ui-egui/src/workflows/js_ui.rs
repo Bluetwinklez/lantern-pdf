@@ -8,6 +8,7 @@ use lantern::ui::runtime::{frame, toast::ToastId};
 use lantern_pdf_engine::DocId;
 use lantern_pdf_engine::js::{JsOutput, Message, MessageIcon, Panel, Request};
 
+use crate::i18n;
 use crate::LanternPdfApp;
 
 /// The JavaScript console: the input and the output so far.
@@ -422,7 +423,7 @@ impl LanternPdfApp {
                 if names.len() == 1 {
                     self.notify_tr("Detected 1 form field");
                 } else {
-                    self.notify_fmt("Detected {n} form fields", &[("n", &names.len().to_string())]);
+                    self.notify(i18n::trn(i18n::current(), names.len() as u64, "Detected {n} form field", "Detected {n} form fields"));
                 }
             }
             Err(e) => self.notify_error(e),

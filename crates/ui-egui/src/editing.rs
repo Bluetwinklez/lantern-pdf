@@ -5,6 +5,7 @@
 use lantern::behavior::edit_history::Step;
 use lantern_pdf_engine::{DocId, Edit, EditError, Session};
 
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::notices::ProgressKey;
 
@@ -864,7 +865,7 @@ impl LanternPdfApp {
         if cut {
             self.apply_edit(ctx, Edit::DeletePages { pages: pages.clone() });
         }
-        let what = if pages.len() == 1 { tl!("1 page").to_string() } else { crate::i18n::fmt(tl!("{n} pages"), &[("n", &pages.len().to_string())]) };
+        let what = i18n::trn(i18n::current(), pages.len() as u64, "{n} page", "{n} pages");
         if cut {
             self.notify_fmt("Cut {what}", &[("what", &what)]);
         } else {

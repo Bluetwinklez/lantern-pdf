@@ -17,6 +17,7 @@ use lantern::ui::runtime::env::Label;
 use lantern::ui::runtime::memory::SaveKey;
 use lantern_pdf_engine::{Edit, LabelStyle, PageOrientation, PageParity};
 
+use crate::i18n;
 use crate::i18n::fmt;
 use crate::workflows::files::{ExtractOptions, PickTarget, SplitPlan, pages_to_extract, strip_pdf};
 use crate::{LanternPdfApp, dialogs};
@@ -70,11 +71,18 @@ impl SplitFacts {
         }
         let plan = self.plan(fields);
         let files = self.files(&plan);
-        let count = self.count.to_string();
-        let note = match files {
-            Some(1) => fmt(tl!("Creates 1 file from {n} pages."), &[("n", &count)]),
-            Some(f) => fmt(tl!("Creates {f} files from {n} pages."), &[("f", &f.to_string()), ("n", &count)]),
-            None => fmt(tl!("Each file holds as many of the {n} pages as fit."), &[("n", &count)]),
+        let lang = i18n::current();
+        let note = if let Some(files) = files {
+            let files = i18n::trn(lang, files as u64, "Creates {n} file", "Creates {n} files");
+            let source = i18n::trn(lang, self.count as u64, "from {n} page", "from {n} pages");
+            fmt(tl!("{files} {source}."), &[("files", &files), ("source", &source)])
+        } else {
+            i18n::trn(
+                lang,
+                self.count as u64,
+                "Each file holds up to {n} page, if it fits.",
+                "Each file holds as many of the {n} pages as fit.",
+            )
         };
         let bookmarks = fmt(tl!("Top-level bookmarks ({n})"), &[("n", &self.marks.len().to_string())]);
         let mut unavailable = Vec::new();
@@ -135,8 +143,7 @@ impl ExtractFacts {
         };
         let chosen = pages_to_extract(&typed, self.selected.clone(), self.count);
         let message = match &chosen {
-            Ok(pages) if pages.len() == 1 => tl!("1 page selected.").to_string(),
-            Ok(pages) => fmt(tl!("{n} pages selected."), &[("n", &pages.len().to_string())]),
+            Ok(pages) => i18n::trn(i18n::current(), pages.len() as u64, "{n} page selected.", "{n} pages selected."),
             Err(e) => e.clone(),
         };
         let bad = chosen.is_err();
@@ -314,9 +321,13 @@ impl ReplaceSource {
                 "totals",
                 "",
                 fmt(
-                    tl!("Original: {n} pages. Replacement: pages {a} to {b} of {m}."),
+                    &i18n::trn(
+                        i18n::current(),
+                        count as u64,
+                        "Original: {n} page. Replacement: pages {a} to {b} of {m}.",
+                        "Original: {n} pages. Replacement: pages {a} to {b} of {m}.",
+                    ),
                     &[
-                        ("n", &count.to_string()),
                         ("a", &src_from.to_string()),
                         ("b", &(src_from + n.saturating_sub(1)).to_string()),
                         ("m", &self.src_pages.to_string()),

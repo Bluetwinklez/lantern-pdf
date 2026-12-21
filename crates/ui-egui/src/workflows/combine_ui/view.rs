@@ -22,6 +22,7 @@ use lantern::ui::tile_grid::{ThumbnailSlider, TileZoom};
 
 use super::files::{CombineFile, CombineKey, CombineView, Lock, RowAction};
 use super::table::table;
+use crate::i18n;
 use crate::LanternPdfApp;
 
 /// How the Add files split button adds.
@@ -114,13 +115,13 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
             let can_down = selected.iter().rev().skip_while(|s| **s).any(|s| *s);
             let remove = match (pages_picked, count) {
                 (1, _) => tl!("Remove page").to_string(),
-                (k, _) if k > 1 => crate::i18n::fmt(tl!("Remove {n} pages"), &[("n", &k.to_string())]),
+                (k, _) if k > 1 => i18n::trn(i18n::current(), k as u64, "Remove {n} page", "Remove {n} pages"),
                 (_, 1) => {
                     let name = app.combine_draft.iter().zip(&selected).find(|(_, s)| **s).map_or("", |(f, _)| f.name.as_str());
                     crate::i18n::fmt(tl!("Remove {name}"), &[("name", name)])
                 }
                 (_, 0) => tl!("Remove").to_string(),
-                (_, k) => crate::i18n::fmt(tl!("Remove {n} files"), &[("n", &k.to_string())]),
+                (_, k) => i18n::trn(i18n::current(), k as u64, "Remove {n} file", "Remove {n} files"),
             };
             if IconButton::new(IconId::new("chevron_up")).label(tl!("Move up")).enabled(can_up).show(ui).clicked() {
                 action = Some(RowAction::MoveUp);
@@ -199,8 +200,8 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
             let size: usize = app.combine_draft.iter().filter(|f| counted.insert(f.group)).map(|f| f.bytes.len()).sum();
             // A file split into parts counts once.
             let n = app.combine_draft.iter().map(|f| f.group).collect::<BTreeSet<u64>>().len();
-            let files = if n == 1 { tl!("1 file").to_string() } else { crate::i18n::fmt(tl!("{n} files"), &[("n", &n.to_string())]) };
-            let pages = if pages == 1 { tl!("1 page").to_string() } else { crate::i18n::fmt(tl!("{n} pages"), &[("n", &pages.to_string())]) };
+            let files = i18n::trn(i18n::current(), n as u64, "{n} file", "{n} files");
+            let pages = i18n::trn(i18n::current(), pages as u64, "{n} page", "{n} pages");
             Text::new(format!("{files} · {pages} · {}", crate::panels::human_size(size))).show(ui);
             let bad = app
                 .combine_draft
@@ -214,7 +215,7 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
                 let text = if bad == 1 {
                     tl!("1 file needs attention").to_string()
                 } else {
-                    crate::i18n::fmt(tl!("{n} files need attention"), &[("n", &bad.to_string())])
+                    i18n::trn(i18n::current(), bad as u64, "{n} file needs attention", "{n} files need attention")
                 };
                 Text::new(text).tone(Tone::Bad).show(ui);
             }
@@ -256,11 +257,7 @@ fn office_progress(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     if waiting == 0 {
         return;
     }
-    let text = if waiting == 1 {
-        tl!("Converting 1 Office document…").to_string()
-    } else {
-        crate::i18n::fmt(tl!("Converting {n} Office documents…"), &[("n", &waiting.to_string())])
-    };
+    let text = i18n::trn(i18n::current(), waiting as u64, "Converting {n} document…", "Converting {n} documents…");
     let mut cancel = false;
     Row::new().show(ui, |ui, _| {
         Spinner::new().show(ui);

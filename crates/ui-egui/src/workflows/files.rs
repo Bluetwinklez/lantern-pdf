@@ -14,10 +14,17 @@ pub use lantern_pdf_engine::SplitPlan;
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::office_import;
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::notices::ProgressKey;
 
 pub(super) type InputFile = Result<(String, Vec<u8>), (String, String)>;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn wrote_files_message(count: usize, dir: &str) -> String {
+    let text = i18n::trn(i18n::current(), count as u64, "Wrote {n} file to {dir}", "Wrote {n} files to {dir}");
+    i18n::fmt(&text, &[("dir", dir)])
+}
 
 /// Why files were picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -592,11 +599,7 @@ impl LanternPdfApp {
         }
         match self.session.extract(id, &pages) {
             Ok(bytes) => {
-                let message = if pages.len() == 1 {
-                    tl!("Extracted 1 page").to_string()
-                } else {
-                    crate::i18n::fmt(tl!("Extracted {n} pages"), &[("n", &pages.len().to_string())])
-                };
+                let message = i18n::trn(i18n::current(), pages.len() as u64, "Extracted {n} page", "Extracted {n} pages");
                 // Save As offers the tab's name, so a name typed in the dialog is kept.
                 let name = if renamed { format!("{base}.pdf") } else { format!("{stem} (extract).pdf") };
                 self.open_created(&name, bytes, &message)
@@ -647,11 +650,7 @@ impl LanternPdfApp {
                         return;
                     }
                 }
-                if named.len() == 1 {
-                    app.notify_fmt("Wrote 1 file to {dir}", &[("dir", &dir.display().to_string())]);
-                } else {
-                    app.notify_fmt("Wrote {n} files to {dir}", &[("n", &named.len().to_string()), ("dir", &dir.display().to_string())]);
-                }
+                app.notify(wrote_files_message(named.len(), &dir.display().to_string()));
                 after(app, ctx);
             };
             self.pick_file(PickRequest::folder("export.folder").title(title), None, write);
@@ -786,8 +785,7 @@ impl LanternPdfApp {
                         Ok(written)
                     },
                     move |app, _, result| match result {
-                        Ok(Ok(())) if count == 1 => app.notify_fmt("Wrote 1 file to {dir}", &[("dir", &folder)]),
-                        Ok(Ok(())) => app.notify_fmt("Wrote {n} files to {dir}", &[("n", &count.to_string()), ("dir", &folder)]),
+                        Ok(Ok(())) => app.notify(wrote_files_message(count, &folder)),
                         Ok(Err((name, e))) => app.notify_fmt("Couldn't write {name}: {e}", &[("name", &name), ("e", &e)]),
                         Err(e) => app.notify_fmt("Couldn't split: {e}", &[("e", &e)]),
                     },
@@ -978,8 +976,15 @@ impl LanternPdfApp {
         self.pick_file(request, None, move |app, _, picked| {
             let Some(path) = picked.first_path() else { return };
             match app.host.files().write(&path, csv.as_bytes(), WriteIntent::SaveAs) {
-                Ok(_) if count == 1 => app.notify_fmt("Merged 1 file into {path}", &[("path", &path.display().to_string())]),
-                Ok(_) => app.notify_fmt("Merged {n} files into {path}", &[("n", &count.to_string()), ("path", &path.display().to_string())]),
+                Ok(_) => app.notify(i18n::fmt(
+                    &i18n::trn(
+                        i18n::current(),
+                        count as u64,
+                        "Merged {n} file into {path}",
+                        "Merged {n} files into {path}",
+                    ),
+                    &[("path", &path.display().to_string())],
+                )),
                 Err(e) => app.notify_fmt("Couldn't write {name}: {e}", &[("name", &path.display().to_string()), ("e", &e.to_string())]),
             }
         });

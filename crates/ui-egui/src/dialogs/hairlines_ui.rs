@@ -12,6 +12,7 @@ use lantern::ui::dialog::dialog_id;
 use lantern::ui::patterns::form_dialogs::{DialogFields, HostedParamDialog, Param, ParamDialog, ParamKind};
 use lantern::ui::runtime::env::Label;
 
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::pageboxes::unit_kind;
 use crate::units::Unit;
@@ -113,13 +114,9 @@ impl LanternPdfApp {
             return;
         }
         if self.apply_edit(ctx, Edit::FixHairlines { pages, settings }) {
-            let (n, p) = (found.lines.to_string(), found.pages.to_string());
-            match (found.lines, found.pages) {
-                // One stroke can only be on one page.
-                (1, _) => self.notify_tr("Fixed 1 hairline on 1 page"),
-                (_, 1) => self.notify_fmt("Fixed {n} hairlines on 1 page", &[("n", &n)]),
-                _ => self.notify_fmt("Fixed {n} hairlines on {p} pages", &[("n", &n), ("p", &p)]),
-            }
+            let lines = i18n::trn(i18n::current(), found.lines as u64, "Fixed {n} hairline", "Fixed {n} hairlines");
+            let pages = i18n::trn(i18n::current(), found.pages as u64, "on {n} page", "on {n} pages");
+            self.notify(i18n::fmt(tl!("{lines} {pages}"), &[("lines", &lines), ("pages", &pages)]));
         }
     }
 }

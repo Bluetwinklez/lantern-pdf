@@ -13,6 +13,7 @@ use lantern_pdf_engine::{EditError, Session, SourceKind};
 use super::files::InputFile;
 #[cfg(not(target_arch = "wasm32"))]
 use super::office_import;
+use crate::i18n;
 use crate::LanternPdfApp;
 
 type Converted = Result<(SourceKind, Arc<Vec<u8>>), String>;
@@ -168,7 +169,7 @@ impl LanternPdfApp {
         if result.made > 0 {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(dir) = dir {
-                self.notify_fmt("Wrote {n} files to {dir}", &[("n", &result.made.to_string()), ("dir", &dir.display().to_string())]);
+                self.notify(crate::files::wrote_files_message(result.made, &dir.display().to_string()));
             }
             #[cfg(target_arch = "wasm32")]
             self.notify(crate::i18n::trn(crate::i18n::current(), result.made as u64, "Downloaded {n} PDF", "Downloaded {n} PDFs"));
@@ -221,11 +222,18 @@ impl LanternPdfApp {
             }
             return;
         };
-        let n = converted.to_string();
         let message = if !refused.is_empty() {
-            crate::i18n::fmt(tl!("Created a PDF from {n} files; left out: {names}"), &[("n", &n), ("names", &refused.join(", "))])
+            i18n::fmt(
+                &i18n::trn(
+                    i18n::current(),
+                    converted as u64,
+                    "Created a PDF from {n} file; left out: {names}",
+                    "Created a PDF from {n} files; left out: {names}",
+                ),
+                &[("names", &refused.join(", "))],
+            )
         } else {
-            crate::i18n::fmt(tl!("Created a PDF from {n} files"), &[("n", &n)])
+            i18n::trn(i18n::current(), converted as u64, "Created a PDF from {n} file", "Created a PDF from {n} files")
         };
         let before = self.views.len();
         self.open_created(&format!("{}.pdf", tl!("Combined")), bytes, &message);

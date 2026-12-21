@@ -27,6 +27,7 @@ use lantern_pdf_engine::{
     word_count::{self, Options, Report},
 };
 
+use crate::i18n;
 use crate::LanternPdfApp;
 
 /// What the dialog counted for: a change in any part starts a new count.
@@ -162,7 +163,7 @@ impl StackDialog for WordCountDialog {
                     Row::new().show(ui, |ui, _| {
                         Spinner::new().show(ui);
                         let n = done.load(Ordering::Relaxed);
-                        Text::new(crate::i18n::fmt(tl!("Counting words… {n} pages read"), &[("n", &n.to_string())])).show(ui);
+                        Text::new(i18n::trn(i18n::current(), n as u64, "Counting words… {n} page read", "Counting words… {n} pages read")).show(ui);
                     });
                 }
             }

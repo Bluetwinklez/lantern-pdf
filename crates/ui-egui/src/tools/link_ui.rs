@@ -24,6 +24,7 @@ use egui::{Pos2, Rect};
 use lantern_pdf_engine::{Edit, LinkAction, LinkHighlight, LinkItem, LinkStyle, LinkZoom};
 use lantern_pdf_render::{DocInfo, LinkTarget};
 
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::canvas::PageSession;
 use crate::canvas::page_overlays::LinkEvent;
@@ -535,7 +536,7 @@ impl LanternPdfApp {
             if n == 1 {
                 self.notify_tr("Created 1 link");
             } else {
-                self.notify_fmt("Created {n} links", &[("n", &n.to_string())]);
+                self.notify(i18n::trn(i18n::current(), n as u64, "Created {n} link", "Created {n} links"));
             }
         }
     }
@@ -552,7 +553,7 @@ impl LanternPdfApp {
             if count == 1 {
                 self.notify_tr("Removed 1 link");
             } else {
-                self.notify_fmt("Removed {n} links", &[("n", &count.to_string())]);
+                self.notify(i18n::trn(i18n::current(), count as u64, "Removed {n} link", "Removed {n} links"));
             }
         }
     }

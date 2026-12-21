@@ -1,4 +1,5 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+use crate::i18n;
 use lantern::behavior::{DisplayOrder, IconId, ItemSource, Selection};
 use lantern::theme::{
     Variant,
@@ -295,7 +296,7 @@ pub(crate) fn footer(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     if marks > 0 {
         caption_row(
             ui,
-            &if marks == 1 { crate::i18n::fmt(tl!("1 mark"), &[]) } else { crate::i18n::fmt(tl!("{n} marks"), &[("n", &marks.to_string())]) },
+            &i18n::trn(i18n::current(), marks as u64, "{n} mark", "{n} marks"),
             false,
         );
     }

@@ -21,6 +21,7 @@ use lantern_pdf_engine::ocr::{OcrPage, is_suspect};
 
 use super::screen::Intents;
 use super::{source, suggestions};
+use crate::i18n;
 use crate::LanternPdfApp;
 
 /// The page list's rows: one per read page, keyed by the page's number so a row keeps its key
@@ -72,7 +73,7 @@ pub(super) fn pages(app: &LanternPdfApp, ui: &mut egui::Ui, n: &mut Intents) {
                 String::new()
             };
             let row = ListRow::new(format!("{} {}{} · {live}", tl!("Page"), pg.page + 1, marked));
-            if suspects > 0 { row.detail(crate::i18n::fmt(tl!("{n} word(s) to review"), &[("n", &suspects.to_string())])) } else { row }
+            if suspects > 0 { row.detail(i18n::trn(i18n::current(), suspects as u64, "{n} word to review", "{n} words to review")) } else { row }
         });
     for event in out.events {
         if let CollectionEvent::Selection(change) = event {

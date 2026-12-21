@@ -27,6 +27,7 @@ use lantern::ui::text::TextField;
 use egui::{Color32, CornerRadius, Rect, pos2, vec2};
 use lantern_pdf_engine::{Backdrop, Background, DocId, Edit, FontFamily, HeaderFooter, MarkKind, Watermark};
 
+use crate::i18n;
 use crate::LanternPdfApp;
 
 /// How far a watermark may be moved from the page centre, in points.
@@ -137,8 +138,8 @@ const LISTED_PAGE_RUNS: usize = 8;
 pub(crate) fn backdrops_left_off_message(pages: &[usize]) -> String {
     pages_phrase(
         pages,
-        tl!("Page {pages} changed after the background was added, so its own white backdrop stays off. It looks the same on white paper."),
-        tl!("Pages {pages} changed after the background was added, so their own white backdrops stay off. They look the same on white paper."),
+        "Page {pages} changed after the background was added, so its own white backdrop stays off. It looks the same on white paper.",
+        "Pages {pages} changed after the background was added, so their own white backdrops stay off. They look the same on white paper.",
     )
 }
 
@@ -152,8 +153,8 @@ fn pages_phrase(pages: &[usize], one: &str, many: &str) -> String {
         parts.truncate(LISTED_PAGE_RUNS);
         parts.push("…");
     }
-    let template = if pages.len() == 1 { one } else { many };
-    crate::i18n::fmt(template, &[("pages", &parts.join(", "))])
+    let template = i18n::trn(i18n::current(), pages.len() as u64, one, many);
+    i18n::fmt(&template, &[("pages", &parts.join(", "))])
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -659,8 +660,8 @@ fn backdrop_rows(dialog: &mut HostedParamDialog, n: &BackdropCount) {
     if offered {
         let label = pages_phrase(
             &n.fills,
-            tl!("Page {pages} paints its own white backdrop, which would hide the background. Replace it"),
-            tl!("Pages {pages} paint their own white backdrop, which would hide the background. Replace it"),
+            "Page {pages} paints its own white backdrop, which would hide the background. Replace it",
+            "Pages {pages} paint their own white backdrop, which would hide the background. Replace it",
         );
         dialog.set_param_label("replace_backdrop", label);
         notes.push(tl!("Removing the background puts the page's own backdrop back.").into());
@@ -668,8 +669,8 @@ fn backdrop_rows(dialog: &mut HostedParamDialog, n: &BackdropCount) {
     if !n.images.is_empty() {
         let text = pages_phrase(
             &n.images,
-            tl!("A picture covers page {pages} (a scan?), so the background won't show there."),
-            tl!("Pictures cover pages {pages} (scans?), so the background won't show there."),
+            "A picture covers page {pages} (a scan?), so the background won't show there.",
+            "Pictures cover pages {pages} (scans?), so the background won't show there.",
         );
         notes.push(text.into());
     }
@@ -949,7 +950,7 @@ impl LanternPdfApp {
                     let applies = if applies == 1 {
                         tl!("Applies to 1 page").to_string()
                     } else {
-                        crate::i18n::fmt(tl!("Applies to {n} pages"), &[("n", &applies.to_string())])
+                        i18n::trn(i18n::current(), applies as u64, "Applies to {n} page", "Applies to {n} pages")
                     };
                     if let Some(reason) = &refusal {
                         Text::new(reason.clone()).tone(lantern::theme::variant::Tone::Bad).show(ui);

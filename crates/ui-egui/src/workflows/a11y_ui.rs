@@ -28,6 +28,7 @@ use lantern_pdf_cos::ObjRef;
 use lantern_pdf_engine::DocId;
 use lantern_pdf_engine::a11y::{Category, Figure, Options, Report, Rule, Status};
 
+use crate::i18n;
 use crate::{LanternPdfApp, PropsTab, RightPanel};
 use crate::notices::ProgressKey;
 
@@ -279,10 +280,16 @@ fn result_lines(report: &Report, collapsed: &BTreeSet<Category>, expanded: &BTre
         let open = !collapsed.contains(&c);
         let label = if issues == 0 {
             tl!(c.label()).to_string()
-        } else if issues == 1 {
-            crate::i18n::fmt(tl!("{label} (1 issue)"), &[("label", tl!(c.label()))])
         } else {
-            crate::i18n::fmt(tl!("{label} ({n} issues)"), &[("label", tl!(c.label())), ("n", &issues.to_string())])
+            i18n::fmt(
+                &i18n::trn(
+                    i18n::current(),
+                    issues as u64,
+                    "{label} ({n} issue)",
+                    "{label} ({n} issues)",
+                ),
+                &[("label", tl!(c.label()))],
+            )
         };
         lines.push(Line { key: position as u64, depth: 0, group: Some(open), kind: LineKind::Category { label, issues } });
         if !open {
@@ -325,10 +332,8 @@ fn summary(report: &Report) -> String {
     let skipped = report.count(Status::Skipped);
     if failed == 0 && manual == 0 && skipped == 0 {
         tl!("No issues found").to_string()
-    } else if failed == 1 {
-        tl!("1 issue").to_string()
-    } else if failed > 1 {
-        crate::i18n::fmt(tl!("{n} issues"), &[("n", &failed.to_string())])
+    } else if failed > 0 {
+        i18n::trn(i18n::current(), failed as u64, "{n} issue", "{n} issues")
     } else if manual > 0 {
         format!("{}: {manual}", tl!("Needs manual check"))
     } else {
@@ -511,7 +516,7 @@ impl LanternPdfApp {
         self.notify(if failed == 0 {
             tl!("No untagged content was found.").to_string()
         } else {
-            crate::i18n::fmt(tl!("Found {n} untagged content problems."), &[("n", &failed.to_string())])
+            i18n::trn(i18n::current(), failed as u64, "Found {n} untagged content problem.", "Found {n} untagged content problems.")
         });
     }
 
@@ -606,12 +611,12 @@ impl LanternPdfApp {
         self.a11y.report = Some((id, report));
         self.notify(if failed == 0 && manual == 0 && skipped == 0 {
             tl!("The checker found no problems in this document.").to_string()
-        } else if failed == 1 {
-            tl!("The checker found 1 problem which may prevent the document from being fully accessible.").to_string()
-        } else if failed > 1 {
-            crate::i18n::fmt(
-                tl!("The checker found {n} problems which may prevent the document from being fully accessible."),
-                &[("n", &failed.to_string())],
+        } else if failed > 0 {
+            i18n::trn(
+                i18n::current(),
+                failed as u64,
+                "The checker found {n} problem which may prevent the document from being fully accessible.",
+                "The checker found {n} problems which may prevent the document from being fully accessible.",
             )
         } else if manual > 0 {
             format!("{}: {manual}", tl!("Needs manual check"))

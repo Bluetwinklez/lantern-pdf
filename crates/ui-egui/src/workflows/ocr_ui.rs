@@ -17,6 +17,7 @@ use lantern_pdf_engine::ocr::{EngineChoice, LANGUAGES, MergeStrategy, OcrGuard, 
 
 use super::job_count::JobCount;
 // PLAN: assumed `crate::notices::{set_progress, end_progress, ProgressKey, ProgressNotice}` from pdf-chrome-w19 (free functions taking the app).
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::notices::{self, ProgressKey, ProgressNotice};
 
@@ -1082,19 +1083,11 @@ impl LanternPdfApp {
                 if automatic && words == 0 {
                     return;
                 }
-                let words_part = if words == 1 {
-                    crate::i18n::fmt(tl!("Recognized 1 word"), &[])
-                } else {
-                    crate::i18n::fmt(tl!("Recognized {n} words"), &[("n", &words.to_string())])
-                };
-                let pages_part = if read == 1 { tl!("1 page").to_string() } else { crate::i18n::fmt(tl!("{n} pages"), &[("n", &read.to_string())]) };
+                let words_part = i18n::trn(i18n::current(), words as u64, "Recognized {n} word", "Recognized {n} words");
+                let pages_part = i18n::trn(i18n::current(), read as u64, "{n} page", "{n} pages");
                 let mut msg = crate::i18n::fmt(tl!("{words} on {pages}"), &[("words", &words_part), ("pages", &pages_part)]);
                 if skipped > 0 {
-                    msg.push_str(&if skipped == 1 {
-                        crate::i18n::fmt(tl!("; 1 page already had text"), &[])
-                    } else {
-                        crate::i18n::fmt(tl!("; {n} pages already had text"), &[("n", &skipped.to_string())])
-                    });
+                    msg.push_str(&i18n::trn(i18n::current(), skipped as u64, "; {n} page already had text", "; {n} pages already had text"));
                 }
                 // The pages' own notes (the editable output's unrenderable-character warning,
                 // for one) are part of the result: said here, not dropped.
@@ -1164,25 +1157,31 @@ pub(crate) fn run_batch_files(
 pub(crate) fn low_confidence_note(name: &str, res: &lantern_pdf_engine::ocr::FileResult, threshold: f32) -> Option<String> {
     let (count, pages) = lantern_pdf_engine::ocr::low_confidence_pages(&res.pages, threshold)?;
     let list = pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
-    Some(crate::i18n::fmt(tl!("{name}: {n} low-confidence word(s) on pages {pages}"), &[("name", name), ("n", &count.to_string()), ("pages", &list)]))
+    Some(i18n::fmt(
+        &i18n::trn(
+            i18n::current(),
+            count as u64,
+            "{name}: {n} low-confidence word on pages {pages}",
+            "{name}: {n} low-confidence words on pages {pages}",
+        ),
+        &[("name", name), ("pages", &list)],
+    ))
 }
 
 /// The batch summary: what was read, the skipped files as their own bucket, the failures, the
 /// low-confidence notes and (on a cancel) how many files were not run.
 fn batch_summary(ok: usize, words: usize, skipped: usize, failed: &[String], notes: &[String], not_run: Option<usize>) -> String {
-    let mut msg = if ok == 1 {
-        crate::i18n::fmt(tl!("Recognized {w} words in 1 file"), &[("w", &words.to_string())])
-    } else {
-        crate::i18n::fmt(tl!("Recognized {w} words in {n} files"), &[("w", &words.to_string()), ("n", &ok.to_string())])
-    };
+    let words = i18n::trn(i18n::current(), words as u64, "Recognized {n} word", "Recognized {n} words");
+    let files = i18n::trn(i18n::current(), ok as u64, "in {n} file", "in {n} files");
+    let mut msg = i18n::fmt(tl!("{words} {files}"), &[("words", &words), ("files", &files)]);
     if skipped > 0 {
-        msg.push_str(&crate::i18n::fmt(tl!("; {n} files already had text"), &[("n", &skipped.to_string())]));
+        msg.push_str(&i18n::trn(i18n::current(), skipped as u64, "; {n} file already had text", "; {n} files already had text"));
     }
     if !failed.is_empty() {
         msg.push_str(&crate::i18n::fmt(tl!("; failed: {list}"), &[("list", &failed.join("; "))]));
     }
     if let Some(rest) = not_run {
-        msg.push_str(&crate::i18n::fmt(tl!("; cancelled — {n} files were not run"), &[("n", &rest.to_string())]));
+        msg.push_str(&i18n::trn(i18n::current(), rest as u64, "; cancelled — {n} file was not run", "; cancelled — {n} files were not run"));
     }
     for note in notes {
         msg.push_str("; ");
@@ -1490,7 +1489,7 @@ mod tests {
         let settings = OcrSettings { skip_text_pages: false, ..Default::default() };
         let msg = run_batch_files(files, settings.clone(), &recognizers, true, &count, &wake, |_, _| Ok(()));
         assert!(msg.contains("Recognized 2 words in 2 files"), "{msg}");
-        assert!(msg.contains("scan.pdf: 1 low-confidence word(s) on pages 1"), "{msg}");
+        assert!(msg.contains("scan.pdf: 1 low-confidence word on pages 1"), "{msg}");
         // The write failing is a per-file failure, named in the summary.
         let files = vec![("scan.pdf".into(), pdf.to_vec())];
         let count = JobCount::default();
@@ -1511,8 +1510,8 @@ mod tests {
             let settings = OcrSettings { skip_text_pages: false, low_confidence_threshold: threshold, ..Default::default() };
             run_batch_files(files, settings, &recognizers, true, &count, &lantern::host::Wake::none(), |_, _| Ok(()))
         };
-        assert!(run(OcrSettings::default().low_confidence_threshold).contains("1 low-confidence word(s)"), "the default flags a 40% word");
-        assert!(run(40.0).contains("1 low-confidence word(s)"), "at the threshold counts");
+        assert!(run(OcrSettings::default().low_confidence_threshold).contains("1 low-confidence word on pages 1"), "the default flags a 40% word");
+        assert!(run(40.0).contains("1 low-confidence word on pages 1"), "at the threshold counts");
         assert!(!run(30.0).contains("low-confidence"), "a lower threshold leaves the word alone: {}", run(30.0));
     }
 

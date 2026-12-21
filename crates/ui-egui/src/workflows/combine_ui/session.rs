@@ -4,6 +4,7 @@ use super::files::{AssessError, Assessed, CombineFile, CombineKey, CombineList, 
 use super::parts::takes;
 use super::parts::{Part, items_of, moved_order, parts_of, range_of};
 use super::{Arc, BTreeSet, CombineTab};
+use crate::i18n;
 use crate::LanternPdfApp;
 use lantern::behavior::edit_history::Step;
 use lantern::behavior::selection::Selection;
@@ -403,7 +404,15 @@ impl LanternPdfApp {
         });
         self.combine_tab.unlock = None;
         if tried > 1 {
-            self.notify_fmt("Unlocked {n} of {m} files", &[("n", &unlocked.to_string()), ("m", &tried.to_string())]);
+            self.notify(i18n::fmt(
+                &i18n::trn(
+                    i18n::current(),
+                    tried as u64,
+                    "Unlocked {unlocked} of {n} file",
+                    "Unlocked {unlocked} of {n} files",
+                ),
+                &[("unlocked", &unlocked.to_string())],
+            ));
         }
         true
     }

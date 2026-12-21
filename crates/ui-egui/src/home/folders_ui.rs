@@ -15,6 +15,7 @@ use lantern::i18n::AgeStyle;
 use lantern::ui::runtime::env::Env;
 use lantern::ui::shell::{FolderListing as ShellListing, PinnedFile, PinnedFolder};
 
+use crate::i18n;
 use crate::LanternPdfApp;
 
 /// At most this many folders can be pinned.
@@ -253,7 +254,7 @@ impl LanternPdfApp {
             return true;
         }
         if self.pinned.folders.len() >= MAX_PINNED {
-            self.notify_fmt("You can pin up to {n} folders. Unpin one first.", &[("n", &MAX_PINNED.to_string())]);
+            self.notify(i18n::trn(i18n::current(), MAX_PINNED as u64, "You can pin up to {n} folder. Unpin one first.", "You can pin up to {n} folders. Unpin one first."));
             return false;
         }
         self.pinned.folders.push(folder);

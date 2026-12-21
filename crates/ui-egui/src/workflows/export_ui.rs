@@ -20,6 +20,7 @@ use lantern_pdf_engine::compare::SpreadsheetSource;
 use lantern_pdf_engine::export::{ExportSource, Exporter, ImageFormat};
 
 use super::job_count::JobCount;
+use crate::i18n;
 use crate::LanternPdfApp;
 use crate::notices::{self, ProgressKey, ProgressNotice};
 
@@ -225,11 +226,7 @@ fn run(task: ExportTask<'_>, mut sink: impl FnMut(&str, Vec<u8>) -> Result<(), S
             }
         }
         let n = out.images.len();
-        let mut msg = if n == 1 {
-            crate::i18n::fmt(tl!("Exported 1 image"), &[])
-        } else {
-            crate::i18n::fmt(tl!("Exported {n} images"), &[("n", &n.to_string())])
-        };
+        let mut msg = i18n::trn(i18n::current(), n as u64, "Exported {n} image", "Exported {n} images");
         if !out.skipped.is_empty() {
             msg.push_str(&crate::i18n::fmt(
                 tl!(" ({s} not exported: {first})"),
@@ -256,18 +253,19 @@ fn run(task: ExportTask<'_>, mut sink: impl FnMut(&str, Vec<u8>) -> Result<(), S
             if let Err(e) = result {
                 return crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &e.to_string())]);
             }
-            let mut msg = if total == 1 {
-                crate::i18n::fmt(tl!("Exported 1 image"), &[])
-            } else {
-                crate::i18n::fmt(tl!("Exported {n} images"), &[("n", &total.to_string())])
-            };
+            let mut msg = i18n::trn(i18n::current(), total as u64, "Exported {n} image", "Exported {n} images");
             // Pages too large for the renderer at the chosen resolution are drawn at the most it
             // allows: say so, rather than leave a smaller image unexplained.
             let lowered: Vec<f64> = pages.iter().map(|p| ex.dpi_used(*p, dpi)).filter(|used| *used < dpi.clamp(18.0, 1200.0) - 0.5).collect();
             if let Some(lowest) = lowered.iter().copied().reduce(f64::min) {
-                msg.push_str(&crate::i18n::fmt(
-                    tl!(" ({n} at {dpi} dpi, the largest size they can be drawn at)"),
-                    &[("n", &lowered.len().to_string()), ("dpi", &format!("{}", lowest.floor()))],
+                msg.push_str(&i18n::fmt(
+                    &i18n::trn(
+                        i18n::current(),
+                        lowered.len() as u64,
+                        " ({n} at {dpi} dpi, the largest size it can be drawn at)",
+                        " ({n} at {dpi} dpi, the largest size they can be drawn at)",
+                    ),
+                    &[("dpi", &format!("{}", lowest.floor()))],
                 ));
             }
             msg
@@ -275,13 +273,7 @@ fn run(task: ExportTask<'_>, mut sink: impl FnMut(&str, Vec<u8>) -> Result<(), S
         ExportKind::Text => {
             set(0);
             match ex.text_of(&pages).and_then(|text| sink(&format!("{stem}.txt"), text.into_bytes())) {
-                Ok(()) => {
-                    if total == 1 {
-                        crate::i18n::fmt(tl!("Exported the text of 1 page"), &[])
-                    } else {
-                        crate::i18n::fmt(tl!("Exported the text of {n} pages"), &[("n", &total.to_string())])
-                    }
-                }
+                Ok(()) => i18n::trn(i18n::current(), total as u64, "Exported the text of {n} page", "Exported the text of {n} pages"),
                 Err(e) => crate::i18n::fmt(tl!("Export stopped: {e}"), &[("e", &e.to_string())]),
             }
         }

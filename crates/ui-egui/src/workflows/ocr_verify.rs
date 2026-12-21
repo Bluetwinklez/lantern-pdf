@@ -23,6 +23,7 @@ use lantern_pdf_engine::{DocId, Session};
 
 // PLAN: assumed `super::job_count::JobCount` (pdf-print-ocr-w6): `Default`, `set(done, total)`, `read() -> (usize, usize)`, `cancel()`, `cancelled() -> bool`.
 use super::job_count::JobCount;
+use crate::i18n;
 use crate::LanternPdfApp;
 
 mod panes;
@@ -1127,18 +1128,19 @@ impl OcrVerify {
         self.region = None;
         self.show_a_read_page();
         let total = self.pages.len();
+        let lang = i18n::current();
+        let read = i18n::fmt(
+            &i18n::trn(lang, total as u64, "on {m} of {n} page", "on {m} of {n} pages"),
+            &[("m", &read.to_string())],
+        );
         self.message = if cancelled {
-            crate::i18n::fmt(
-                tl!("Cancelled — {n} words were read on {m} of {t} pages; the rest were not read"),
-                &[("n", &found_words.to_string()), ("m", &read.to_string()), ("t", &total.to_string())],
-            )
+            let words = i18n::trn(lang, found_words as u64, "{n} word was read", "{n} words were read");
+            i18n::fmt(tl!("Cancelled — {words} {read}; the rest were not read"), &[("words", &words), ("read", &read)])
         } else if found_words == 0 {
             tl!("OCR complete — no text recognized on this page.").to_string()
         } else {
-            crate::i18n::fmt(
-                tl!("Read {n} words on {m} of {t} pages"),
-                &[("n", &found_words.to_string()), ("m", &read.to_string()), ("t", &total.to_string())],
-            )
+            let words = i18n::trn(lang, found_words as u64, "Read {n} word", "Read {n} words");
+            i18n::fmt(tl!("{words} {read}"), &[("words", &words), ("read", &read)])
         };
         self.phase = Phase::ReviewReady;
         self.load_dictionary_pref();
@@ -1339,7 +1341,7 @@ fn apply(app: &mut LanternPdfApp, ctx: &egui::Context, n: Intents) {
                     if let Some(doc) = v.doc {
                         refresh_view(app, ctx, doc);
                     }
-                    app.notify_fmt(tl!("The page's words were applied as one undoable step ({n} words)"), &[("n", &count.to_string())]);
+                    app.notify(i18n::trn(i18n::current(), count as u64, "The page's words were applied as one undoable step ({n} word)", "The page's words were applied as one undoable step ({n} words)"));
                 }
                 Ok(_) => {}
                 Err(why) => app.notify_error(why),
@@ -1378,7 +1380,7 @@ fn do_accept(v: &mut OcrVerify, app: &mut LanternPdfApp, ctx: &egui::Context) {
                     refresh_view(app, ctx, doc);
                 }
                 if count > 0 {
-                    app.notify_fmt(tl!("Recognized text applied ({n} words, one undoable step)"), &[("n", &count.to_string())]);
+                    app.notify(i18n::trn(i18n::current(), count as u64, "Recognized text applied ({n} word, one undoable step)", "Recognized text applied ({n} words, one undoable step)"));
                 }
             }
             Err(why) => app.notify_error(why),

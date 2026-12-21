@@ -6,6 +6,7 @@
 
 use lantern_pdf_engine::{Edit, NewAnnotation, REDACTION_CODE_SETS, RedactPattern, RedactionCodeSet, Rgb, Shape, Style, rect_quad};
 
+use crate::i18n;
 use crate::LanternPdfApp;
 
 pub(crate) mod dialogs;
@@ -301,11 +302,7 @@ pub(crate) fn redactions_applied(app: &mut LanternPdfApp, doc_id: lantern_pdf_en
         }
     }
     app.renew_recovery(doc_id);
-    let applied = if marks == 1 {
-        tl!("Applied 1 redaction mark. Save to remove the content from the file.").to_string()
-    } else {
-        crate::i18n::fmt(tl!("Applied {n} redaction marks. Save to remove the content from the file."), &[("n", &marks.to_string())])
-    };
+    let applied = i18n::trn(i18n::current(), marks as u64, "Applied {n} redaction mark. Save to remove the content from the file.", "Applied {n} redaction marks. Save to remove the content from the file.");
     // Where the removed text is still held that applying leaves as it is, and what
     // became of a PDF/A or PDF/UA claim in the document XMP it removed: said in the
     // same notification, so neither can replace the first sentence.
@@ -325,16 +322,13 @@ pub(crate) fn finish_sanitize(ctx: &egui::Context, app: &mut LanternPdfApp) {
 /// leaves as it is, or `None` when it is nowhere else. When the text couldn't be searched for,
 /// the places are those holding any text, and the sentence says they may hold it.
 pub(crate) fn still_holding_note(e: &lantern_pdf_engine::RedactionElsewhere) -> Option<String> {
-    let count = |n: usize, one: &str, many: &str| match n {
-        0 => None,
-        1 => Some(tl!(one).to_string()),
-        n => Some(crate::i18n::fmt(tl!(many), &[("n", &n.to_string())])),
-    };
+    let lang = i18n::current();
+    let count = |n: usize, one: &str, many: &str| (n > 0).then(|| i18n::trn(lang, n as u64, one, many));
     let places: Vec<String> = [
-        count(e.bookmarks, "1 bookmark title", "{n} bookmark titles"),
-        count(e.attachments, "1 attachment", "{n} attachments"),
-        count(e.comments, "1 comment", "{n} comments"),
-        count(e.xmp, "1 other metadata stream", "{n} other metadata streams"),
+        count(e.bookmarks, "{n} bookmark title", "{n} bookmark titles"),
+        count(e.attachments, "{n} attachment", "{n} attachments"),
+        count(e.comments, "{n} comment", "{n} comments"),
+        count(e.xmp, "{n} other metadata stream", "{n} other metadata streams"),
     ]
     .into_iter()
     .flatten()
