@@ -66,7 +66,11 @@ fn one_click_trust_stores_the_displayed_signer_not_the_embedded_root() {
     }
     h.run_steps(2);
     support::outside_menus(&h, "Sign").click();
-    h.run_steps(6);
+    // Signing runs as a background job; the signed copy lands on a later frame.
+    support::wait_until(&mut h, "the signed document", |app| {
+        app.active_ids().and_then(|(_, id)| app.session.get(id)).is_some_and(|doc| doc.signatures.iter().any(|sig| sig.signed))
+    });
+    h.run_steps(2);
 
     // The signature validates as Unknown and carries a two-certificate chain whose top (the root)
     // is a different certificate from the displayed signer.
