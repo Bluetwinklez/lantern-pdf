@@ -150,6 +150,7 @@ impl LanternPdfApp {
             scroll_speed: Some(self.scroll_speed),
             invert_middle_drag: Some(self.invert_middle_drag),
             animation_effects: Some(self.animation_effects),
+            high_contrast: Some(self.high_contrast),
             default_mode: Some(self.default_mode),
             default_layout: Some(canvas::display_token(self.view_defaults.display, self.view_defaults.continuous).to_string()),
             combine_columns: Some(self.combine_columns.clone()),
@@ -377,6 +378,9 @@ impl LanternPdfApp {
         }
         if let Some(invert) = s.invert_middle_drag {
             self.invert_middle_drag = invert;
+        }
+        if let Some(on) = s.high_contrast {
+            self.high_contrast = on;
         }
         if let Some(effects) = s.animation_effects {
             self.animation_effects = effects;

@@ -346,6 +346,8 @@ pub struct LanternPdfApp {
     /// Preferences ▸ Invert middle-button drag: the middle button's pan or auto-scroll moves the
     /// view the other way. Off by default.
     pub invert_middle_drag: bool,
+    /// Preferences ▸ Appearance ▸ High contrast: the token colours of `contrast` over the theme. Off by default.
+    pub high_contrast: bool,
     /// Preferences ▸ Animation effects: on, off, or as the system's animation setting says.
     pub animation_effects: lantern::theme::MotionChoice,
     /// Preferences ▸ Esc leaves full screen (on by default). Off, only ⌘L / Ctrl+L leaves it, as

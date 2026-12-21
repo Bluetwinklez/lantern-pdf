@@ -73,6 +73,7 @@ struct PrefsDraft {
     recent_limit: usize,
     system_title_bar: bool,
     show_page_edge_shadows: bool,
+    high_contrast: bool,
     reading_colors: lantern_pdf_render::ReadingColors,
     // The picker stays editable even when the custom palette currently equals a preset.
     custom_reading_colors: bool,
@@ -113,6 +114,7 @@ impl PrefsDraft {
             recent_limit: app.recent_limit,
             system_title_bar: app.title_bar_choice == TitleBarPref::System,
             show_page_edge_shadows: app.show_page_edge_shadows,
+            high_contrast: app.high_contrast,
             reading_colors: app.reading_colors,
             custom_reading_colors: app.reading_colors.mode_name() == "custom",
             default_mode: app.default_mode,
@@ -157,6 +159,7 @@ impl PrefsDraft {
             recent_limit: crate::RECENT_FILES_DEFAULT,
             system_title_bar: false,
             show_page_edge_shadows: true,
+            high_contrast: false,
             reading_colors: Default::default(),
             custom_reading_colors: false,
             default_mode: Mode::AllTools,
@@ -452,6 +455,7 @@ impl PreferencesModel for Prefs<'_> {
             ("general.recent", PrefValue::Int(v)) => d.recent_limit = usize::try_from(v).unwrap_or(0).min(crate::RECENT_FILES_MAX),
             ("general.title_bar", PrefValue::Bool(v)) => d.system_title_bar = v,
             ("appearance.edge_shadows", PrefValue::Bool(v)) => d.show_page_edge_shadows = v,
+            ("appearance.high_contrast", PrefValue::Bool(v)) => d.high_contrast = v,
             ("appearance.highlight_fields", PrefValue::Bool(v)) => d.highlight_fields = v,
             ("appearance.reading.mode", PrefValue::Choice(id)) => {
                 if id == "custom" {
@@ -580,6 +584,7 @@ impl PreferencesModel for Prefs<'_> {
             "appearance" => {
                 *self.selection = SelectionChange::default();
                 d.show_page_edge_shadows = fresh.show_page_edge_shadows;
+                d.high_contrast = fresh.high_contrast;
                 d.reading_colors = fresh.reading_colors;
                 d.custom_reading_colors = fresh.custom_reading_colors;
                 d.highlight_fields = fresh.highlight_fields;
@@ -669,6 +674,7 @@ impl PreferencesDraft for Prefs<'_> {
             self.app.applied_title_bar = Some(title_bar);
         }
         self.app.show_page_edge_shadows = d.show_page_edge_shadows;
+        self.app.high_contrast = d.high_contrast;
         self.app.set_reading_colors(d.reading_colors);
         self.app.default_mode = d.default_mode;
         self.app.view_defaults = d.view_defaults;
@@ -793,6 +799,8 @@ impl Prefs<'_> {
         ];
         let display = vec![
             RowSpec::new("appearance.edge_shadows", tl!("Show Page Edge Shadows"), RowKind::Bool(d.show_page_edge_shadows)),
+            RowSpec::new("appearance.high_contrast", tl!("High contrast"), RowKind::Bool(d.high_contrast))
+                .help(tl!("Black and white with a yellow focus ring and selection, for easier reading. Applies to the window, not to the page.")),
             RowSpec::new("appearance.highlight_fields", tl!("Highlight fields"), RowKind::Bool(d.highlight_fields)),
         ];
         PageSpec::custom("appearance", tl_ctx!("theme", "Appearance"))

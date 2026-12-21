@@ -35,6 +35,7 @@ pub struct Layout {
     pub scroll_speed: Option<crate::scroll_speed::ScrollSpeed>,
     pub invert_middle_drag: Option<bool>,
     pub animation_effects: Option<MotionChoice>,
+    pub high_contrast: Option<bool>,
     pub default_mode: Option<crate::Mode>,
     pub default_layout: Option<String>,
     pub combine_columns: Option<ColumnLayout>,
@@ -623,6 +624,7 @@ pub fn import_json(text: &str) -> (LanternPdfSettings, Vec<SectionError>) {
             scroll_speed: r.typed("scroll_speed"),
             invert_middle_drag: r.bool("invert_middle_drag"),
             animation_effects,
+            high_contrast: r.bool("high_contrast"),
             default_mode: r.typed("default_mode"),
             default_layout: r.string("default_layout"),
             combine_columns,
@@ -786,4 +788,16 @@ fn session_text(value: &Value) -> Option<String> {
         Session::from_json(&serde_json::json!({ "documents": documents, "active": active }))
     };
     serde_json::to_string(&session).ok()
+}
+
+#[test]
+fn high_contrast_is_unset_by_default_and_round_trips() {
+    assert_eq!(Layout::default().high_contrast, None);
+    let mut settings = LanternPdfSettings::default();
+    settings.layout.high_contrast = Some(true);
+    let text = serde_json::to_string(&settings).unwrap();
+    let back: LanternPdfSettings = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.layout.high_contrast, Some(true));
+    let off: LanternPdfSettings = serde_json::from_str(r#"{"layout":{"high_contrast":false}}"#).unwrap();
+    assert_eq!(off.layout.high_contrast, Some(false));
 }

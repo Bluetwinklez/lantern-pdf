@@ -365,6 +365,7 @@ impl LanternPdfApp {
             show_rulers: false,
             scroll_speed: scroll_speed::ScrollSpeed::default(),
             invert_middle_drag: false,
+            high_contrast: false,
             animation_effects: lantern::theme::MotionChoice::System,
             full_screen_escape_exits: true,
             full_screen_fill: true,
@@ -817,6 +818,9 @@ impl eframe::App for LanternPdfApp {
         #[cfg(target_arch = "wasm32")]
         let _ = frame;
         self.begin_ui();
+        if self.high_contrast {
+            crate::contrast::apply(ui.visuals_mut());
+        }
         // The native file panels the host's file service asked for, over this window.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(panels) = self.file_panels.as_mut() {
