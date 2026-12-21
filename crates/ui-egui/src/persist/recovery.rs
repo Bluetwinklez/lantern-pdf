@@ -612,9 +612,10 @@ mod idle_tests {
         }
     }
 
-    /// P44: a run that was killed leaves its instance lock behind (nothing runs the store's drop).
-    /// The next start opens the same folder anyway, still lists what the killed run saved, and the
-    /// saved copy reads back whole.
+    /// P44: a run that was killed leaves its instance lock file behind (nothing runs the store's
+    /// drop), but the OS let go of the lock itself when the process died. The next start opens the
+    /// same folder anyway, still lists what the killed run saved, the saved copy reads back whole,
+    /// and the stale lock file is cleared.
     #[test]
     fn a_killed_runs_leftover_lock_does_not_stop_the_next_start_from_recovering() {
         use lantern::platform::autosave::{RecoveryMeta, RecoveryStore};
@@ -624,12 +625,26 @@ mod idle_tests {
         let meta = RecoveryMeta { name: "killed.pdf".into(), original: None, extension: "pdf".into(), revision: 1, protected: false };
         let killed = RecoveryStore::open(&folder).unwrap();
         killed.write(1, &meta, b"%PDF-1.7\n").unwrap();
-        // A killed process never drops its store, so its lock file stays where it was.
-        std::mem::forget(killed);
+        let lock_files = || -> Vec<String> {
+            std::fs::read_dir(&folder)
+                .unwrap()
+                .flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.starts_with("instance-") && n.ends_with(".lock"))
+                .collect()
+        };
+        let lock = lock_files();
+        assert_eq!(lock.len(), 1, "the run marks itself alive with one instance lock");
+        // A killed process: the OS releases its file lock, but the lock file stays. Dropping the store
+        // releases the lock (and removes the file, which a kill would not), so put the file back
+        // unlocked. Forgetting the store instead would keep this process's handle, and so the lock, alive.
+        drop(killed);
+        std::fs::write(folder.join(&lock[0]), b"").unwrap();
         let next = RecoveryStore::open(&folder).expect("a leftover lock must not stop the folder from opening");
         let entries = next.leftovers();
         assert_eq!(entries.len(), 1, "the killed run's copy is offered");
         assert_eq!(crate::open_worker::read_recovery_copy(&entries[0].path).unwrap().as_slice(), b"%PDF-1.7\n");
+        assert!(!lock_files().contains(&lock[0]), "the killed run's stale lock file is cleared");
     }
 
     /// Check that an edit after autosave is not written before its deadline, is written at it
