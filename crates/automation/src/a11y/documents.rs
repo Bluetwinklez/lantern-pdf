@@ -49,6 +49,18 @@ impl Automation {
                 "pictures past what one export may hold or decode, or forms nested more than {MAX_FORM_DEPTH} deep, or past the first {MAX_FORM_VISITS} forms of a page (forms the page draws itself count too), were left out on the pages in truncated_pages: their text and images are missing from the export, although the viewer may still show them"
             )]);
         }
+        if export.cells_cut > 0 || export.cells_dropped > 0 {
+            let mut notes = Vec::new();
+            if export.cells_cut > 0 {
+                notes.push(format!("{} cell(s) were cut at the 32,767-character limit of a spreadsheet cell.", export.cells_cut));
+            }
+            if export.cells_dropped > 0 {
+                notes.push(format!("{} cell(s) past the last spreadsheet column (XFD) were left out.", export.cells_dropped));
+            }
+            let mut all = out["warnings"].as_array().cloned().unwrap_or_default();
+            all.extend(notes.into_iter().map(Value::from));
+            out["warnings"] = Value::Array(all);
+        }
         Ok(out)
     }
 

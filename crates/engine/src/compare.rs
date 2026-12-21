@@ -322,6 +322,10 @@ pub struct OfficeExport {
     /// couldn't bake in; their other content is kept. A picture no format can encode (a JPX image,
     /// say) is left out of every format without being listed.
     pub truncated_pages: Vec<usize>,
+    /// Spreadsheet export only: cells whose text was cut at the 32,767-unit cell limit.
+    pub cells_cut: usize,
+    /// Spreadsheet export only: non-empty cells left out for sitting past column XFD.
+    pub cells_dropped: usize,
 }
 
 /// Copy-on-write snapshot of the working content for a spreadsheet export job.
@@ -340,7 +344,8 @@ impl SpreadsheetSource {
             &mut lantern_pdf_cos::ImageBudget::new(&self.cos),
             true,
         );
-        OfficeExport { bytes: lantern_pdf_export::xlsx(&pages, per_page), truncated_pages }
+        let (bytes, notes) = lantern_pdf_export::xlsx_with_notes(&pages, per_page);
+        OfficeExport { bytes, truncated_pages, cells_cut: notes.cells_cut, cells_dropped: notes.cells_dropped }
     }
 }
 
@@ -507,6 +512,7 @@ impl crate::Document {
         let title = self.info.title.clone().unwrap_or_else(|| self.name.trim_end_matches(".pdf").to_string());
         // Word and HTML name the document's language (`/Lang`), so spelling is checked in it.
         let language = self.initial_view().language;
+        let mut notes = lantern_pdf_export::XlsxNotes::default();
         let bytes = match format {
             OfficeFormat::Docx => lantern_pdf_export::docx_with_language(&pages, &title, language.as_deref()),
             OfficeFormat::Pptx => lantern_pdf_export::pptx(&pages, &title),
@@ -520,8 +526,12 @@ impl crate::Document {
                 rtf.into_bytes()
             }
             OfficeFormat::Markdown => lantern_pdf_export::markdown(&pages).into_bytes(),
-            OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage => lantern_pdf_export::xlsx(&pages, format == OfficeFormat::XlsxPerPage),
+            OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage => {
+                let (bytes, xlsx_notes) = lantern_pdf_export::xlsx_with_notes(&pages, format == OfficeFormat::XlsxPerPage);
+                notes = xlsx_notes;
+                bytes
+            }
         };
-        OfficeExport { bytes, truncated_pages }
+        OfficeExport { bytes, truncated_pages, cells_cut: notes.cells_cut, cells_dropped: notes.cells_dropped }
     }
 }

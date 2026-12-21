@@ -24,10 +24,36 @@ const MAX_CELL_UNITS: usize = 32_767;
 /// Per-page mode uses the source page numbers as sheet names. In combined mode, a blank row
 /// separates adjacent tables. An empty result signals a worksheet limit or ZIP failure.
 pub fn xlsx(pages: &[Page], per_page: bool) -> Vec<u8> {
-    xlsx_package(pages, per_page).unwrap_or_default()
+    xlsx_with_notes(pages, per_page).0
 }
 
-fn xlsx_package(pages: &[Page], per_page: bool) -> Option<Vec<u8>> {
+/// What an export had to give up to stay inside the worksheet's limits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct XlsxNotes {
+    /// Cells whose text was cut at 32,767 UTF-16 units.
+    pub cells_cut: usize,
+    /// Non-empty cells left out because they sit past column XFD (16,384 columns).
+    pub cells_dropped: usize,
+}
+
+impl XlsxNotes {
+    /// True when nothing was cut or left out.
+    pub fn is_empty(&self) -> bool {
+        self.cells_cut == 0 && self.cells_dropped == 0
+    }
+}
+
+/// Like [`xlsx`], with what was cut or left out to fit the worksheet's limits (a normal sheet
+/// reports nothing). An empty workbook (a worksheet limit or ZIP failure) carries no notes.
+pub fn xlsx_with_notes(pages: &[Page], per_page: bool) -> (Vec<u8>, XlsxNotes) {
+    let mut notes = XlsxNotes::default();
+    match xlsx_package(pages, per_page, &mut notes) {
+        Some(bytes) => (bytes, notes),
+        None => (Vec::new(), XlsxNotes::default()),
+    }
+}
+
+fn xlsx_package(pages: &[Page], per_page: bool, notes: &mut XlsxNotes) -> Option<Vec<u8>> {
     let mut zip = ZipWriter::default();
     let compression = Compression::Deflated;
     let mut types = Writer::document();
@@ -53,7 +79,7 @@ fn xlsx_package(pages: &[Page], per_page: bool) -> Option<Vec<u8>> {
         let path = format!("worksheets/sheet{n}.xml");
         let entry = format!("xl/{path}");
         let pages = if per_page { pages.get(index).map(std::slice::from_ref).unwrap_or_default() } else { pages };
-        let xml = worksheet(pages)?;
+        let xml = worksheet(pages, notes)?;
         zip.add(&entry, xml.as_bytes(), compression).ok()?;
         workbook.tag("sheet").attr("name", n).attr("sheetId", n).attr("r:id", &id).empty();
         relationship(&mut rels, &id, "worksheet", &path);
@@ -69,7 +95,7 @@ fn relationship(xml: &mut Writer, id: &str, kind: &str, target: &str) {
     xml.tag("Relationship").attr("Id", id).attr("Type", format_args!("{OFFICE_RELS}/{kind}")).attr("Target", target).empty();
 }
 
-fn worksheet(pages: &[Page]) -> Option<String> {
+fn worksheet(pages: &[Page], notes: &mut XlsxNotes) -> Option<String> {
     let mut xml = Writer::document();
     xml.tag("worksheet").attr("xmlns", MAIN).open();
     xml.tag("sheetData").open();
@@ -88,22 +114,8 @@ fn worksheet(pages: &[Page]) -> Option<String> {
                 xml.tag("row").attr("r", row).open();
                 let mut column = 0;
                 for cell in cells {
-                    let span = cell.span;
-                    // Cells past column XFD are dropped, as Excel could not open them.
-                    if !cell.text.is_empty() && column < MAX_COLUMNS {
-                        let pos = address(column, row);
-                        if let Some(value) = number(&cell.text) {
-                            xml.tag("c").attr("r", &pos).open();
-                            xml.tag("v").text(value);
-                            xml.close();
-                        } else {
-                            inline_string(&mut xml, &pos, &cell.text);
-                        }
-                        if span > 1 && column + span <= MAX_COLUMNS {
-                            merges.push(format!("{pos}:{}", address(column + span - 1, row)));
-                        }
-                    }
-                    column += span;
+                    put_cell(&mut xml, notes, &mut merges, column, row, &cell.text, cell.span);
+                    column += cell.span;
                 }
                 xml.close();
             }
@@ -118,7 +130,7 @@ fn worksheet(pages: &[Page]) -> Option<String> {
                         return None;
                     }
                     xml.tag("row").attr("r", row).open();
-                    inline_string(&mut xml, &address(0, row), line);
+                    inline_string(&mut xml, notes, &address(0, row), line);
                     xml.close();
                 }
             }
@@ -135,7 +147,32 @@ fn worksheet(pages: &[Page]) -> Option<String> {
     Some(xml.finish())
 }
 
-fn inline_string(xml: &mut Writer, position: &str, text: &str) {
+/// Writes one cell of a table row at `column`; a cell past column XFD is dropped (and counted), as Excel could not open it.
+fn put_cell(xml: &mut Writer, notes: &mut XlsxNotes, merges: &mut Vec<String>, column: usize, row: usize, text: &str, span: usize) {
+    if text.is_empty() {
+        return;
+    }
+    if column >= MAX_COLUMNS {
+        notes.cells_dropped += 1;
+        return;
+    }
+    let pos = address(column, row);
+    if let Some(value) = number(text) {
+        xml.tag("c").attr("r", &pos).open();
+        xml.tag("v").text(value);
+        xml.close();
+    } else {
+        inline_string(xml, notes, &pos, text);
+    }
+    if span > 1 && column + span <= MAX_COLUMNS {
+        merges.push(format!("{pos}:{}", address(column + span - 1, row)));
+    }
+}
+
+fn inline_string(xml: &mut Writer, notes: &mut XlsxNotes, position: &str, text: &str) {
+    if truncate_cell(text).len() != text.len() {
+        notes.cells_cut += 1;
+    }
     xml.tag("c").attr("r", position).attr("t", "inlineStr").open();
     xml.tag("is").open();
     xml.tag("t").attr("xml:space", "preserve").text(&cell_text(text));
@@ -242,5 +279,44 @@ mod limits {
         assert_eq!(truncate_cell(&emoji).encode_utf16().count(), MAX_CELL_UNITS - 1);
         assert_eq!(truncate_cell("short"), "short");
         assert_eq!(address(MAX_COLUMNS - 1, 1), "XFD1");
+    }
+}
+
+#[cfg(test)]
+mod notes {
+    use super::*;
+
+    fn lines(text: &str) -> Page {
+        Page { width: 612.0, height: 792.0, blocks: vec![crate::layout::Block { text: text.into(), rect: [72.0, 700.0, 540.0, 720.0], size: 12.0, bold: false, italic: false, color: [0.0; 3], rotation: 0.0, space_around: [false; 2] }], ..Page::default() }
+    }
+
+    #[test]
+    fn a_cell_over_the_limit_is_reported_and_a_normal_sheet_is_not() {
+        let (bytes, notes) = xlsx_with_notes(&[lines(&"a".repeat(MAX_CELL_UNITS + 1))], false);
+        assert!(!bytes.is_empty(), "the export still succeeds");
+        assert_eq!(notes, XlsxNotes { cells_cut: 1, cells_dropped: 0 });
+        assert!(!notes.is_empty());
+
+        let (bytes, notes) = xlsx_with_notes(&[lines(&"a".repeat(MAX_CELL_UNITS))], false);
+        assert!(!bytes.is_empty());
+        assert!(notes.is_empty(), "a cell that just fits is not a warning");
+        let (_, notes) = xlsx_with_notes(&[lines("Quarterly totals")], false);
+        assert!(notes.is_empty());
+        assert_eq!(xlsx(&[lines("Quarterly totals")], false), xlsx_with_notes(&[lines("Quarterly totals")], false).0);
+    }
+
+    #[test]
+    fn cells_past_column_xfd_are_counted_and_not_written() {
+        let mut xml = Writer::document();
+        let mut notes = XlsxNotes::default();
+        let mut merges = Vec::new();
+        put_cell(&mut xml, &mut notes, &mut merges, MAX_COLUMNS - 1, 1, "last", 1);
+        assert!(notes.is_empty(), "column XFD itself is allowed");
+        put_cell(&mut xml, &mut notes, &mut merges, MAX_COLUMNS, 1, "past", 1);
+        put_cell(&mut xml, &mut notes, &mut merges, MAX_COLUMNS + 5, 1, "far past", 1);
+        put_cell(&mut xml, &mut notes, &mut merges, MAX_COLUMNS + 6, 1, "", 1);
+        assert_eq!(notes, XlsxNotes { cells_cut: 0, cells_dropped: 2 }, "empty cells past XFD are not content");
+        let text = xml.finish();
+        assert!(text.contains("XFD1") && text.contains("last") && !text.contains("past"), "{text}");
     }
 }

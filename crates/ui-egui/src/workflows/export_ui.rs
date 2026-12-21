@@ -208,6 +208,29 @@ struct ExportTask<'a> {
     lang: crate::i18n::Lang,
 }
 
+/// The sentences that say what a spreadsheet export had to give up to fit a worksheet: cells cut at
+/// the 32,767-character cell limit, and cells left out past the last column (XFD). Empty when nothing was.
+fn spreadsheet_limit_notes(lang: crate::i18n::Lang, cut: usize, dropped: usize) -> Vec<String> {
+    let mut notes = Vec::new();
+    if cut > 0 {
+        notes.push(crate::i18n::trn(
+            lang,
+            cut as u64,
+            "{n} cell was cut at the 32,767-character limit of a spreadsheet cell.",
+            "{n} cells were cut at the 32,767-character limit of a spreadsheet cell.",
+        ));
+    }
+    if dropped > 0 {
+        notes.push(crate::i18n::trn(
+            lang,
+            dropped as u64,
+            "{n} cell past the last spreadsheet column (XFD) was left out.",
+            "{n} cells past the last spreadsheet column (XFD) were left out.",
+        ));
+    }
+    notes
+}
+
 fn run(task: ExportTask<'_>, mut sink: impl FnMut(&str, Vec<u8>) -> Result<(), String>) -> String {
     let ExportTask { src, kind, dpi, format, min_side, pages, stem, status, lang } = task;
     // Runs on a worker thread: messages are drawn in the UI's language.
@@ -350,8 +373,18 @@ impl LanternPdfApp {
             };
             let shown = path.display().to_string();
             match host.files().write(&path, &export.bytes, WriteIntent::SaveAs) {
-                Ok(_) if export.truncated_pages.is_empty() => crate::i18n::fmt(tl!("Exported to {path}"), &[("path", &shown)]),
-                Ok(_) => crate::i18n::fmt(tl!("Exported to {path}. Some pages could only be read in part."), &[("path", &shown)]),
+                Ok(_) => {
+                    let mut text = if export.truncated_pages.is_empty() {
+                        crate::i18n::fmt(tl!("Exported to {path}"), &[("path", &shown)])
+                    } else {
+                        crate::i18n::fmt(tl!("Exported to {path}. Some pages could only be read in part."), &[("path", &shown)])
+                    };
+                    for note in spreadsheet_limit_notes(lang, export.cells_cut, export.cells_dropped) {
+                        text.push(' ');
+                        text.push_str(&note);
+                    }
+                    text
+                }
                 Err(e) => crate::i18n::fmt(tl!("Couldn't write {name}: {e}"), &[("name", &shown), ("e", &e.to_string())]),
             }
         });
@@ -387,4 +420,22 @@ struct ExportTask_ {
     min_side: u32,
     pages: Vec<usize>,
     stem: String,
+}
+
+#[cfg(test)]
+mod limit_note_tests {
+    use super::spreadsheet_limit_notes;
+
+    /// B3-PDF-03: a spreadsheet that kept everything says nothing; one that cut cells or dropped columns says how many.
+    #[test]
+    fn spreadsheet_limits_are_reported_with_counts() {
+        let lang = crate::i18n::current();
+        assert!(spreadsheet_limit_notes(lang, 0, 0).is_empty());
+        let one = spreadsheet_limit_notes(lang, 1, 0);
+        assert_eq!(one.len(), 1);
+        assert!(one[0].contains('1') && one[0].contains("32,767"), "{one:?}");
+        let both = spreadsheet_limit_notes(lang, 2, 3);
+        assert_eq!(both.len(), 2);
+        assert!(both[0].contains('2') && both[1].contains('3') && both[1].contains("XFD"), "{both:?}");
+    }
 }
