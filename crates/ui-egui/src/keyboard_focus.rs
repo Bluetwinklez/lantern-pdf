@@ -29,6 +29,8 @@ impl Region {
 pub(crate) struct PaneFocus {
     visible: Vec<(Region, Response, Painter, Stroke)>,
     last: Option<Region>,
+    /// F6 presses taken from the frame's raw input before the runtime's key stage sees them: `true` is forward.
+    pending: Vec<bool>,
 }
 
 impl PaneFocus {
@@ -63,23 +65,57 @@ impl PaneFocus {
     }
 }
 
-pub(crate) fn cycle(app: &mut LanternPdfApp, ctx: &Context) {
-    if app.modal_open() || app.palette_open || app.close_guard.is_some() || app.prompts.full_screen.is_some() {
+fn blocked(app: &LanternPdfApp) -> bool {
+    app.modal_open() || app.palette_open || app.close_guard.is_some() || app.prompts.full_screen.is_some()
+}
+
+fn is_pane_key(event: &egui::Event) -> Option<bool> {
+    if let egui::Event::Key { key: Key::F6, pressed: true, modifiers, .. } = event
+        && (*modifiers == Modifiers::NONE || *modifiers == Modifiers::SHIFT)
+    {
+        return Some(!modifiers.shift);
+    }
+    None
+}
+
+/// Takes F6 and Shift+F6 out of the frame's raw input (`raw_input_hook`, before egui begins the pass). The runtime's
+/// key stage binds F6 to its own pane move, which only knows the shell's slots and would consume the press before
+/// [`cycle`] could read it; the app's regions (the dock panels, the view rail, each canvas) are the F6 stops here.
+/// While a dialog, the palette or a prompt is up the press stays in the input: the runtime keeps focus in the trap.
+pub(crate) fn take_pane_keys(app: &mut LanternPdfApp, raw: &mut egui::RawInput) {
+    if blocked(app) {
         return;
     }
-    let direction = ctx.input_mut(|input| {
-        let mut forward = None;
-        input.events.retain(|event| {
-            if let egui::Event::Key { key: Key::F6, pressed: true, modifiers, .. } = event
-                && (*modifiers == Modifiers::NONE || *modifiers == Modifiers::SHIFT)
-            {
-                forward = Some(!modifiers.shift);
-                return false;
-            }
-            true
-        });
-        forward
+    let pending = &mut app.panes.keyboard.pending;
+    raw.events.retain(|event| match is_pane_key(event) {
+        Some(forward) => {
+            pending.push(forward);
+            false
+        }
+        None => true,
     });
+}
+
+pub(crate) fn cycle(app: &mut LanternPdfApp, ctx: &Context) {
+    let taken = std::mem::take(&mut app.panes.keyboard.pending);
+    if blocked(app) {
+        return;
+    }
+    // Without the raw input hook (a host that skips it) the press is still in this pass's input.
+    let mut direction = taken.first().copied();
+    if direction.is_none() {
+        direction = ctx.input_mut(|input| {
+            let mut forward = None;
+            input.events.retain(|event| match is_pane_key(event) {
+                Some(found) => {
+                    forward = Some(found);
+                    false
+                }
+                None => true,
+            });
+            forward
+        });
+    }
     let Some(forward) = direction else { return };
     let presenting = app.full_screen_document();
     let keyboard = &mut app.panes.keyboard;
