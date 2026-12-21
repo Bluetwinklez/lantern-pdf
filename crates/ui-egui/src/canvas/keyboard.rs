@@ -158,6 +158,13 @@ pub(super) fn input(ui: &Ui, response: &Response, view: &mut DocView, doc: &Docu
     None
 }
 
+/// The annotation the arrow keys picked, as (page, `/Annots` position), while the document is unchanged since.
+pub(super) fn target(view: &DocView, doc: &Document) -> Option<(usize, usize)> {
+    let cursor = &view.session.keyboard;
+    let target = cursor.target.filter(|_| cursor.generation == Some(doc.edit_generation()))?;
+    Some((target.page, target.index))
+}
+
 pub(super) fn paint(ui: &Ui, viewport: Rect, response: &Response, view: &DocView, doc: &Document) {
     let cursor = &view.session.keyboard;
     if !response.has_focus() || cursor.generation != Some(doc.edit_generation()) {

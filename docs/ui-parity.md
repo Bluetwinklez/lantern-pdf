@@ -70,6 +70,7 @@ No dump of Acrobat's menu tree has been diffed against the registry yet (gap 24)
 | Keyboard shortcuts reference | yes | yes | shipped |
 | Full keyboard operation of the app | yes | no | planned (`a11y.keyboard-only`, P0) |
 | Keyboard focus across panes | yes | yes | F6 and Shift+F6 cycle visible panes. In the page canvas with Select active, arrow keys step through annotations, Enter activates the focused annotation, and Tab and Shift+Tab enter and traverse fillable form widgets. |
+| Screen reader access to page content | yes | partial | While the page canvas has keyboard focus (F6), its AccessKit node lists each visible page with its text lines, links, form fields and comments, named and placed on screen; the annotation picked with the arrow keys is the active descendant. No reading order from tags yet. |
 | Shift-⌘-G finds previous | yes | yes (#810 fixed) | shipped |
 
 ## Dialogs and preferences

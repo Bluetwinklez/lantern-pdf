@@ -31,6 +31,7 @@ use lantern_pdf_render::{DestView, DocInfo, LayerOp, LinkTarget, PageText, Rende
 
 use crate::{LanternPdfApp, QuickTool, RightPanel, comments};
 
+mod accessibility;
 mod area;
 pub(crate) mod bars;
 mod cache;
@@ -2035,6 +2036,7 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     if keyboard_enabled {
         keyboard::paint(ui, rect, &pane_focus, view, doc);
     }
+    accessibility::report(&pane_focus, view, doc, out.visible.clone());
     let (clicked_link, javascript_link) = body_out.link.take().or(keyboard_link).map_or((None, None), |(target, js)| (Some(target), js));
     // In full screen a secondary click turns the page, so the page menu must not open on it.
     let menu_for = view.session.menu_for.as_ref().map(|(_, owner)| *owner);
