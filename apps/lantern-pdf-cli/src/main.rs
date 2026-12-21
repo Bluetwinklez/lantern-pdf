@@ -79,11 +79,11 @@ lantern-pdf-cli info   <file.pdf> [--password PW]            document summary as
 lantern-pdf-cli render <file.pdf> --page N [--dpi 96] --out x.png   (.png, .jpg, .tif or .pam)
 lantern-pdf-cli text   <file.pdf> [--page N]                  extracted text (pages separated by form feeds)
 lantern-pdf-cli edit   <in.pdf> --out out.pdf [--rotate 1,3:90] [--delete 2,4] [--move 5:1]
-                      [--insert-blank 1] [--title T] [--author A] [--full]
+                      [--insert-blank 1] [--title T] [--author A] [--full] [--password PW]
                       (options run in order; page numbers refer to the document after the earlier options)
-lantern-pdf-cli combine <a.pdf> <b.pdf> … --out combined.pdf
-lantern-pdf-cli extract <in.pdf> --pages 1,3,5-8 --out out.pdf    (pages and ranges, in the order given)
-lantern-pdf-cli split   <in.pdf> (--every N | --before 3,7) [--out-dir DIR]
+lantern-pdf-cli combine <a.pdf> <b.pdf> … --out combined.pdf [--password PW]
+lantern-pdf-cli extract <in.pdf> --pages 1,3,5-8 --out out.pdf [--password PW]   (pages and ranges, in the order given)
+lantern-pdf-cli split   <in.pdf> (--every N | --before 3,7) [--out-dir DIR] [--password PW]
 lantern-pdf-cli check  <files or dirs…> [--timeout 20] [--dpi 36] [--json out.json]
 lantern-pdf-cli audit  <file.pdf> [--password PW]            find faux redactions (fails when found)
 lantern-pdf-cli batch <files or dirs...> --steps convert,ocr,optimize --out-dir DIR
@@ -101,7 +101,7 @@ lantern-pdf-cli run    --script steps.json [--root DIR | --unrestricted] [--repo
     "\
 lantern-pdf-cli ui     --control PORT (--control-token-file FILE | --control-token TOKEN) <method> [key=value …] [--out shot.png]
                                                            drive a running app started with --control PORT
-help and feedback: https://github.com/Bluetwinklez/lantern/issues"
+help and feedback: https://github.com/Bluetwinklez/lantern-pdf/issues"
 );
 
 fn main() -> ExitCode {

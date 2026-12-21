@@ -143,7 +143,8 @@ fn absolute(path: &Path) -> Result<PathBuf> {
         tail.push(ancestor.file_name().ok_or_else(|| failed("invalid batch path"))?);
         ancestor = ancestor.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     }
-    let mut path = ancestor.canonicalize().map_err(failed)?;
+    // Without Windows' `\\?\` prefix: these paths are printed in the JSON report.
+    let mut path = crate::file_access::plain(ancestor.canonicalize().map_err(failed)?);
     path.extend(tail.iter().rev());
     crate::lexical(&path).ok_or_else(|| failed("invalid batch path"))
 }

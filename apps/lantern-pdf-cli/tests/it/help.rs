@@ -76,3 +76,23 @@ fn unknown_command_names_it_and_points_to_help() {
     assert!(stderr.contains("unknown command 'frobnicate'"), "{stderr}");
     assert!(stderr.contains("lantern-pdf-cli --help"), "{stderr}");
 }
+
+/// The issue link in `--help` is the one `--version` prints, and `--password` is documented for
+/// every command that opens a file that may be encrypted.
+#[test]
+fn usage_has_one_issue_url_and_documents_password_everywhere() {
+    let help = text(&run(&["--help"]).stdout);
+    let version = text(&run(&["--version"]).stdout);
+    assert!(help.contains("https://github.com/Bluetwinklez/lantern-pdf/issues"), "{help}");
+    assert!(version.contains("https://github.com/Bluetwinklez/lantern-pdf/issues"), "{version}");
+    assert!(!help.contains("Bluetwinklez/lantern/issues"), "{help}");
+    for command in ["edit", "combine", "extract", "split"] {
+        let block: String = help
+            .lines()
+            .skip_while(|l| !l.starts_with(&format!("lantern-pdf-cli {command}")))
+            .take(3)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(block.contains("--password PW"), "{command}: {block}");
+    }
+}

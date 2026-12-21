@@ -117,7 +117,7 @@ impl AutomationRoots {
 }
 
 /// `path` without Windows' `\\?\` prefix (which `canonicalize` adds), for people to read.
-fn plain(path: PathBuf) -> PathBuf {
+pub(crate) fn plain(path: PathBuf) -> PathBuf {
     if !cfg!(windows) {
         return path;
     }
@@ -270,6 +270,16 @@ mod tests {
 
     fn s(p: PathBuf) -> String {
         p.to_string_lossy().into_owned()
+    }
+
+    /// Paths shown to people carry no `\\?\` prefix on Windows, and a plain path is left alone.
+    #[test]
+    fn plain_drops_the_verbatim_prefix_on_windows_only() {
+        assert_eq!(plain(PathBuf::from("rel/a.pdf")), PathBuf::from("rel/a.pdf"));
+        if cfg!(windows) {
+            assert_eq!(plain(PathBuf::from(r"\\?\C:\work\a.pdf")), PathBuf::from(r"C:\work\a.pdf"));
+            assert_eq!(plain(PathBuf::from(r"\\?\UNC\host\share\a.pdf")), PathBuf::from(r"\\host\share\a.pdf"));
+        }
     }
 
     #[test]

@@ -313,7 +313,17 @@ pub(crate) fn combine(args: &[String]) -> Result<(), CliError> {
         return Err("combine: give at least two input files".into());
     }
     let sources = inputs.iter().map(|p| Ok((file_stem(p), read(p)?))).collect::<Result<Vec<_>, String>>()?;
-    let bytes = lantern_pdf_engine::Session::new().combine(&sources).map_err(|e| e.to_string())?;
+    let session = lantern_pdf_engine::Session::new();
+    let bytes = match flag(args, "--password") {
+        // One password, tried on every input (an input it does not belong to is opened without it).
+        Some(password) => {
+            let sources: Vec<_> = sources.into_iter().map(|(name, bytes)| (name, bytes, None)).collect();
+            let passwords = vec![Some(password); sources.len()];
+            session.combine_unlocked(&sources, &passwords)
+        }
+        None => session.combine(&sources),
+    }
+    .map_err(|e| e.to_string())?;
     write_pdf(Path::new(out), &bytes)
 }
 

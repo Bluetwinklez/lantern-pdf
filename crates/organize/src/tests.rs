@@ -5073,3 +5073,15 @@ fn page_form_keeps_explicit_zero_area_for_caller_validation() {
         }
     }
 }
+
+/// A standard key is matched whatever its case: `title` sets the Title, not a custom property.
+#[test]
+fn set_info_matches_standard_keys_case_insensitively() {
+    let mut doc = open(fixture());
+    set_info(&mut doc, "title", "Lower").unwrap();
+    set_info(&mut doc, "AUTHOR", "Upper").unwrap();
+    let doc = save_and_reopen(&doc);
+    assert_eq!(info(&doc, "Title").as_deref(), Some("Lower"));
+    assert_eq!(info(&doc, "Author").as_deref(), Some("Upper"));
+    assert!(custom_info(&doc).is_empty(), "no custom property was made: {:?}", custom_info(&doc));
+}

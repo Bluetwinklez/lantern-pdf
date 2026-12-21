@@ -697,6 +697,8 @@ pub fn has_info(doc: &Document, key: &str) -> bool {
 /// changed (or removed) to match, and a custom property is kept there as `pdfx:<key>` as Acrobat
 /// keeps it (see `xmp`).
 pub fn set_info(doc: &mut Document, key: &str, value: &str) -> Result<(), OrganizeError> {
+    // `title` means the Title entry, not a custom property that shadows it.
+    let key = STANDARD_INFO_KEYS.iter().find(|k| k.eq_ignore_ascii_case(key)).copied().unwrap_or(key);
     if !STANDARD_INFO_KEYS.contains(&key) {
         check_custom_key(key)?;
     }
