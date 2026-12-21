@@ -335,6 +335,11 @@ impl LanternPdfApp {
         false
     }
 
+    /// Whether the document of `t` still exists, unedited since the pick was made, in whichever tab is in front.
+    pub(crate) fn pick_target_unedited(&self, t: PickTarget) -> bool {
+        self.session.get(t.doc).map(|d| d.edit_generation()) == t.generation
+    }
+
     fn still_file_target(&self, target: Option<PickTarget>) -> bool {
         let Some(t) = target else { return true };
         let active = self.active_ids().map(|(_, id)| id);

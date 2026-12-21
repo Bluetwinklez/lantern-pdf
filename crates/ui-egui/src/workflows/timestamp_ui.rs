@@ -135,23 +135,34 @@ mod desktop {
                 self.notify_tr("Timestamp settings changed. Run Timestamp document again.");
                 return;
             }
-            if !self.still_pick_target(Some(target)) || !self.commit_form_typing(ctx) || !self.still_pick_target(Some(target)) {
+            // Another tab may be in front by now: the result still belongs to its document, as
+            // long as that document has not been edited since the request.
+            if !self.pick_target_unedited(target) {
+                self.notify_tr("The document changed while the timestamp was being requested, so nothing was changed.");
                 return;
             }
-            let result = bytes.map_err(|e| e.to_string()).and_then(|bytes| {
-                self.host.files().write(&path, &bytes, WriteIntent::SaveAs).map_err(|e| e.to_string())?;
-                self.watch.known_now(doc, &path);
-                self.session.mark_signed(doc, bytes, Some(path.to_string_lossy().into_owned())).map_err(|e| e.to_string())
-            });
-            match result {
-                Ok(()) => {
-                    if let Some(view) = self.views.iter_mut().find(|v| v.id == doc) {
-                        view.invalidate_content();
-                    }
-                    self.set_right(Some(crate::RightPanel::Signatures));
-                    self.notify_tr("Saved the timestamped PDF.");
+            // The normal save-as path: write, tell the file watch it was our own write, adopt the
+            // signed bytes as the document's file, then drop its recovery copy and refresh its views.
+            let bytes = match bytes {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    self.notify_fmt("Could not timestamp the PDF: {e}", &[("e", &e.to_string())]);
+                    return;
                 }
-                Err(e) => self.notify_fmt("Could not timestamp the PDF: {e}", &[("e", &e)]),
+            };
+            if let Err(e) = self.host.files().write(&path, &bytes, WriteIntent::SaveAs) {
+                self.notify_fmt("Could not timestamp the PDF: {e}", &[("e", &e.to_string())]);
+                return;
+            }
+            self.save_flow.written(&mut self.watch, doc, &path);
+            let adopted = self.session.mark_signed(doc, bytes, Some(path.to_string_lossy().into_owned()));
+            // On failure it tells the user itself.
+            if self.finish_save_result(ctx, doc, adopted) {
+                if let Some(view) = self.views.iter_mut().find(|v| v.id == doc) {
+                    view.invalidate_content();
+                }
+                self.set_right(Some(crate::RightPanel::Signatures));
+                self.notify_tr("Saved the timestamped PDF.");
             }
         }
     }

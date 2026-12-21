@@ -157,7 +157,36 @@ pub fn default_dictionary_dir() -> Option<PathBuf> {
     }
 }
 
+/// The longest the UI thread waits for a background recovery write that holds the serial lock.
+#[cfg(not(target_arch = "wasm32"))]
+const RECOVERY_LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Takes `serial` with `try_lock`, retrying for at most `limit`; `None` when a writer still holds it.
+/// A poisoned lock (a writer panicked) guards nothing, so it is taken as it is.
+#[cfg(not(target_arch = "wasm32"))]
+fn lock_within(serial: &Mutex<()>, limit: std::time::Duration) -> Option<std::sync::MutexGuard<'_, ()>> {
+    let start = std::time::Instant::now();
+    loop {
+        match serial.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if start.elapsed() >= limit {
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+    }
+}
+
 impl LanternPdfApp {
+    /// True while a recovery copy is being prepared or published; quitting waits for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn recovery_write_pending(&self) -> bool {
+        !self.recovery_writes.is_empty()
+    }
+
     /// Write snapshots of every document with unsaved changes now (a frame panicked, or a
     /// snapshot must replace an older one).
     pub fn autosave_now(&mut self) {
@@ -165,8 +194,14 @@ impl LanternPdfApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             // The frame-panic and redaction paths need the copy on disk before returning.
+            // A background write may hold the lock (it is writing a copy): wait for it only a
+            // moment, never indefinitely on the UI thread. When it does not let go in time the
+            // timer keeps the documents due, so the next tick writes the copies instead.
             let serial = self.recovery_serial.clone();
-            let _write = serial.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(_write) = lock_within(&serial, RECOVERY_LOCK_WAIT) else {
+                log::warn!("a recovery write is still running; the recovery copies are written at the next autosave");
+                return;
+            };
             let _cancelled = self.recovery_jobs.reprioritize(|_, _| None);
             for (id, _) in self.recovery_writes.drain() {
                 self.autosave.forget(id);
@@ -723,6 +758,42 @@ mod idle_tests {
         assert!(!write.discard_here());
         assert!(!write.discard_here());
         assert!(write.discarded_during_write());
+    }
+
+    /// B3-PDF-01: a pending recovery write holds the quit until it is done, like an export.
+    #[test]
+    fn quit_waits_for_a_pending_recovery_write() {
+        let dir = TestDir::new();
+        let folder = dir.path().join("recovery");
+        let (mut app, _, jobs) = app_in(Some(&folder));
+        let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
+        app.session.open_new("Untitled.pdf", bytes).unwrap();
+        let ctx = egui::Context::default();
+        let base = web_time::Instant::now();
+        frame(&mut app, &ctx, base);
+        frame(&mut app, &ctx, base + Duration::from_secs(60));
+        assert!(app.recovery_write_pending(), "the frame queued a recovery write");
+        assert!(!app.request_quit(&ctx), "the quit waits for the recovery write");
+        assert!(app.quit_after_save);
+        jobs.run_all();
+        frame(&mut app, &ctx, base + Duration::from_secs(60));
+        jobs.run_all();
+        frame(&mut app, &ctx, base + Duration::from_secs(60));
+        assert!(!app.recovery_write_pending(), "the write finished");
+        app.quit_after_save = false;
+        assert!(!app.request_quit(&ctx), "the unsaved document is asked about now");
+        assert!(!app.quit_after_save, "the quit no longer waits for a writer");
+    }
+
+    /// B3-PDF-01: the UI thread's wait for the recovery lock is bounded.
+    #[test]
+    fn the_recovery_lock_wait_is_bounded() {
+        let serial = std::sync::Mutex::new(());
+        assert!(lock_within(&serial, Duration::from_millis(10)).is_some());
+        let held = serial.lock().unwrap();
+        assert!(lock_within(&serial, Duration::from_millis(20)).is_none(), "a held lock is given up on, not waited for");
+        drop(held);
+        assert!(lock_within(&serial, Duration::ZERO).is_some());
     }
 
     #[test]

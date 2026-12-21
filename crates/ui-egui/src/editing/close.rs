@@ -214,13 +214,14 @@ impl LanternPdfApp {
     }
 
     /// True while any background writer still owns output: a save, a spreadsheet or image
-    /// export, or a timestamp request whose result is still to be written.
+    /// export, a timestamp request whose result is still to be written, or a recovery copy still being prepared or published.
     #[cfg(not(target_arch = "wasm32"))]
     fn background_writer_busy(&self) -> bool {
         quit_waits_for(
             self.pending_save.as_ref().is_some_and(|save| save.writing()),
             self.export_status.is_some(),
             self.timestamp_pending.is_some(),
+            self.recovery_write_pending(),
         )
     }
 
@@ -421,8 +422,8 @@ impl LanternPdfApp {
 
 /// The one quit guard's rule: quitting waits while any of these writers is still running.
 #[cfg(not(target_arch = "wasm32"))]
-fn quit_waits_for(saving: bool, exporting: bool, timestamping: bool) -> bool {
-    saving || exporting || timestamping
+fn quit_waits_for(saving: bool, exporting: bool, timestamping: bool, recovering: bool) -> bool {
+    saving || exporting || timestamping || recovering
 }
 
 #[cfg(test)]
@@ -562,10 +563,11 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn quit_waits_for_a_pending_export() {
-        assert!(super::quit_waits_for(false, true, false));
-        assert!(super::quit_waits_for(false, false, true));
-        assert!(super::quit_waits_for(true, false, false));
-        assert!(!super::quit_waits_for(false, false, false));
+        assert!(super::quit_waits_for(false, true, false, false));
+        assert!(super::quit_waits_for(false, false, true, false));
+        assert!(super::quit_waits_for(true, false, false, false));
+        assert!(super::quit_waits_for(false, false, false, true));
+        assert!(!super::quit_waits_for(false, false, false, false));
 
         let host = Host::builder(APP_INFO).jobs(Arc::new(ManualJobs::new())).files(Arc::new(ScriptedFiles::new())).build();
         let mut app = app(host);

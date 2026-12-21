@@ -757,7 +757,7 @@ impl LanternPdfApp {
         self.finish_save_result(ctx, id, result)
     }
 
-    fn finish_save_result(&mut self, ctx: &egui::Context, id: DocId, result: Result<(), lantern_pdf_engine::EditError>) -> bool {
+    pub(crate) fn finish_save_result(&mut self, ctx: &egui::Context, id: DocId, result: Result<(), lantern_pdf_engine::EditError>) -> bool {
         match result {
             Ok(()) => {
                 self.forget_recovery(id);
