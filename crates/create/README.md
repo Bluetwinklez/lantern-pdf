@@ -18,10 +18,10 @@ Layer L4. Create a PDF (Acrobat's Create a PDF tool), execution plan M10.2:
   resolution (1–1200 dpi), without resampling or recompressing image pixels. Use 72 dpi
   for one point per pixel, or `ImageResolution::Embedded` for the same behavior as
   `from_images`. The largest page side is still capped at 14,400 points;
-- `from_text(text, …)`: plain text set in Helvetica, wrapped and paginated. Text Helvetica
-  can't draw is set in the bundled Inter face instead (Latin, Greek and Cyrillic letters), with
-  the same page, margins, wrapping and form feeds; text Inter can't draw either is refused,
-  naming the line and the character, never set as `?`.
+- `from_text(text, …)`: plain text set in Helvetica, Inter, or bundled fallback faces, with
+  CJK faces tried first after Inter. Complex and right-to-left text uses OpenType shaping.
+  The result keeps the same margins, wrapping, pagination and form feeds. An unavailable glyph
+  produces an error naming the line and character.
 - `from_text_escaped(text, …)`: the same for reports Lantern PDF generates from documents
   (comment summaries, compare reports): text Inter draws is set in it; otherwise the characters
   Helvetica can't draw are written as `[U+XXXX]` and the first line says so (`ESCAPED_NOTE`).

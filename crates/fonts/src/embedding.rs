@@ -95,14 +95,25 @@ fn any_name_record(font: &FontRef, ids: &[skrifa::string::StringId], found: impl
 
 /// Validate before allocating any PDF objects, so an invalid font cannot partly mutate a doc.
 pub fn validate(bytes: &[u8]) -> Result<(), String> {
+    validate_program(bytes, false)
+}
+
+/// Validate a source for default-instance outlines. Variable programs can supply outlines even
+/// when the full program cannot be embedded in a PDF font.
+pub fn validate_outline_source(bytes: &[u8]) -> Result<(), String> {
+    validate_program(bytes, true)
+}
+
+fn validate_program(bytes: &[u8], allow_variable: bool) -> Result<(), String> {
     if bytes.len() > 16 << 20 {
         return Err("the selected font exceeds 16 MiB".into());
     }
     let font = FontRef::new(bytes).map_err(|_| "select a standalone TrueType/OpenType font (not a font collection)")?;
-    if font.fvar().is_ok() {
+    if !allow_variable && font.fvar().is_ok() {
         return Err("select a static instance of this variable font before embedding".into());
     }
-    if (font.glyf().is_err() && font.cff().is_err()) || font.head().is_err() || font.hhea().is_err() || font.hmtx().is_err() {
+    let has_outlines = font.glyf().is_ok() || font.cff().is_ok();
+    if !has_outlines || font.head().is_err() || font.hhea().is_err() || font.hmtx().is_err() {
         return Err("the selected font has no usable TrueType/CFF outlines and metrics".into());
     }
     if font.os2().is_ok_and(|t| t.fs_type() & (0x0002 | 0x0004 | 0x0200) != 0) {

@@ -53,15 +53,37 @@ fn positions_thai_marks(face: &FontRef) -> bool {
 }
 
 pub fn shape(bytes: &[u8], text: &str) -> Result<ShapedRun, String> {
-    shape_inner(bytes, text, false)
+    shape_inner(bytes, text, false, None)
 }
 
 /// Only used after the PDF adapter has verified legacy Thai PUA glyph mappings.
 pub(crate) fn shape_legacy_thai(bytes: &[u8], text: &str) -> Result<ShapedRun, String> {
-    shape_inner(bytes, text, true)
+    shape_inner(bytes, text, true, None)
 }
 
-fn shape_inner(bytes: &[u8], text: &str, legacy_thai: bool) -> Result<ShapedRun, String> {
+/// Byte ranges in visual order, with the direction of each run. Resolve direction before
+/// splitting on font boundaries, so neutrals and numbers use the surrounding text.
+pub fn visual_runs(text: &str) -> Vec<(std::ops::Range<usize>, bool)> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let base = if unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl { Level::rtl() } else { Level::ltr() };
+    let bidi = ParagraphBidiInfo::new(text, Some(base));
+    let (levels, runs) = bidi.visual_runs(0..text.len());
+    runs.into_iter()
+        .map(|run| {
+            let rtl = levels.get(run.start).is_some_and(Level::is_rtl);
+            (run, rtl)
+        })
+        .collect()
+}
+
+/// Shape a font span within a directional run resolved by [`visual_runs`].
+pub fn shape_directional(bytes: &[u8], text: &str, rtl: bool) -> Result<ShapedRun, String> {
+    shape_inner(bytes, text, false, Some(rtl))
+}
+
+fn shape_inner(bytes: &[u8], text: &str, legacy_thai: bool, rtl: Option<bool>) -> Result<ShapedRun, String> {
     if text.len() > 262_144 || text.contains(['\n', '\r']) {
         return Err("shape one bounded text row at a time".into());
     }
@@ -82,14 +104,11 @@ fn shape_inner(bytes: &[u8], text: &str, legacy_thai: bool) -> Result<ShapedRun,
     let data = ShaperData::new(&face);
     let shaper = data.shaper(&face).build();
     let em = f64::from(shaper.units_per_em().max(1));
-    let base = if unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl { Level::rtl() } else { Level::ltr() };
-    let bidi = ParagraphBidiInfo::new(text, Some(base));
-    let (levels, runs) = bidi.visual_runs(0..text.len());
+    let runs = rtl.map_or_else(|| visual_runs(text), |rtl| vec![(0..text.len(), rtl)]);
     let mut glyphs = Vec::new();
     let mut x = 0.0;
-    for run in runs {
+    for (run, rtl) in runs {
         let Some(input) = text.get(run.clone()) else { continue };
-        let rtl = levels.get(run.start).is_some_and(Level::is_rtl);
         let mut buffer = UnicodeBuffer::new();
         buffer.push_str(input);
         buffer.set_cluster_level(BufferClusterLevel::MonotoneGraphemes);

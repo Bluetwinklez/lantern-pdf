@@ -1,8 +1,7 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
-//! The font a text document is set in: standard Helvetica, or, for text Helvetica can't draw, the
-//! bundled Inter face (`lantern_pdf_fonts::document_latin_fonts`), which every build has and which
-//! carries the Latin, Greek and Cyrillic letters WinAnsiEncoding lacks. Text Helvetica draws is
-//! set in Helvetica exactly as before.
+//! Font selection and PDF text operands for documents made from plain text.
+
+pub(crate) mod fallback;
 
 use lantern_pdf_cos::{Dict, Document, ObjRef, Object};
 use lantern_pdf_fonts::pdf::Metrics;
@@ -11,12 +10,12 @@ use lantern_pdf_fonts::{helvetica_width, literal, win_ansi};
 use crate::CreateError;
 
 /// The bundled face, Regular.
-fn face() -> Option<&'static lantern_pdf_fonts::EmbeddedFace> {
+pub(crate) fn face() -> Option<&'static lantern_pdf_fonts::EmbeddedFace> {
     lantern_pdf_fonts::document_latin_fonts(false).into_iter().next()
 }
 
 /// Line breaks, tabs and form feeds lay the text out; they are not drawn.
-fn layout(c: char) -> bool {
+pub(crate) fn layout(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\t' | '\u{c}')
 }
 
@@ -26,26 +25,16 @@ pub(crate) fn drawn_as(c: char) -> char {
     if c == '\u{ad}' { '-' } else { c }
 }
 
-/// The line (1-based, lines split at `\n`) and character of the first one the bundled face can't
-/// draw, or `None` when it draws all of `text`.
-pub(crate) fn first_missing(text: &str) -> Option<(usize, char)> {
-    let face = face();
-    let draws = |s: &str| !s.chars().any(char::is_control) && face.is_some_and(|f| lantern_pdf_fonts::embedding::covers(f.bytes, s));
-    let mut buf = [0u8; 4];
-    text.split('\n').enumerate().find_map(|(i, line)| {
-        // A whole line at once; the character only for a line the face can't draw.
-        let drawn: String = line.chars().filter(|c| !layout(*c)).map(drawn_as).collect();
-        if draws(&drawn) {
-            return None;
-        }
-        line.chars().find(|&c| !layout(c) && !draws(drawn_as(c).encode_utf8(&mut buf))).map(|c| (i + 1, c))
-    })
+/// Whether Inter can draw all the characters that the layout will place.
+pub(crate) fn inter_covers(text: &str) -> bool {
+    let drawn: String = text.chars().filter(|c| !layout(*c)).map(drawn_as).collect();
+    !drawn.chars().any(char::is_control) && face().is_some_and(|f| lantern_pdf_fonts::embedding::covers(f.bytes, &drawn))
 }
 
-/// The refusal for text with `c` on `line`, which neither Helvetica nor the bundled face can draw.
+/// The refusal for a character that none of the available document fonts can draw.
 pub(crate) fn undrawable_message(line: usize, c: char) -> String {
     format!(
-        "neither Helvetica nor the bundled Inter face can draw \"{}\" (U+{:04X}) in the text (line {line}); only Latin, Greek and Cyrillic letters can be written there for now",
+        "no available document font can draw \"{}\" (U+{:04X}) in the text (line {line})",
         c.escape_debug(),
         u32::from(c)
     )

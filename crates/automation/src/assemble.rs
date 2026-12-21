@@ -37,9 +37,7 @@ impl Automation {
                     }
                     (None, None) => return Err(ToolError::InvalidArgs("text needs `text` or `path`".into())),
                 };
-                // The page font is Helvetica/WinAnsi, or the bundled Inter face for Latin, Greek and
-                // Cyrillic letters WinAnsi lacks: text neither can draw is refused (with its line)
-                // by `lantern_pdf_create::from_text`, as for every other caller.
+                // The text creator selects the font and reports unavailable glyphs with their line.
                 let bytes = self.session.create_from_text(&title, &text).map_err(|e| match e {
                     lantern_pdf_engine::EditError::Create(lantern_pdf_engine::CreateError::Invalid(m)) => ToolError::InvalidArgs(m),
                     e => failed(e),

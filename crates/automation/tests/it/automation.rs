@@ -8258,7 +8258,7 @@ fn text_the_standard_fonts_cannot_draw_is_never_silent_through_tools() {
     ok(&mut a, "fill_sign_add", json!({ "doc": doc, "page": 1, "type": "signature", "at": [20, 380], "text": "Саша" }));
     refused(&mut a, "redact_mark", json!({ "doc": doc, "page": 1, "rect": [10, 400, 190, 420], "overlay": "机密" }), "\"机\" (U+673A)");
     refused(&mut a, "doc_flatten", json!({ "doc": doc }), "nothing was flattened");
-    refused(&mut a, "doc_create", json!({ "from": "text", "text": "Notes\n第二行" }), "(line 2)");
+    refused(&mut a, "doc_create", json!({ "from": "text", "text": "Notes\n\u{10ffff}" }), "(line 2)");
     // A summary quotes the note: escaped, not refused, not `?`.
     ok(&mut a, "comments_summarize", json!({ "doc": doc, "out": "summary.pdf" }));
     let summary = ok(&mut a, "doc_open", json!({ "path": "summary.pdf" }))["doc"].as_u64().unwrap();

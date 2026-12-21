@@ -235,7 +235,7 @@ impl ShapedFonts {
         let mut taken_names: HashSet<Vec<u8>> = taken.iter().chain(fonts.iter()).map(|(name, _)| name.clone()).collect();
         let mut names = Vec::new();
         for (i, chunk) in keys.chunks(GLYPHS_PER_FONT).enumerate() {
-            let font = type3_font(chunk, &outlines, store);
+            let font = type3_font(chunk, &outlines, None, store);
             let font = store(Object::Dict(font));
             let number = font.as_ref().map_or(i + 1, |r| r.num as usize);
             let mut name = format!("{prefix}{number}");
@@ -398,12 +398,38 @@ pub fn add_type3_font(
     clusters: &[&ShapedCluster],
     outlines: &HashMap<(ShapedScript, u32), GlyphOutline>,
 ) -> lantern_pdf_cos::ObjRef {
-    let font = type3_font(clusters, outlines, &mut |o| Object::Ref(doc.add(o)));
+    let font = type3_font(clusters, outlines, None, &mut |o| Object::Ref(doc.add(o)));
     doc.add(Object::Dict(font))
 }
 
+/// Register glyphs of one explicitly chosen face as a Type 3 font. The caller positions each
+/// glyph using its shaping offsets; here codes start at one in the order given.
+pub fn add_face_glyph_font(
+    doc: &mut Document, face: &crate::EmbeddedFace, glyphs: &[(String, u32)],
+) -> Result<lantern_pdf_cos::ObjRef, GlyphError> {
+    // All glyph IDs belong to one face, so this tag only serves as a common map key.
+    let script = ShapedScript::Latin;
+    let mut outlines = HashMap::new();
+    let mut clusters = Vec::with_capacity(glyphs.len());
+    for (text, id) in glyphs {
+        let outline = match outlines.entry((script, *id)) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => entry.insert(crate::face_glyph(face.bytes, *id)?),
+        };
+        clusters.push(ShapedCluster { script, glyphs: vec![(*id, [0.0; 2])], advance: outline.width, text: text.clone() });
+    }
+    let refs: Vec<_> = clusters.iter().collect();
+    let font = type3_font(&refs, &outlines, Some(face.family), &mut |o| Object::Ref(doc.add(o)));
+    Ok(doc.add(Object::Dict(font)))
+}
+
 /// A Type 3 font with `clusters` as codes 1…, each drawn from its script face's glyph `outlines`.
-fn type3_font(clusters: &[&ShapedCluster], outlines: &HashMap<(ShapedScript, u32), GlyphOutline>, store: &mut dyn FnMut(Object) -> Object) -> Dict {
+fn type3_font(
+    clusters: &[&ShapedCluster],
+    outlines: &HashMap<(ShapedScript, u32), GlyphOutline>,
+    family: Option<&str>,
+    store: &mut dyn FnMut(Object) -> Object,
+) -> Dict {
     let mut charprocs = Dict::new();
     let mut differences = vec![Object::Int(1)];
     let mut widths = Vec::with_capacity(clusters.len());
@@ -454,7 +480,7 @@ fn type3_font(clusters: &[&ShapedCluster], outlines: &HashMap<(ShapedScript, u32
     let cmap = store(Object::Stream(Stream::flate(Dict::new(), cmap.as_bytes())));
     // The face's family when every glyph comes from one script; without the face, the script's
     // name (as Arabic items were always named).
-    let family = match clusters.first().map(|c| c.script).filter(|s| clusters.iter().all(|c| c.script == *s)) {
+    let family = family.unwrap_or_else(|| match clusters.first().map(|c| c.script).filter(|s| clusters.iter().all(|c| c.script == *s)) {
         Some(script) => script.font().map_or(
             match script {
                 ShapedScript::Arabic => "Arabic",
@@ -465,7 +491,7 @@ fn type3_font(clusters: &[&ShapedCluster], outlines: &HashMap<(ShapedScript, u32
             |f| f.family,
         ),
         None => "Lantern PDF Shaped Text",
-    };
+    });
     let mut descriptor = Dict::new();
     descriptor.set(b"Type".to_vec(), Object::name("FontDescriptor"));
     descriptor.set(b"FontName".to_vec(), Object::name(&family.replace(' ', "")));

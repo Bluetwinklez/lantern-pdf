@@ -59,8 +59,8 @@ impl Session {
         self.write_new(&lantern_pdf_create::from_images_with_resolution(images, resolution)?)
     }
 
-    /// A new document from plain text (US Letter, 11 pt Helvetica, or the bundled Inter face for
-    /// text with Latin, Greek or Cyrillic letters Helvetica can't draw). Text neither can draw is
+    /// A new document from plain text (US Letter, 11 pt, with bundled fonts available for fallback).
+    /// Text without an available glyph is
     /// refused, naming the line and the character (never set as `?`).
     pub fn create_from_text(&self, title: &str, text: &str) -> Result<Arc<Vec<u8>>, EditError> {
         self.write_new(&lantern_pdf_create::from_text(title, text, lantern_pdf_create::LETTER, 11.0)?)

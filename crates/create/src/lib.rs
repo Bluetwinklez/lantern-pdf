@@ -22,6 +22,7 @@ pub use office::{OFFICE_EXTENSIONS, is_office, office_to_pdf};
 pub use office::{office_to_pdf_cancellable, office_to_pdf_reporting};
 use lantern_pdf_fonts::wrap_with;
 use text_font::TextFont;
+use text_font::fallback::Fallback;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum CreateError {
@@ -777,21 +778,20 @@ fn turkish_code_page(bytes: &[u8]) -> bool {
         && !bytes.iter().any(|b| matches!(b, 0xC1 | 0xCD | 0xD3 | 0xDA | 0xE1 | 0xED | 0xF3 | 0xFA))
 }
 
-/// Plain text set in Helvetica on pages of `page` size with 1-inch margins. Text Helvetica can't
-/// draw (outside Western European) is set in the bundled Inter face instead, whole, when Inter
-/// draws all of it (Latin, Greek and Cyrillic letters); anything else is refused with
-/// [`CreateError::Invalid`] naming the line and the first character neither face draws. Text
-/// Lantern PDF generates goes through [`from_text_escaped`] instead.
+/// Plain text set on pages of `page` size with 1-inch margins. Use Helvetica or Inter when
+/// possible, and shape text with bundled fallback faces where needed. A character without a
+/// drawable glyph is refused with [`CreateError::Invalid`] naming the line and character.
 pub fn from_text(title: &str, text: &str, page: (f64, f64), font_size: f64) -> Result<Document, CreateError> {
     // Helvetica in WinAnsiEncoding draws it: set as it always was.
     if first_undrawable_line(text).is_none() {
-        return set_text(title, text, page, font_size, false);
+        return set_text(title, text, page, font_size, TextSetting::Helvetica);
     }
-    // Otherwise the bundled face, or a refusal with where it is, never `?`.
-    if let Some((line, c)) = text_font::first_missing(text) {
-        return Err(CreateError::Invalid(text_font::undrawable_message(line, c)));
-    }
-    set_text(title, &text.chars().map(text_font::drawn_as).collect::<String>(), page, font_size, true)
+    let setting = if !lantern_pdf_fonts::source_shaping::required(text) && text_font::inter_covers(text) {
+        TextSetting::Inter
+    } else {
+        TextSetting::Fallback
+    };
+    set_text(title, &text.chars().map(text_font::drawn_as).collect::<String>(), page, font_size, setting)
 }
 
 /// The line (1-based) and character of the first one Helvetica can't draw. Line breaks, tabs and
@@ -811,8 +811,8 @@ pub const ESCAPED_NOTE: &str = "Characters Helvetica can't draw are written as [
 /// line says so ([`ESCAPED_NOTE`]). Returns the document and how many characters were written
 /// that way.
 pub fn from_text_escaped(title: &str, text: &str, page: (f64, f64), font_size: f64) -> Result<(Document, usize), CreateError> {
-    if first_undrawable_line(text).is_some() && text_font::first_missing(text).is_none() {
-        return Ok((set_text(title, &text.chars().map(text_font::drawn_as).collect::<String>(), page, font_size, true)?, 0));
+    if first_undrawable_line(text).is_some() && text_font::inter_covers(text) {
+        return Ok((set_text(title, &text.chars().map(text_font::drawn_as).collect::<String>(), page, font_size, TextSetting::Inter)?, 0));
     }
     let mut escaped = 0usize;
     let mut out = String::with_capacity(text.len());
@@ -828,26 +828,69 @@ pub fn from_text_escaped(title: &str, text: &str, page: (f64, f64), font_size: f
         out = format!("{ESCAPED_NOTE}\n\n{out}");
     }
     // The title is a text string in /Info, which holds any character.
-    Ok((set_text(title, &out, page, font_size, false)?, escaped))
+    Ok((set_text(title, &out, page, font_size, TextSetting::Helvetica)?, escaped))
 }
 
-/// `text` set on pages of `page` size, in Helvetica or, with `inter`, the bundled Inter face.
-fn set_text(title: &str, text: &str, page: (f64, f64), font_size: f64, inter: bool) -> Result<Document, CreateError> {
+enum TextSetting {
+    Helvetica,
+    Inter,
+    Fallback,
+}
+
+fn set_text(title: &str, text: &str, page: (f64, f64), font_size: f64, setting: TextSetting) -> Result<Document, CreateError> {
     let size = if font_size.is_finite() && font_size > 0.0 { font_size.clamp(4.0, 72.0) } else { 11.0 };
     let (w, h) = page;
     let margin = 72.0;
     let line_h = size * 1.25;
     let width = (w - 2.0 * margin).max(36.0);
     let mut doc = Document::new_empty();
-    let font = if inter { TextFont::inter(&mut doc)? } else { TextFont::helvetica(&mut doc) };
+    let per_page = (((h - 2.0 * margin) / line_h).floor() as usize).max(1);
+    let top = h - margin - size;
+    let mut tree = Pages::of(&doc)?;
+    let (fonts, content) = match setting {
+        TextSetting::Fallback => {
+            let fallback = Fallback::new(text)?;
+            let pages = text_pages(text, size, width, per_page, |s, size| fallback.width(s, size));
+            fallback.draw(&mut doc, pages, size, margin, top, line_h)?
+        }
+        TextSetting::Inter | TextSetting::Helvetica => {
+            let font = match setting {
+                TextSetting::Inter => TextFont::inter(&mut doc)?,
+                _ => TextFont::helvetica(&mut doc),
+            };
+            let pages = text_pages(text, size, width, per_page, |s, size| font.width(s, size));
+            let mut content = Vec::with_capacity(pages.len());
+            for lines in pages {
+                let mut c = format!("BT /F1 {size} Tf {line_h:.3} TL {margin} {top:.3} Td\n").into_bytes();
+                for l in lines {
+                    c.extend(font.show(&l)?);
+                    c.extend_from_slice(b" Tj T*\n");
+                }
+                c.extend_from_slice(b"ET\n");
+                content.push(c);
+            }
+            let mut fonts = Dict::new();
+            fonts.set(b"F1".to_vec(), Object::Ref(font.font()));
+            (fonts, content)
+        }
+    };
+    for stream in content {
+        let mut res = Dict::new();
+        res.set(b"Font".to_vec(), Object::Dict(fonts.clone()));
+        tree.add(&mut doc, w, h, res, Some(stream));
+    }
+    tree.finish(&mut doc)?;
+    set_title(&mut doc, title);
+    Ok(doc)
+}
+
+fn text_pages(text: &str, size: f64, width: f64, per_page: usize, measure: impl Fn(&str, f64) -> f64) -> Vec<Vec<String>> {
     let lines: Vec<String> = text
         .replace("\r\n", "\n")
         .replace('\t', "    ")
         .split('\u{c}')
-        .flat_map(|p| wrap_with(p, size, width, |s, size| font.width(s, size)).into_iter().chain(std::iter::once("\u{c}".to_string())))
+        .flat_map(|p| wrap_with(p, size, width, &measure).into_iter().chain(std::iter::once("\u{c}".to_string())))
         .collect();
-    let per_page = (((h - 2.0 * margin) / line_h).floor() as usize).max(1);
-    let mut tree = Pages::of(&doc)?;
     let mut page_lines: Vec<Vec<String>> = vec![Vec::new()];
     for l in lines.iter().take(lines.len().saturating_sub(1)) {
         if l == "\u{c}" || page_lines.last().is_some_and(|p| p.len() >= per_page) {
@@ -860,22 +903,7 @@ fn set_text(title: &str, text: &str, page: (f64, f64), font_size: f64, inter: bo
             p.push(l.clone());
         }
     }
-    for lines in page_lines {
-        let mut c = format!("BT /F1 {size} Tf {line_h:.3} TL {margin} {:.3} Td\n", h - margin - size).into_bytes();
-        for l in lines {
-            c.extend(font.show(&l)?);
-            c.extend_from_slice(b" Tj T*\n");
-        }
-        c.extend_from_slice(b"ET\n");
-        let mut fonts = Dict::new();
-        fonts.set(b"F1".to_vec(), Object::Ref(font.font()));
-        let mut res = Dict::new();
-        res.set(b"Font".to_vec(), Object::Dict(fonts));
-        tree.add(&mut doc, w, h, res, Some(c));
-    }
-    tree.finish(&mut doc)?;
-    set_title(&mut doc, title);
-    Ok(doc)
+    page_lines
 }
 
 #[cfg(test)]

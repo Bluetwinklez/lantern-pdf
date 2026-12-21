@@ -152,13 +152,13 @@ fn text_keeps_leading_spaces_and_tabs() {
     assert!(content.contains("(plain) Tj"), "{content}");
 }
 
-/// Text Helvetica can't draw is refused with its line and character, never set as `?`; text
+/// Text no available font can draw is refused with its line and character, never set as `?`; text
 /// Lantern PDF generates writes such characters as [U+XXXX] and says so.
 #[test]
 fn text_helvetica_cannot_draw_is_refused_or_escaped() {
-    let err = from_text("notes", "Café —\tok\r\n\u{c}第二页 notes", LETTER, 11.0).unwrap_err();
+    let err = from_text("notes", "Café —\tok\r\n\u{c}\u{10ffff} notes", LETTER, 11.0).unwrap_err();
     let CreateError::Invalid(msg) = &err else { panic!("{err:?}") };
-    assert!(msg.contains("(line 2)") && msg.contains("\"第\" (U+7B2C)") && msg.contains("Cyrillic letters"), "{msg}");
+    assert!(msg.contains("(line 2)") && msg.contains("U+10FFFF") && msg.contains("no available document font"), "{msg}");
     // Western European text, tabs, CRLF and form feeds included, still converts.
     from_text("notes", "Café —\tok\r\n\u{c}Seite zwei: Grüße", LETTER, 11.0).unwrap();
     let (doc, escaped) = from_text_escaped("Summary of Comments on 报告.pdf", "Comment: 签名 ok\nPage 2", LETTER, 11.0).unwrap();
@@ -207,6 +207,54 @@ fn page_text(doc: &Document, page: &Dict) -> Vec<String> {
         .collect()
 }
 
+/// Read fallback glyphs in operator order using the actual font resources and ToUnicode maps.
+fn fallback_glyph_text(doc: &Document) -> String {
+    let p = pages(doc);
+    let res = doc.dict(p[0].get(b"Resources").unwrap()).unwrap();
+    let fonts = doc.dict(res.get(b"Font").unwrap()).unwrap();
+    let mut metrics = None;
+    let contents = page_contents(doc);
+    let mut text = String::new();
+    for line in contents[0].lines() {
+        if let Some(tf) = line.strip_prefix('/').filter(|s| s.ends_with(" Tf")) {
+            let (name, _) = tf.split_once(' ').unwrap();
+            let font = doc.dict(fonts.get(name.as_bytes()).unwrap()).unwrap();
+            metrics = Some(lantern_pdf_fonts::pdf::Metrics::from_dict(doc, &font));
+        }
+        if let Some((_, hex)) = line.strip_suffix("> Tj").and_then(|s| s.rsplit_once('<')) {
+            let code = u8::from_str_radix(hex, 16).unwrap();
+            text.push_str(&metrics.as_ref().unwrap().decode(&[code]));
+        }
+    }
+    text
+}
+
+#[test]
+fn text_with_japanese_round_trips_through_pdf() {
+    let result = from_text("notes", "日本語", LETTER, 11.0);
+    if lantern_pdf_fonts::LANTERN_FONTS.is_empty() && option_env!("LANTERN_FONTS_REQUIRED") != Some("1") {
+        assert!(matches!(result, Err(CreateError::Invalid(msg)) if msg.contains("U+65E5") && msg.contains("(line 1)")));
+        return;
+    }
+    assert_eq!(fallback_glyph_text(&reopen(&result.unwrap())), "日本語");
+    let mixed = from_text("notes", "日本語 — Ελληνικά", LETTER, 11.0).unwrap();
+    assert_eq!(fallback_glyph_text(&reopen(&mixed)), "日本語 — Ελληνικά");
+}
+
+#[test]
+fn text_with_arabic_is_shaped_with_logical_actual_text() {
+    let text = "العربية";
+    let result = from_text("notes", text, LETTER, 11.0);
+    if lantern_pdf_fonts::document_arabic_font().is_none() && option_env!("LANTERN_FONTS_REQUIRED") != Some("1") {
+        assert!(matches!(result, Err(CreateError::Invalid(msg)) if msg.contains("U+0627")));
+        return;
+    }
+    let doc = reopen(&result.unwrap());
+    assert_eq!(fallback_glyph_text(&doc), text.chars().rev().collect::<String>());
+    let logical: String = text.encode_utf16().map(|u| format!("{u:04X}")).collect();
+    assert!(page_contents(&doc)[0].contains(&format!("/ActualText <FEFF{logical}>")));
+}
+
 const PANGRAM: &str = "Жълтата дюля беше щастлива, че пухът, който цъфна, замръзна като гьон.";
 
 /// Cyrillic text was refused (Helvetica can't draw it). Text with letters Helvetica lacks is set
@@ -249,9 +297,9 @@ fn text_with_cyrillic_is_set_in_the_bundled_face() {
 /// all of is set in it with nothing escaped, and Western European text stays in Helvetica.
 #[test]
 fn text_the_bundled_face_cannot_draw_is_refused_or_escaped_as_before() {
-    let err = from_text("t", "Бележка\nПодпис: 签名", LETTER, 11.0).unwrap_err();
+    let err = from_text("t", "Бележка\nПодпис: \u{10ffff}", LETTER, 11.0).unwrap_err();
     let CreateError::Invalid(msg) = &err else { panic!("{err:?}") };
-    assert!(msg.contains("(line 2)") && msg.contains("\"签\" (U+7B7E)"), "{msg}");
+    assert!(msg.contains("(line 2)") && msg.contains("U+10FFFF"), "{msg}");
     let (doc, escaped) = from_text_escaped("r", "Бележка: 签名", LETTER, 11.0).unwrap();
     assert_eq!(escaped, 9, "every character Helvetica can't draw, as before");
     let shown = page_contents(&reopen(&doc)).join("\n");
