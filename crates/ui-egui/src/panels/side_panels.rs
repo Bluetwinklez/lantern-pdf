@@ -522,7 +522,6 @@ impl DockPanels<PanelId> for Panels<'_> {
     fn group_header(&mut self, panels: &[PanelId], active: usize, ui: &mut Ui, _cx: &mut BodyCx<'_>) {
         let Some(panel) = panels.get(active) else { return };
         match panel {
-            // PLAN: assumed `calc_order_ui::header(ui)` (pdf-forms-w12).
             PanelId::Tools => {
                 if self.app.left == LeftPanel::CalculationOrder {
                     crate::calc_order_ui::header(ui);

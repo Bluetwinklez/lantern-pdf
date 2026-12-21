@@ -288,13 +288,11 @@ impl StackDialog for ProtectDialog {
 impl LanternPdfApp {
     /// Opens Protect Using Password with an empty draft.
     pub(crate) fn open_protect(&mut self) {
-        // PLAN: assumed `fn open<D: StackDialog>(app: &mut LanternPdfApp, dialog: D)` (pdf-hub-w2)
         crate::dialogs::host::open(self, ProtectDialog::new());
     }
 
     /// Applies the draft of a Protect dialog that finished with Apply.
     pub(crate) fn protect_pass(&mut self, ctx: &egui::Context) {
-        // PLAN: assumed `self.dialogs: DialogHost` with `fn take<D: StackDialog>(&mut self) -> Option<DialogResult<D::Result>>` (pdf-hub-w1 field, pdf-hub-w2 host)
         if let Some(DialogResult::Ok(draft)) = self.dialogs.take::<ProtectDialog>()
             && self.apply_edit(ctx, draft.edit())
         {

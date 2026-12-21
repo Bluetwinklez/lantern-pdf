@@ -55,7 +55,6 @@ impl LanternPdfApp {
     fn view_to_remember(&self, index: usize) -> Option<LastView> {
         let view = self.views.get(index)?;
         let path = self.session.get(view.id)?.path.as_deref()?;
-        // PLAN: assumed `DocView::current() -> usize` and `SavedDisplay { display: PageDisplay, zoom: f64, .. }` (pdf-canvas-w8, pdf-canvas-w10); the remaining errors come from those sets not having landed.
         let shown = view.normal_display();
         Some(LastView {
             path: absolute(path),

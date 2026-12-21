@@ -341,7 +341,7 @@ impl LanternPdfApp {
         let ExportTask_ { src, kind, dpi, format, min_side, pages, stem } = task;
         let count = Arc::new(JobCount::default());
         let job_count = count.clone();
-        let host = self.host.clone(); // PLAN: assumed `LanternPdfApp::host: Arc<Host>` (pdf-hub-w1)
+        let host = self.host.clone();
 
         let lang = crate::i18n::current();
         let shown = dir.display().to_string();

@@ -422,7 +422,7 @@ impl LanternPdfApp {
         } else {
             None
         };
-        let view = DocView::new(id, &doc.info, self.view_defaults, self.highlight_fields); // PLAN: assumed signature (pdf-canvas-w8)
+        let view = DocView::new(id, &doc.info, self.view_defaults, self.highlight_fields);
         if opens_with.is_some() {
             self.set_right(opens_with);
         }

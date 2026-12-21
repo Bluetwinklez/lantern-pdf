@@ -129,7 +129,6 @@ impl<'a> CommentsTool<'a> {
     }
 
     /// The caret tool's snap to the text under the pointer.
-    // PLAN: assumed pdf-comments-w7 supplies the snap over `geometry::snapped_caret` and the page's text.
     pub(crate) fn caret_snap(mut self, snap: impl Fn(Point) -> Option<(Point, f64)> + Send + 'static) -> Self {
         self.caret = Some(Box::new(snap));
         self

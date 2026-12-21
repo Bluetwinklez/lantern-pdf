@@ -1,7 +1,6 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 //! The Attachments panel: the document's embedded files and file-attachment annotations, with Save,
 //! Open and Delete on each row and the row's menu.
-// PLAN: assumed `super::right::PanelResult` and a `BodyCx` passed to `show` (pdf-chrome-w13 calls `show(app, ui)` today).
 
 use lantern::behavior::{DisplayOrder, IconId, ItemSource};
 use lantern::ui::buttons::Button;

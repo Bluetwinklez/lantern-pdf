@@ -59,7 +59,6 @@ pub(crate) fn shell(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
         })
         .body(|ui, _, app: &mut LanternPdfApp| window_body(app, ui))
         .show(ui, app);
-    // PLAN: assumed `set_screen_mode(&mut self, ScreenMode)` (pdf-shell-w8)
     app.set_screen_mode(out.screen_mode);
 }
 

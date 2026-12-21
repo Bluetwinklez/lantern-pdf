@@ -195,7 +195,6 @@ impl LanternPdfApp {
                 }
             }
             "home.unpin_tool" => {
-                // PLAN: assumed params `{ "tool": <group id> }` and `LanternPdfApp::unpin_tool(&mut self, &str)` (pdf-chrome-w9).
                 if let Some(tool) = fired.command.params.get("tool").and_then(|t| t.as_str()) {
                     let tool = tool.to_string();
                     self.unpin_tool(&tool);
@@ -434,7 +433,6 @@ impl LanternPdfApp {
                 None => {}
             },
             "file.close_all" => self.close_all(ctx),
-            // PLAN: assumed the dialog openers are `LanternPdfApp` methods named as the sheet gives them (dialogs A-3..A-10), taking no argument unless the sheet names one.
             "file.revert" => self.ask_revert(),
             "file.properties" => self.open_properties(ctx, PropsTab::Description),
             "file.word_count" => self.open_word_count(),
@@ -983,7 +981,6 @@ impl LanternPdfApp {
         match id {
             "a11y.check" => self.start_accessibility_check(ctx),
             "a11y.find_untagged" => self.find_untagged_content(),
-            // PLAN: assumed `js_dialogs::{open_console, open_document_scripts}(&mut LanternPdfApp)` at `crate::js_dialogs` (pdf-forms-w17); the latter starts a fresh draft.
             "tools.js_console" => crate::js_dialogs::open_console(self),
             "tools.document_js" => crate::js_dialogs::open_document_scripts(self),
             "a11y.report" => self.show_accessibility_report(),

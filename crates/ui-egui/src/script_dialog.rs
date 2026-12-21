@@ -369,7 +369,6 @@ impl LanternPdfApp {
         let document = self.session.get(run).map(|d| document_name(&d.name)).unwrap_or_default();
         if let ScriptPrompt::Alert(message) = &prompt {
             let (alert, asked) = alert_prompt(run, &document, message);
-            // PLAN: assumed `dialogs::host::open_over(app: &mut LanternPdfApp, dialog: D) -> DialogId` (pdf-hub-w2)
             return Some((crate::dialogs::host::open_over(self, alert), asked));
         }
         let dialog = ScriptPromptDialog::for_prompt(run, document, prompt)?;

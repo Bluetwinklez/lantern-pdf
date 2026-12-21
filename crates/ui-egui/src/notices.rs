@@ -187,7 +187,6 @@ pub fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     let ends = app.notices.clone().show(ui).ends;
     for end in ends {
         route(app, &end);
-        // PLAN: assumed script_notice_ended(&mut self, &egui::Context, &NoticeEnd) (pdf-forms-w16)
         app.script_notice_ended(&ctx, &end);
     }
 }

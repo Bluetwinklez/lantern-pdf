@@ -12,7 +12,6 @@ use lantern::ui::menu::Menu;
 use lantern::ui::table::Table;
 use lantern::ui::text::TextField;
 
-// PLAN: assumed `CombineKey::{File(u64), Page(u64, usize)}` in `files` (pdf-workflows-w5)
 use super::files::{CombineFile, CombineKey, Lock, RowAction, SortKey};
 use super::parts::utc_stamp;
 use crate::LanternPdfApp;

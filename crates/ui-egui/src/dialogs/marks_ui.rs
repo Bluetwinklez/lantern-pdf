@@ -929,7 +929,6 @@ impl LanternPdfApp {
         let base = self.marks_draft.clone();
         let heading = title(kind, replace);
         // Passed inline: a closure made apart from the call gets one lifetime for its argument and result.
-        // PLAN: assumed `self.dialogs: DialogHost`, `self.host`/`self.wake` (pdf-hub-w1 note 11)
         let mut dialog = HostedParamDialog::new(ctx, dialog_key(kind), fields, move |fields: &mut DialogFields| {
             let mut draft = base.clone();
             read_fields(&mut draft, fields, kind, &units);

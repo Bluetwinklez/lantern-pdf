@@ -261,7 +261,6 @@ fn tool_detail(app: &mut LanternPdfApp, ui: &mut egui::Ui, g: &'static ToolGroup
         }
     }
     // An entry with further commands opens a menu from its row.
-    // PLAN: assumed actions_menu(app, ui, opener: &Response, item: &'static ToolItem) -> Option<&'static str> (pdf-edit-w6); it keeps its own open state.
     if let Some(item) = menu
         && let Some(cmd) = actions_menu(app, ui, &opener, item)
     {

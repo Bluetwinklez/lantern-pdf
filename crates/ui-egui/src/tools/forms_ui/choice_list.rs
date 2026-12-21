@@ -2,7 +2,6 @@
 //! A drop-down's option list under its field, as the framework's `PopupList` of document rows.
 
 use lantern::behavior::{DisplayOrder, ItemSource};
-// PLAN: assumed `lantern::ui::contract::CollectionEvent` re-export of the collection event enum.
 use lantern::ui::contract::{Bind, CollectionEvent, LeadOnOpen, Props as _, ShowCollection as _, ShowContainer as _, overlay::Anchor};
 use lantern::ui::fonts::FontRef;
 use lantern::ui::list::{DocumentRows, List, ListRow};

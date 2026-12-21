@@ -463,7 +463,6 @@ impl LanternPdfApp {
             Some(oldest) => {
                 let pending = oldest.count.take_change();
                 // A job that just became the oldest shows what it has reported so far, not zero.
-                // PLAN: assumed `JobCount::read(&self) -> (usize, usize)` (pdf-print-ocr-w6).
                 let change = if ended { Some(oldest.count.read()) } else { pending };
                 let printer = oldest.printer.clone();
                 if change.is_some() {
@@ -688,7 +687,6 @@ impl LanternPdfApp {
         };
         let stem = name.trim_end_matches(".pdf").trim_end_matches(".PDF");
         let file = format!("{stem} (print).pdf");
-        // PLAN: assumed `Files::write(&self, path: &Path, bytes: &[u8]) -> Result<(), E: Display>` (SH-C35; a browser downloads under the file name).
         match self.host.files().write(std::path::Path::new(&file), &pdf, lantern::host::WriteIntent::SaveAs) {
             // `false`: no host page took the bytes, so the browser downloaded them.
             Ok(false) => {

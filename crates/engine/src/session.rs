@@ -23,7 +23,7 @@ use crate::{
 mod editing;
 pub use editing::PreparedWholeEdit;
 mod files;
-pub use files::{SplitOutput, SplitPlan};
+pub use files::{SplitOutput, SplitPlan, WORDINGS as FILE_WORDINGS};
 mod save;
 pub use save::{PreparedSave, RecoverySource, SaveSnapshot, TimestampJob};
 mod view;

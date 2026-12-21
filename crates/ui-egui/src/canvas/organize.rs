@@ -15,8 +15,7 @@ use lantern::ui::style::DataColor;
 use lantern::ui::tile_grid::ThumbnailSlider;
 
 /// What `organize_grid` is shown with: the `Ui` it fills and the app's own settings it reads and writes.
-// PLAN: assumed this struct is the `cx` of the call `organize_grid(view, doc, cx)` (pdf-canvas-w8); it carries `app.organize_zoom` and
-// `app.invert_middle_drag` because `view` is borrowed out of `app.views`.
+// `GridCx` is the `cx` of `organize_grid(view, doc, cx)`; it carries `app.organize_zoom` and `app.invert_middle_drag` because `view` is borrowed out of `app.views`.
 pub(super) struct GridCx<'a> {
     pub ui: &'a mut egui::Ui,
     pub session: &'a lantern_pdf_engine::Session,
@@ -166,7 +165,6 @@ pub(super) fn organize_grid(view: &mut DocView, doc: &lantern_pdf_engine::Docume
         .trailing(|ui, _| {
             ThumbnailSlider::new(tl!("Page size"), Bind::bound(&mut *zoom), ORGANIZE_ZOOM).show(ui);
             // What the grid shows is what is saved.
-            // PLAN: assumed `Props::tooltip(impl Into<Tooltip>)` and `TooltipSpec -> Tooltip`.
             let hint = lantern::ui::contract::TooltipSpec::new(tl!("Save these pages as one PDF")).disabled_text(tl!("No changes to save"));
             save |= Button::new(tl!("Save pages")).variant(Variant::PRIMARY).enabled(dirty).tooltip(hint).show(ui).clicked();
             close |= Button::new(tl!("Close")).variant(Variant::GHOST).icon(IconId::new("close")).show(ui).clicked();
@@ -219,7 +217,6 @@ pub(super) fn organize_grid(view: &mut DocView, doc: &lantern_pdf_engine::Docume
         cx.ui.ctx().data_mut(|data| data.insert_temp(organize_grid_id(view).with("reveal-drawn"), true));
     }
     let id = organize_grid_id(view);
-    // PLAN: assumed `PageThumbnails::invert_middle(bool)` beside `middle_button` (pdf-canvas-w6).
     // With nothing picked, the current page shows as the picked one, as in production; that is a display, so the view's
     // own selection stays empty until a click changes it.
     let seeded = view.selected.items.is_empty() && current < n;
@@ -242,7 +239,7 @@ pub(super) fn organize_grid(view: &mut DocView, doc: &lantern_pdf_engine::Docume
     view.middle_scrolling = out.auto_scrolling;
 
     // The menu is open from the request until a row runs or it is dismissed.
-    // PLAN: assumed the open anchor needs a remembered slot; egui's temp data keyed by the grid stands in for it.
+    // The open anchor needs a remembered slot; egui's temp data keyed by the grid stands in for it.
     let menu_id = id.with("menu");
     let mut opened = None;
     for event in out.events {

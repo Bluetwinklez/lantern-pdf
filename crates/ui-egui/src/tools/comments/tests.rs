@@ -303,7 +303,7 @@ fn recent_custom_colours_dedupe_cap_and_skip_swatches() {
 #[test]
 fn tools_round_trip_through_their_commands() {
     icons::register();
-    // PLAN: assumed `super::annotate_icons() -> AnnotateIcons`, the app's CM-C31 supply built from `CommentTool::icon`.
+    // `super::annotate_icons()` is the app's CM-C31 supply built from `CommentTool::icon`.
     let supplied = super::annotate_icons();
     for t in ALL {
         assert_eq!(CommentTool::from_command(t.command()), Some(t));

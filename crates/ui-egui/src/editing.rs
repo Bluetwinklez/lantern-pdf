@@ -1594,7 +1594,6 @@ mod revert_draft_tests {
             widget: 0,
             text: text.into(),
             picked: Vec::new(),
-            // PLAN: assumed forms-w7's new fields `selection: TextSelection` (with `Default`), `list_open`, `calendar_open` (pdf-forms-w7 sheet :14)
             selection: Default::default(),
             list_open: false,
             calendar_open: false,

@@ -1,5 +1,5 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
-use lantern::ui::runtime::drag::OsFile; // PLAN: assumed path of `OsFile` in the facade (ui-contract `runtime/drag.rs`)
+use lantern::ui::runtime::drag::OsFile;
 
 use super::LanternPdfApp;
 use lantern::platform::open::Intake;

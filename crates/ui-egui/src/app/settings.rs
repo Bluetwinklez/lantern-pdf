@@ -725,7 +725,6 @@ pub fn import_json(text: &str) -> (LanternPdfSettings, Vec<SectionError>) {
     };
 
     // The last release's `hotbar` object keeps a tool list and a docked side; the side belongs to the dock workspace now.
-    // PLAN: assumed `hotbar::migrate_legacy(&Value) -> (Vec<String>, Option<String>)` (chrome-w18)
     // PLAN: `side_panels::migrate` (chrome-w13) takes no hotbar side, so the legacy docked side is not carried into the workspace
     let hotbar_tools = match root.get("hotbar") {
         Some(legacy) if legacy.is_object() => Some(crate::hotbar::migrate_legacy(legacy).0),

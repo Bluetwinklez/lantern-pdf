@@ -183,7 +183,6 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
                 }
             } else if grid {
                 grid_actions = crate::combine_grid::grid(app, ui, &checks, &twice);
-                // PLAN: assumed `combine_grid::preview(app, ui)`, the sheet names it `card::preview` (pdf-workflows-w7)
                 crate::combine_grid::preview(app, ui);
             } else {
                 if let Some(next) = table(app, ui) {

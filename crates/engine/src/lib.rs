@@ -176,6 +176,8 @@ pub use protection::{Changes, Printing, Protection, SecuritySummary};
 /// The sentences of the password checks, for an interface to say in its own language.
 pub use protection::WORDINGS as PROTECTION_WORDINGS;
 pub use rename::{RenameError, new_file_name, rename_target};
+/// The sentences of file conversion and print errors, for an interface to say in its own language.
+pub use session::FILE_WORDINGS;
 pub use session::{PreparedSave, PreparedWholeEdit, RecoverySource, SaveSnapshot, Session, SplitOutput, SplitPlan, TimestampJob};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sources::{office_to_pdf_cancellable, office_to_pdf_reporting};

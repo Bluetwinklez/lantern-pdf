@@ -25,7 +25,6 @@ use lantern_pdf_engine::{
     Document, Edit, Style,
     measure::{self, Kind, NewMeasurement, PageUnit, Point, Reading, Scale},
 };
-// PLAN: assumed `lantern_pdf_render::DocInfo` as the type of `Document::info` (pdf-canvas-w9 passes `cx.info`)
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {

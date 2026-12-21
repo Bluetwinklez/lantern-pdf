@@ -63,7 +63,6 @@ impl LanternPdfApp {
                 self.invert_middle_drag = value.parse::<bool>().map_err(|_| "invert_middle_drag must be true or false")?;
             }
             ("animation_effects", _) => {
-                // PLAN: assumed `crate::settings::motion_from_name(&str) -> Option<MotionChoice>` and `set_motion(&mut self, MotionChoice)`, which writes the field and the store (pdf-shell-w9).
                 // The control channel and the command line take the names in any case, as before the port.
                 let motion = crate::settings::motion_from_name(&value.to_ascii_lowercase()).ok_or("animation_effects must be system, on, or off")?;
                 self.set_motion(motion);
@@ -243,7 +242,6 @@ impl LanternPdfApp {
                 if !percent.is_finite() || !lantern::pages::ui::ORGANIZE_ZOOM.range().contains(&(percent / 100.0)) {
                     return Err("grid-zoom must be between 50 and 300".into());
                 }
-                // PLAN: assumed `organize_zoom: f64` (CV-C27, pdf-hub-w1).
                 self.organize_zoom = percent / 100.0;
             }
             ("rotate", Some(v)) => {
@@ -277,7 +275,6 @@ impl LanternPdfApp {
             ("select", Some(v)) => {
                 // The same physical page ranges as the Organize Pages selection field.
                 let pages = lantern::pages::parse_pages(value, v.page_count()).map_err(|e| e.to_string())?;
-                // PLAN: assumed `select_pages(&mut self, &[usize])` builds the view's `Selection` (pdf-chrome-w17, canvas-03 :68).
                 v.select_pages(&pages);
             }
             // `--select-text 2:10-40`: characters 10 to 40 of page 2 selected, as a drag would.
@@ -476,7 +473,6 @@ impl LanternPdfApp {
 
     /// `ui.set dialog <name>`: opens the dialog through the same opener its command uses. `none`
     /// cancels every host dialog and both inline windows; an unknown name opens About.
-    // PLAN: assumed `cancel_dialogs(&mut self)` (pdf-hub-w2) and `prepare::dialog::open(&mut LanternPdfApp, &str, usize, FieldTab)` (L-105).
     fn open_dialog_named(&mut self, ctx: &egui::Context, value: &str) -> Result<(), String> {
         use lantern_pdf_engine::MarkKind;
         let (value, field) = match value.split_once(':') {

@@ -1,7 +1,6 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 //! Edit ▸ Advanced Search (⇧⌘F): the search in a side panel that lists every match with its
 //! context, page by page; click a result to go to it. It shares the find bar's search.
-// PLAN: assumed `super::right::PanelResult` (pdf-chrome-w13).
 
 use std::collections::HashMap;
 

@@ -21,6 +21,15 @@ pub struct SplitOutput {
 /// Why printer's marks were refused for a print that goes as pictures.
 const MARKS_AS_PICTURES: &str = "printer marks print with the pages as they are, not as pictures: leave out as_image and app-managed colour (a document that allows only low-resolution printing always prints as pictures)";
 
+/// The sentences a conversion can say after the file name (`"{name}: {sentence}"`), kept whole so an interface
+/// can say each in its own language (see `lantern_pdf_engine::FILE_WORDINGS`).
+const CANT_CONVERT: &str = "this file type can't be converted; use a PDF, an image, a .txt file or a supported document, spreadsheet or presentation";
+const CONVERT_FIRST: &str = "this file needs to be converted to PDF first; use File ▸ Open to convert it";
+const COULD_NOT_READ: &str = "the file could not be read";
+
+/// Every sentence above, and the one that stands alone.
+pub const WORDINGS: &[&str] = &[CANT_CONVERT, CONVERT_FIRST, COULD_NOT_READ, MARKS_AS_PICTURES];
+
 /// Whether a conversion may run LibreOffice for an Office document (seconds, in another
 /// process) or must refuse it because the caller is on the frame thread.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,14 +101,10 @@ impl Session {
 
     fn convert(&self, name: &str, bytes: &Arc<Vec<u8>>, office: Office) -> Result<(SourceKind, Arc<Vec<u8>>), EditError> {
         let Some(kind) = source_kind(name, bytes) else {
-            return Err(EditError::Source(format!(
-                "{name}: this file type can't be converted; use a PDF, an image, a .txt file or a supported document, spreadsheet or presentation"
-            )));
+            return Err(EditError::Source(format!("{name}: {CANT_CONVERT}")));
         };
         if kind == SourceKind::Office && office == Office::Refuse {
-            return Err(EditError::Source(format!(
-                "{name}: this file needs to be converted to PDF first; use File ▸ Open to convert it"
-            )));
+            return Err(EditError::Source(format!("{name}: {CONVERT_FIRST}")));
         }
         let title = name.rsplit_once('.').map_or(name, |(s, _)| s);
         // Image decoders read untrusted bytes: a panic in one must not take the app down.
@@ -109,7 +114,7 @@ impl Session {
             SourceKind::Text => self.create_from_text(title, &decode_text(bytes)),
             SourceKind::Office => office_to_pdf(name, bytes),
         })
-        .map_err(|_| EditError::Source(format!("{name}: the file could not be read")))?;
+        .map_err(|_| EditError::Source(format!("{name}: {COULD_NOT_READ}")))?;
         Ok((kind, created?))
     }
 

@@ -1,7 +1,6 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 //! The Fields panel: the document's form fields by page, each page's in tab order. While preparing
 //! a form a field can move earlier or later in its page's tab order (Acrobat: Order Tabs Manually).
-// PLAN: assumed `super::right::PanelResult` (pdf-chrome-w13).
 
 use std::collections::HashMap;
 

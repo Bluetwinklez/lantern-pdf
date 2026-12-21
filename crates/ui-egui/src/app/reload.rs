@@ -320,7 +320,6 @@ mod tests {
             let host = Arc::new(Host::builder(info).jobs(jobs.clone()).files(Arc::new(NoPickFiles::default())).build());
             let (intake, _) = lantern::platform::open::FileIntake::new(Wake::none());
             let clipboard = lantern::platform::clipboard::Clipboard::new(lantern::platform::clipboard::EventClipboard::new(|| 0, |_| Ok(0)));
-            // PLAN: assumed `AppServices::new(wake, clipboard, recovery_dir, update_source, intake, watch)` (L-207, pdf-hub-w1)
             let services = crate::AppServices::new(Wake::none(), clipboard, None, None, intake, FileWatch::new(Wake::none()).inline());
             let path = path.to_owned();
             let h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {

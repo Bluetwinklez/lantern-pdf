@@ -484,7 +484,6 @@ pub struct LanternPdfApp {
     /// Open documents' files, watched for changes on disk.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) watch: lantern::platform::watch::FileWatch<DocId>,
-    // PLAN: assumed Option<DocId>, the document whose changed file waits to be reloaded (pdf-shell-w14).
     /// A document whose changed file waits to be reloaded.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) reload_request: Option<DocId>,

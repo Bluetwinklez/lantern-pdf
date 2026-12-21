@@ -521,8 +521,7 @@ impl ToolFinish {
         if let Some(page) = self.camera_page.take()
             && let Some(placed) = cx.pages.iter().find(|placed| placed.page == page)
         {
-            // PLAN: assumed `camera_ui::page_points` made `pub(crate)` (pdf-print-ocr-w10), the one rule for a placed
-            // page's size in view points.
+            // `camera_ui::page_points` is the one rule for a placed page's size in view points.
             let (w, h) = crate::tools::camera_ui::page_points(placed);
             session.camera = Some(CameraQuad::inset(page, w, h));
         }

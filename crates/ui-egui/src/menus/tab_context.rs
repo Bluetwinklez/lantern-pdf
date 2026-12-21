@@ -199,8 +199,7 @@ mod tests {
     /// The unsaved-changes dialog's "don't keep the changes" and Cancel answers as the framework words
     /// them on this OS.
     fn answers() -> (String, String) {
-        // PLAN: assumed paths `lantern::ui::dialog::DialogWords`, `lantern::ui::runtime::words::CommonWords`,
-        // `lantern::i18n::WordSet`; their fields display as their English text.
+        // The dialog, common and word-set tables' fields display as their English text.
         use lantern::i18n::WordSet as _;
         let dialog = lantern::ui::dialog::DialogWords::english();
         let common = lantern::ui::runtime::words::CommonWords::english();

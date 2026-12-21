@@ -3,7 +3,6 @@
 
 use lantern::ui::contract::overlay::{Anchor, Dismiss};
 use lantern::ui::contract::{Bind, ShowContainer as _};
-// PLAN: assumed `lantern::ui::pickers` re-exports `CalendarPopover`, `DatePrecision` and `PickedDate`.
 use lantern::ui::pickers::{CalendarPopover, DatePrecision, PickedDate};
 use lantern::ui::runtime::focus::{FocusPolicy, Initial};
 use egui::Rect;

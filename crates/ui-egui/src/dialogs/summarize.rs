@@ -29,7 +29,6 @@ impl LanternPdfApp {
     pub fn open_summarize(&mut self, ctx: &egui::Context) {
         let fields = DialogFields::from_pairs([(LAYOUT, COMMENTS_ONLY), (SORT, self.summary_sort.name())]);
         let dialog = HostedParamDialog::new(ctx, KEY, fields, build);
-        // PLAN: assumed `LanternPdfApp::summarize_dialog: Option<DialogId>` (pdf-hub-w1)
         self.summarize_dialog = Some(crate::dialogs::host::open(self, dialog));
     }
 

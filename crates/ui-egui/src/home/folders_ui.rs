@@ -329,7 +329,6 @@ impl LanternPdfApp {
         self.pinned.stale = false;
         self.pinned.last_scan = Some(now);
         let folders = self.pinned.folders.clone();
-        // PLAN: assumed field `pinned_jobs: JobQueue<(), Vec<FolderListing>>` on LanternPdfApp (pdf-hub-w1).
         // A panicking listing delivers nothing; the next due listing makes up for it.
         self.pinned_jobs.submit((), Priority::BACKGROUND, move |_| {
             lantern_pdf_engine::guard(|| folders.iter().map(|f| list(f)).collect::<Vec<FolderListing>>()).unwrap_or_default()

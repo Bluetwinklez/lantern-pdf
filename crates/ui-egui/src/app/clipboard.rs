@@ -230,7 +230,6 @@ impl LanternPdfApp {
         }
         if let Some(image) = image {
             match color_image(&image) {
-                // PLAN: assumed `paste_received_image(page, &egui::ColorImage) -> bool` (pdf-edit-w7)
                 Some(pixels) => {
                     self.paste_received_image_at(ctx, page, &pixels, target.map(|(_, at)| at));
                 }
@@ -413,7 +412,6 @@ impl LanternPdfApp {
                 let Some(view) = self.views.get_mut(i) else { return false };
                 view.session.comments.clear_selection();
                 let outlines = lantern_pdf_engine::comment_outlines(&xfdf);
-                // PLAN: assumed `comments::PastePlacement { xfdf, bounds, count, outlines }` (pdf-comments-w8)
                 view.session.comments.paste = Some(comments::PastePlacement { xfdf, bounds, count, outlines });
                 self.notify_tr("Click where the copied comments go; Escape lets them go");
                 true

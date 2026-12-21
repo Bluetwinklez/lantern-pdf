@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 
 use lantern::quit::CloseScope;
 use lantern::ui::canvas::{PanePress, SplitAt, SplitLayout, SplitViews, TabDropTarget};
-use lantern::ui::contract::Bind; // PLAN: assumed path of `Bind` through the facade
+use lantern::ui::contract::Bind;
 use lantern_pdf_engine::DocId;
 
 use crate::LanternPdfApp;

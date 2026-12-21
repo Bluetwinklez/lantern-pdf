@@ -1,7 +1,6 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 //! The Layers panel: the default configuration's `/Order` tree with an eye column, and the panel
 //! menu's rows.
-// PLAN: assumed `super::right::PanelResult` (pdf-chrome-w13).
 
 use lantern::behavior::{ColumnKey, ColumnWidth, DisplayOrder, IconId, ItemSource, SelectionChange};
 use lantern::keymap::CommandRef;

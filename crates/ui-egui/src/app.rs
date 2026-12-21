@@ -253,7 +253,6 @@ impl LanternPdfApp {
         };
         Self {
             #[cfg(not(target_arch = "wasm32"))]
-            // PLAN: assumed open_worker::queue(&Host, Wake) -> JobQueue<u64, ResultKind> (pdf-shell-w13).
             opens: open_worker::queue(&host, wake.clone()),
             #[cfg(not(target_arch = "wasm32"))]
             save_jobs: queue(&host, &wake, "lantern-pdf-save"),
@@ -874,7 +873,6 @@ impl LanternPdfApp {
         // The picks first: a file the user picked opens ahead of a startup file that arrived with it, which then waits
         // for that open and goes to a background tab.
         self.process_picks(ctx);
-        // PLAN: assumed LanternPdfApp::open_intake(&mut self, &egui::Context), which opens what the intake holds (pdf-shell-w13).
         self.open_intake(ctx);
         self.present_portfolios(ctx);
         if let Some((_, id)) = self.active_ids() {
@@ -973,7 +971,6 @@ impl LanternPdfApp {
         // The accessible window takes the same name, so a screen reader (AT-SPI on Linux, UIA on
         // Windows) can tell it apart (#4614). egui builds the root node afresh every pass.
         ctx.accesskit_node_builder(egui::accesskit_root_id(), |root| root.set_label(self.window_title.as_str()));
-        // PLAN: assumed chrome::shell(&mut LanternPdfApp, &mut egui::Ui), the AppShell pass: menu bar, tab strip, mode bar, window edges and captions (pdf-chrome-w10).
         // The shell's body is the dock, whose document panel draws the page area or what takes its place
         // (`side_panels::document_view`).
         self.panes.keyboard.begin();

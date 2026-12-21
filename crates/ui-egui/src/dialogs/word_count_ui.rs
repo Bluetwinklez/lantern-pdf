@@ -176,7 +176,6 @@ impl StackDialog for WordCountDialog {
 impl LanternPdfApp {
     /// Opens Word count on the options the last one left, with its own one-lane queue on the host's jobs.
     pub(crate) fn open_word_count(&mut self) {
-        // PLAN: assumed `self.wake: Wake` (pdf-hub-w1, `AppServices::wake`)
         let wake = self.wake.clone();
         let queue =
             JobQueue::new(self.host.jobs_shared().clone(), wake.clone(), QueueOptions { lanes: 1, name: "word-count", ..QueueOptions::default() });

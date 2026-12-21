@@ -16,7 +16,6 @@ use lantern_pdf_engine::DocId;
 use lantern_pdf_engine::ocr::{EngineChoice, LANGUAGES, MergeStrategy, OcrGuard, OcrPage, OcrSettings, OutputMode};
 
 use super::job_count::JobCount;
-// PLAN: assumed `crate::notices::{set_progress, end_progress, ProgressKey, ProgressNotice}` from pdf-chrome-w19 (free functions taking the app).
 use crate::i18n;
 use crate::LanternPdfApp;
 use crate::notices::{self, ProgressKey, ProgressNotice};
@@ -516,7 +515,6 @@ impl LanternPdfApp {
         let current = self.views[vi].current() + 1;
         let fields = fields_from(&self.ocr_draft, count);
         let dialog = HostedParamDialog::new(ctx, "ocr.recognize", fields, move |f| recognize_dialog(f, count, current)).held_ok();
-        // PLAN: assumed `crate::dialogs::host::open(app: &mut LanternPdfApp, dialog: HostedParamDialog)` from pdf-dialogs-w4.
         crate::dialogs::host::open(self, dialog);
     }
 

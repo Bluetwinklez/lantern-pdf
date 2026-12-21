@@ -132,7 +132,6 @@ fn messages(
     let kind = tl!(crate::comments_panel::kind_label(a));
     let mut out = vec![Owned {
         key: (holder.page, holder.index),
-        // PLAN: assumed `bridge::id_of(page: usize, index: usize) -> AnnotationId` (pdf-comments-w7)
         id: super::bridge::id_of(holder.page, holder.index).0,
         title: kind.to_string(),
         author: a.author.clone().unwrap_or_default(),

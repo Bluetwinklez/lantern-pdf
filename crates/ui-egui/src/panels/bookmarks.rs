@@ -101,8 +101,7 @@ pub(crate) fn expand_to(view: &mut crate::DocView, outline: &[OutlineItem], leve
             path.pop();
         }
     }
-    // PLAN: assumed `DocView::bookmarks_open: OpenSet<Vec<usize>>` (pdf-canvas-w8); the outline's open state lives
-    // on the view, not in the document.
+    // The outline's open state lives on the view, not in the document.
     walk(outline, 0, level, &mut Vec::new(), &mut view.bookmarks_open);
 }
 

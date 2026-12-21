@@ -191,8 +191,7 @@ fn show_rows(ui: &mut egui::Ui, rows: Vec<PageMenuRow>, pick: &mut PageMenuPick)
             }
             PageMenuRow::Item { label, enabled, pick: choice, chord_of } => {
                 let mut item = MenuItem::new(label).enabled(enabled);
-                // PLAN: assumed `crate::commands::chord_label(&egui::Context, &str) -> Option<String>`, the catalogue's
-                // `Chord::display` of a command's chord (pdf-chrome-w9)
+                // `commands::chord_label` is the catalogue's `Chord::display` of a command's chord.
                 if let Some(text) = chord_of.and_then(|id| crate::commands::chord_label(ui.ctx(), id)) {
                     item = item.shortcut(text);
                 }

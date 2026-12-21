@@ -268,7 +268,7 @@ pub(super) fn show(app: &mut LanternPdfApp, ui: &mut Ui, n: &mut Intents) {
     let pixels = PixelSize::new(info.width.ceil().max(1.0) as u32, info.height.ceil().max(1.0) as u32);
     let mut tool = RegionTool::new(word_shapes(app, &info, page), app.ocr_verify.region, size);
 
-    // PLAN: assumed a kept `Bind<CanvasView>` lets the canvas own its view, fitted to the page when first shown (no `ToolHostResponse::view` copy).
+    // A kept `Bind<CanvasView>` lets the canvas own its view, fitted to the page when first shown.
     let shown = Canvas::new(tl!("Source page")).view(Bind::kept()).document(ViewTarget::new(size)).show(ui, |ui, body| {
         tool.drag = body.keep::<RegionMemory>().drag;
         let paint = AppPaint::new(|cx, view: CanvasView| {

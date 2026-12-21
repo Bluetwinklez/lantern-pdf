@@ -33,7 +33,6 @@ pub(crate) fn open(app: &mut LanternPdfApp, initials: bool, editing: bool) {
     }
     draft.editing = editing;
     let tab = scan::tab(app.host.clone(), app.wake.clone());
-    // PLAN: assumed `dialogs::host::open<D: StackDialog>(app: &mut LanternPdfApp, dialog: D) -> DialogId` (pdf-hub-w2).
     crate::dialogs::host::open(app, SignaturePadDialog::new(draft).scan(tab));
 }
 

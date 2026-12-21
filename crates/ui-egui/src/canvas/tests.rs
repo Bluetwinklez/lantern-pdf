@@ -387,7 +387,6 @@ fn page_info() -> lantern_pdf_render::PageInfo {
 /// spread at a time.
 fn presenting_view(pages: usize, display: PageDisplay, transitions: Vec<lantern_pdf_render::PageTransition>) -> (DocView, DocInfo) {
     let info = DocInfo { pages: vec![page_info(); pages], transitions, ..Default::default() };
-    // PLAN: assumed `DocView::new(id, info, defaults, highlight_fields)` and `ViewDefaults { display, .. }` (pdf-canvas-w8)
     let mut v = DocView::new(DocId(1), &info, ViewDefaults { display, continuous: false, ..Default::default() }, true);
     v.enter_presentation();
     (v, info)
@@ -648,7 +647,6 @@ fn replace_all_is_one_undo_step_and_counts_pages_whose_matches_had_no_paragraph(
     let id = h.state().views[0].id;
     let before = h.state().session.get(id).unwrap().bytes.clone();
     let depth = h.state().session.get(id).unwrap().undo_depth();
-    // PLAN: assumed `DocView::open_replace` and `Find::{query, case_query, replacement}` keep their names (pdf-canvas-w14)
     {
         let view = &mut h.state_mut().views[0];
         view.open_replace();

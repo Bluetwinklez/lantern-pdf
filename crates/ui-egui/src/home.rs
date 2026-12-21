@@ -144,7 +144,6 @@ pub fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     let recommended: Vec<&'static ToolGroup> = RECOMMENDED.iter().filter(|id| !app.is_tool_pinned(id)).filter_map(|id| catalog::group(id)).collect();
     let asked = RefCell::new(Vec::new());
 
-    // PLAN: assumed fields `recent_view: RecentView` and `recent_sort: RecentSort` on LanternPdfApp (pdf-hub-w1).
     let (mut view, mut sort) = (app.recent_view, app.recent_sort);
     let mut screen = StartScreen::new(lantern::ui::contract::Bind::bound(&mut view), lantern::ui::contract::Bind::bound(&mut sort), &files)
         .max_recent(app.recent_limit)
@@ -228,7 +227,6 @@ pub fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
             Asked::Select(id) => app.select_tool(ui.ctx(), id),
             Asked::Open => app.open_dialog(),
             Asked::Unpin(id) => app.unpin_tool(id),
-            // PLAN: assumed `LanternPdfApp::open_pin_tools(&mut self)` (pdf-dialogs-w9).
             Asked::PinTools => app.open_pin_tools(),
             Asked::CloseCommunityCard => app.community_card_closed = true,
             Asked::Link(id) => {

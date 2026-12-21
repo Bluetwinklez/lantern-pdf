@@ -255,7 +255,6 @@ impl LanternPdfApp {
         })
         .tab(tab.index())
         .held_ok();
-        // PLAN: assumed `dialogs::host::open(app: &mut LanternPdfApp, dialog: impl StackDialog) -> DialogId` (pdf-hub-w2)
         crate::dialogs::host::open(self, dialog);
     }
 

@@ -1219,7 +1219,6 @@ fn route_press(
             }
         }
         Owner::Badge { .. } => {}
-        // PLAN: assumed `prepare::tool::field_press(session, form, press)` (pdf-forms-w9).
         Owner::PrepareField { .. } => crate::prepare::tool::field_press(session, cx.form, press),
         // The Edit text families' presses, a modified press first taking it for the objects selected together.
         Owner::Paragraph { .. } | Owner::Added { .. } | Owner::Picture { .. } | Owner::Objects { .. } | Owner::Frame { .. } => {
@@ -1690,8 +1689,6 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     // Security, stay as they are.
     let secured = show_secured_notice && doc.security_summary().is_some_and(|s| !(s.owner || (s.permissions.modify() && s.permissions.assemble())));
     let repaired = !doc.repair_log().is_empty();
-    // PLAN: assumed `notices(view, doc, secured, repaired, lock_offer, banner, ui)`: pdf-canvas-w16 drops the tokens
-    // argument and gives no other change.
     let bars_top = ui.available_rect_before_wrap().top();
     let notice = notices(view, doc, secured, repaired, lock_offer, crate::sign_ui::banner(&doc.signatures), ui);
     // The notice bars' height keeps the floating toolbar below them (the dock's top inset, next pass).
@@ -1739,8 +1736,7 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     // Full screen shows the pages on black, as production does.
     let surround = if app.full_screen_document() { PasteboardColor::Black } else { PasteboardColor::Default };
     let view = &mut app.views[index];
-    // PLAN: assumed `page_tools::seen_tool(&PageSession, QuickTool) -> QuickTool`, the placing rule `page_tool`
-    // applies (copied comments on the pointer make the page see Select), so the parts gate on the same tool.
+    // `page_tools::seen_tool` is the placing rule `page_tool` applies (copied comments on the pointer make the page see Select), so the parts gate on the same tool.
     let tool = page_tools::seen_tool(&view.session, chosen);
     let keyboard_enabled = unobstructed && tool == QuickTool::Select && !preparing && !presenting && view.session.comments.paste.is_none();
     let keyboard_link = if keyboard_enabled {
@@ -2345,8 +2341,6 @@ fn apply_frame_requests(app: &mut LanternPdfApp, ctx: &egui::Context, index: usi
         None => {}
     }
     if let Some(initials) = open_signature {
-        // PLAN: assumed `dialogs::signature::open(app, initials, editing: bool)` (pdf-hub-w3 gives
-        // `signature::open(self, initials, editing)`, forms AP-4).
         crate::dialogs::signature::open(app, initials, false);
     }
     if open_boxes {

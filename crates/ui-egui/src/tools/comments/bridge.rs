@@ -21,8 +21,6 @@ use super::{
     Annotation, CommentPrefs, CommentTool, DocInfo, Edit, LineEnding, NewAnnotation, PageInfo, QuickTool, Shape, replacement_parents, replaces_text,
     tool_for,
 };
-// PLAN: assumed `PagePart::new(owner, page, shape: Vec<egui::Rect>, layer)` with `.passes_drag()`, `.tip(String)` and
-// `.cursor(CursorIcon)`, and `Owner::Comment { index }` (pdf-canvas-w9, `canvas/page_parts.rs`).
 use crate::canvas::page_parts::{Owner, PageLayer, PagePart};
 
 /// The id of the annotation at `index` on `page`: the page in the high 32 bits, the index in the low 32.

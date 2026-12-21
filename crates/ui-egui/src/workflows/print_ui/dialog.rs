@@ -145,7 +145,6 @@ impl LanternPdfApp {
         dialog.set_driver(DriverControls::Properties);
         // A long fleet: the printer list searches, Save as PDF stays at its end (production 0c39992c9).
         dialog.set_printer_search(true);
-        // PLAN: assumed `dialogs::host::open<D: StackDialog>(app: &mut LanternPdfApp, dialog: D)` (pdf-dialogs-w4).
         crate::dialogs::host::open(self, dialog);
     }
 
@@ -209,7 +208,6 @@ impl LanternPdfApp {
         let edited = dialog.requests_mut().take_edited();
         let fields = dialog.fields_mut().clone();
         let action = dialog.take_action();
-        // PLAN: assumed HostedPrint::take_settings_clicked(&mut self) -> bool (F-1)
         let settings_clicked = dialog.take_settings_clicked();
         let step = dialog.take_preview_step();
         let paper_px = dialog.take_paper_px();
@@ -276,7 +274,6 @@ impl LanternPdfApp {
         d.sheet = d.sheet.min(sheets.len().saturating_sub(1));
 
         let thumbs = Thumbnails::<PrintPage>::in_context(ctx, "print-preview", ThumbnailOptions::new().max_side(PREVIEW_MAX_SIDE as u32));
-        // PLAN: assumed DocPages::new(&Session, DocId) -> DocPages (pdf-canvas-w10)
         let pages = DocPages::new(&self.session, id);
         let input = SheetInput {
             d: &self.print_draft,

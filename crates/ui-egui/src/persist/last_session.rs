@@ -13,7 +13,6 @@ impl LanternPdfApp {
     pub(crate) fn open_session(&self) -> Session {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            // PLAN: assumed `DocView::current(&self) -> usize` (pdf-canvas-w11)
             let path = |v: &crate::DocView| self.session.get(v.id).and_then(|d| d.path.as_deref()).map(session::absolute);
             let documents = self
                 .first_views()

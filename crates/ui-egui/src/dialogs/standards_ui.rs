@@ -156,7 +156,6 @@ impl LanternPdfApp {
     /// Opens the PDF/A dialog on the remembered level, with nothing verified yet.
     pub(crate) fn open_pdfa(&mut self) {
         let dialog = PdfaDialog { id: dialog_id("pdfa"), form: LevelForm { level: self.pdfa.level }, shown: self.pdfa_declared(), action: None };
-        // PLAN: assumed `fn open<D: StackDialog>(app: &mut LanternPdfApp, dialog: D)` (pdf-hub-w2)
         crate::dialogs::host::open(self, dialog);
     }
 
@@ -193,7 +192,6 @@ impl LanternPdfApp {
 
     /// Runs what the open PDF/A dialog asked for and refreshes what it shows of the document.
     pub(crate) fn pdfa_pass(&mut self, ctx: &egui::Context) {
-        // PLAN: assumed `self.dialogs: DialogHost` with `fn get_mut<D: StackDialog>(&mut self) -> Option<&mut D>` (pdf-hub-w1 field, pdf-hub-w2 host)
         let Some((level, action)) = self.dialogs.get_mut::<PdfaDialog>().map(|d| (d.form.level, d.action.take())) else { return };
         self.pdfa.level = level;
         // `Some(x)` replaces the shown issues with `x`.

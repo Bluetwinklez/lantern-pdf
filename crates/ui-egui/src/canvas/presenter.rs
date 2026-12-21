@@ -32,7 +32,6 @@ const MAX_DISPLAY: f64 = 24.0 * 3600.0;
 
 /// The single chords full screen takes from the page while the tool runs (Enter arrives as the
 /// tool host's submit key).
-// PLAN: assumed `Key::Space` and `Key::Backspace` variant names of lantern::keymap::Key.
 pub(crate) const PRESENT_KEYS: &[Chord] = &[Chord::plain(Key::Space), Chord::plain(Key::Backspace)];
 
 /// What full screen remembers between frames.

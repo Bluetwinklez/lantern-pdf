@@ -18,7 +18,6 @@ use lantern_pdf_engine::{DocId, Edit, NoteIcon, ReviewState, Shape};
 use lantern_pdf_render::{Annotation, AttachmentSource, DocInfo, ReviewStates};
 
 use crate::canvas::DocView;
-// PLAN: assumed `crate::comments::{kind_of, pdf_date_seconds, thread_id, rgb8}` re-exported (`rgb8` is private in w7's bridge) and `CommentView::{panel, select_keys, copy_text_request}` (pdf-comments-w7)
 use crate::comments::{CommentPrefs, CommentTool, kind_of, pdf_date_seconds, replacement_parents, rgb8, thread_id};
 use crate::panels::Nav;
 

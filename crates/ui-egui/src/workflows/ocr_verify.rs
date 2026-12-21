@@ -21,7 +21,6 @@ use lantern::host::queue::Priority;
 use lantern_pdf_engine::ocr::{OcrGuard, OcrPage, OcrSettings, OutputMode, PlacedWord, clamp_region};
 use lantern_pdf_engine::{DocId, Session};
 
-// PLAN: assumed `super::job_count::JobCount` (pdf-print-ocr-w6): `Default`, `set(done, total)`, `read() -> (usize, usize)`, `cancel()`, `cancelled() -> bool`.
 use super::job_count::JobCount;
 use crate::i18n;
 use crate::LanternPdfApp;
@@ -556,7 +555,6 @@ impl OcrVerify {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
-            // PLAN: assumed `lantern::atomic::atomic_write(&Path, &[u8]) -> Result<(), impl Display>` (pdf-shell-w14 note).
             lantern::atomic::atomic_write(&path, text.as_bytes()).map_err(|e| e.to_string())?;
         }
         Ok((entries, changed))
@@ -939,7 +937,6 @@ impl OcrVerify {
         self.message = if is_region { tl!("Re-reading the region…").to_string() } else { tl!("Re-reading the page…").to_string() };
         self.ticket = self.ticket.wrapping_add(1);
         let ticket = self.ticket;
-        // PLAN: assumed `LanternPdfApp::verify_jobs: JobQueue<VerifyJob, VerifyDone>` and `LanternPdfApp::wake: lantern_host::Wake` (pdf-hub-w1).
         let wake = app.wake.clone();
         app.verify_jobs.submit(VerifyJob::Reread(ticket), Priority::default(), move |cancel| {
             let result = lantern_pdf_engine::ocr::recognizers(&job.settings).and_then(|r| {
@@ -1451,7 +1448,6 @@ fn save_editable(app: &mut LanternPdfApp, bytes: Arc<Vec<u8>>, name: String, doc
 #[cfg(not(target_arch = "wasm32"))]
 fn write_editable(app: &mut LanternPdfApp, target: &std::path::Path, bytes: Arc<Vec<u8>>) {
     with_state(app, |v, _| v.phase = Phase::Saving);
-    // PLAN: assumed `LanternPdfApp::host: Arc<Host>` (pdf-hub-w1).
     match app.host.files().write(target, &bytes, lantern::host::WriteIntent::SaveAs) {
         Ok(_) => {
             with_state(app, |v, _| v.finish());
@@ -2375,7 +2371,6 @@ mod tests {
     /// changes; once the review is rejected, the application quits.
     #[test]
     fn quitting_brings_an_open_review_forward() {
-        // PLAN: assumed `LanternPdfApp::close_requested(&mut self) -> CloseDecision` (pdf-shell-w15) and the shell's `CloseDecision` at this path.
         use lantern::ui::shell::embed::CloseDecision;
         let mut app = LanternPdfApp::for_unit_tests();
         let bytes = Session::new().create_from_text("t", "Recognize these scanned words").expect("fixture").to_vec();

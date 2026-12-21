@@ -275,7 +275,7 @@ pub struct SharedFieldPropsDialog {
 impl SharedFieldPropsDialog {
     /// The dialog for editing `names` together, or why they can't be (a message for `tl!`).
     pub fn new(doc: &lantern_pdf_engine::Document, names: Vec<String>) -> Result<Self, &'static str> {
-        // PLAN: assumed `RecentColours: Default` (pdf-comments-w10); `finish` replaces it with the app's handle each pass.
+        // `finish` replaces the default `RecentColours` with the app's handle each pass.
         Ok(SharedFieldPropsDialog { draft: Draft::new(doc, names)?, held: HeldAnswer::new(), recent: RecentColours::default(), pending_colour: None })
     }
 
