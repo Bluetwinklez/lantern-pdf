@@ -96,16 +96,17 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
         if blocker.is_some() {
             combine_button = combine_button.tooltip(why);
         }
-        if combine_button.show(ui).clicked() {
+        let combine_button = combine_button.show(ui);
+        if combine_button.clicked() {
             combine = true;
         }
+        job_status(ui, combine_button.response.rect, merging, checking, reading);
         let hint = if grid {
             tl!("Files are combined in the order shown. Drag them to change it.")
         } else {
             tl!("Files are combined from top to bottom. Leave Pages empty to take every page.")
         };
         Text::new(hint).show(ui);
-        job_status(ui, merging, checking, reading);
 
         Bar::new(tl!("Combine"), BarKind::Tool).show(ui, |ui, _| {
             add_files(app, ui);
@@ -238,14 +239,22 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     skip_prompt(app, ui);
 }
 
-fn job_status(ui: &mut egui::Ui, merging: bool, checking: bool, reading: bool) {
+/// What runs in the background, in the free space beside the Combine button (`button`). It takes no room in the
+/// page's layout: a scan starts and ends on its own after every change to the list, and a line of its own moved the
+/// toolbar and the files under the pointer, so a click landed on something else.
+fn job_status(ui: &mut egui::Ui, button: egui::Rect, merging: bool, checking: bool, reading: bool) {
+    let left = button.right() + ui.spacing().item_spacing.x;
+    let beside = egui::Rect::from_min_max(egui::pos2(left, button.top()), egui::pos2(ui.max_rect().right().max(left), button.bottom()));
+    // Made whether or not there is something to say, so the widgets after it keep their ids.
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(beside).layout(layout).id_salt("job-status"));
     if merging {
-        Text::new(tl!("Combining…")).show(ui);
+        Text::new(tl!("Combining…")).show(&mut ui);
     } else if checking {
-        Text::new(tl!("Checking…")).show(ui);
+        Text::new(tl!("Checking…")).show(&mut ui);
     }
     if reading {
-        Text::new(tl!("Reading files…")).show(ui);
+        Text::new(tl!("Reading files…")).show(&mut ui);
     }
 }
 

@@ -916,7 +916,7 @@ fn open_documents_already_in_the_list_are_not_added_again() {
     h.execute("page.combine");
     h.run_steps(3);
     let add_all = |h: &mut Harness<'static, LanternPdfApp>| {
-        // The toolbar sits under the background-work lines: let them come and go before aiming at it.
+        // The list is as the last scan and read left it before the next click.
         settle_combine_jobs(h);
         h.get_by_label("Add open documents").click();
         h.run_steps(2);
@@ -944,8 +944,8 @@ fn open_documents_already_in_the_list_are_not_added_again() {
     assert_eq!(names(&h), ["a.pdf", "report.pdf", "report.pdf", "b.pdf"]);
 }
 
-/// Steps frames until the Combine page shows no background work (the conflict scan, reading files): the lines that
-/// say so sit above the toolbar and come and go with it, moving everything below them.
+/// Steps frames until the Combine page shows no background work (the conflict scan, reading files), which it names
+/// beside its Combine button.
 pub(crate) fn settle_combine_jobs(h: &mut Harness<'static, LanternPdfApp>) {
     let idle = |h: &mut Harness<'static, LanternPdfApp>| {
         ["Checking…", "Reading files…", "Combining…"].iter().all(|line| h.query_all_by_label(line).next().is_none())
