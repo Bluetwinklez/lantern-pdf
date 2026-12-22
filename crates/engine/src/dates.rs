@@ -997,10 +997,10 @@ mod tests {
         assert_eq!(s.today_text(None, None).as_deref(), Ok("noiembrie 2023"));
         s.set_date_format("ddd, d mmm").unwrap();
         assert_eq!(s.today_text(None, None).as_deref(), Ok("mar., 14 nov."));
-        // `14 noiembrie 2023` is WinAnsi; the weekday `marți` (ț, comma below) is not, so Fill & Sign refuses that format.
+        // `14 noiembrie 2023` is WinAnsi; the weekday `marți` (ț, comma below) is not, and is
+        // drawn from the bundled Inter face.
         assert_eq!(s.today_text_for_pdf(Some("d mmmm yyyy"), Some("ro")).as_deref(), Ok("14 noiembrie 2023"));
-        let e = s.today_text_for_pdf(Some("dddd d mmmm yyyy"), Some("ro")).unwrap_err();
-        assert!(e.contains("can't be written into the PDF yet"), "{e}");
+        assert_eq!(s.today_text_for_pdf(Some("dddd d mmmm yyyy"), Some("ro")).as_deref(), Ok("marți 14 noiembrie 2023"));
     }
 
     #[test]
