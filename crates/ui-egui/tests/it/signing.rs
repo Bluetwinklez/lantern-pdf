@@ -164,10 +164,16 @@ fn sign_with_created_id(h: &mut Harness<'static, LanternPdfApp>, dir: &std::path
         app.sign_draft.as_ref().and_then(|d| d.error.as_deref()) == Some("The password is incorrect.")
     });
     h.get_by_label("The password is incorrect.");
-    h.state_mut().sign_draft.as_mut().unwrap().password = "secret12".into();
-    field(h, "Reason").click();
+    // The dialog showed only a spinner while the job ran and grows back with the error: let its
+    // place settle, and focus the field by its node rather than a click at last frame's position.
+    h.run_steps(2);
+    field(h, "Reason").focus();
     h.run_steps(1);
     field(h, "Reason").type_text("I approve");
+    h.run_steps(1);
+    support::wait_until(h, "the typed reason", |app| app.sign_draft.as_ref().is_some_and(|d| d.reason == "I approve"));
+    h.state_mut().sign_draft.as_mut().unwrap().password = "secret12".into();
+    h.run_steps(1);
     support::outside_menus(h, "Sign").click();
     wait_for_signatures(h, 1);
 
