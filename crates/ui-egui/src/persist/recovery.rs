@@ -767,7 +767,8 @@ mod idle_tests {
         let folder = dir.path().join("recovery");
         let (mut app, _, jobs) = app_in(Some(&folder));
         let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
-        app.session.open_new("Untitled.pdf", bytes).unwrap();
+        // The quit asks about documents shown in a tab: open it as Create does, with its tab.
+        app.open_new_document("Untitled.pdf", bytes).unwrap();
         let ctx = egui::Context::default();
         let base = web_time::Instant::now();
         frame(&mut app, &ctx, base);
