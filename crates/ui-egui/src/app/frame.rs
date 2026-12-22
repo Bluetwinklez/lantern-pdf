@@ -10,7 +10,7 @@ impl LanternPdfApp {
     /// command states and host. eframe calls the hook once per frame, before the first pass, so
     /// a second pass of the same frame runs on what this call set and fires nothing twice.
     pub(super) fn prepare_raw_input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-        crate::keyboard_focus::take_pane_keys(self, raw);
+        crate::keyboard_focus::take_pane_keys(self, ctx, raw);
         // Preferences and the control channel only change `title_bar_choice`; the window follows on the
         // next frame. Asking the policy again when nothing changed would re-read the platform each frame.
         if self.applied_title_bar != Some(self.title_bar_choice) {

@@ -1740,7 +1740,7 @@ pub fn document_area_at(app: &mut LanternPdfApp, index: usize, rect: Rect, ui: &
     let tool = page_tools::seen_tool(&view.session, chosen);
     let keyboard_enabled = unobstructed && tool == QuickTool::Select && !preparing && !presenting && view.session.comments.paste.is_none();
     let keyboard_link = if keyboard_enabled {
-        keyboard::input(ui, &pane_focus, view, doc)
+        keyboard::input(ui, &pane_focus, view, doc, &mut app.panes.keyboard)
     } else {
         None
     };

@@ -5,6 +5,7 @@ use lantern_pdf_engine::Document;
 use lantern_pdf_render::{Annotation, Link, LinkTarget};
 
 use super::DocView;
+use crate::keyboard_focus::PaneFocus;
 use crate::{comments, forms_ui};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -90,9 +91,16 @@ fn take_action(ui: &Ui, tab: bool, arrows: bool, has_annotation: bool) -> Option
 }
 
 /// Arrow keys move the annotation cursor. Enter activates it and Tab enters the form's own Tab order.
-pub(super) fn input(ui: &Ui, response: &Response, view: &mut DocView, doc: &Document) -> Option<Follow> {
+///
+/// The arrows the cursor took last pass come from `keys`, which took them from the raw input before the runtime's key
+/// stage could give them to the page view (`keyboard_focus::take_pane_keys`); they rejoin this pass's input here.
+pub(super) fn input(ui: &Ui, response: &Response, view: &mut DocView, doc: &Document, keys: &mut PaneFocus) -> Option<Follow> {
     if !response.has_focus() || !response.enabled() {
         return None;
+    }
+    let taken = keys.take_arrows(response.id);
+    if !taken.is_empty() {
+        ui.ctx().input_mut(|input| input.events.extend(taken));
     }
     let rotation = view.view.rotation;
     let generation = doc.edit_generation();
@@ -103,6 +111,9 @@ pub(super) fn input(ui: &Ui, response: &Response, view: &mut DocView, doc: &Docu
     }
     let tab = forms_ui::has_tab_stop(doc);
     let arrows = items(doc, rotation).next().is_some();
+    if arrows {
+        keys.wants_arrows(response.id);
+    }
     ui.ctx().memory_mut(|memory| {
         memory.set_focus_lock_filter(response.id, EventFilter {
             tab,

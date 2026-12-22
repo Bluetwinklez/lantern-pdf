@@ -31,11 +31,35 @@ pub(crate) struct PaneFocus {
     last: Option<Region>,
     /// F6 presses taken from the frame's raw input before the runtime's key stage sees them: `true` is forward.
     pending: Vec<bool>,
+    /// The canvas stop whose annotation cursor took the arrow keys in the last pass. The runtime does not know this
+    /// egui focus as one of its stops, so its key stage would hand the arrows to the page view as nudges and take them
+    /// out of egui's input; [`take_pane_keys`] takes them first while the stop still has the focus.
+    arrows_for: Option<Id>,
+    /// The plain arrow presses and releases taken from this pass's raw input, with the stop they were taken for, given
+    /// back to it in its pass ([`Self::take_arrows`]).
+    arrows: Option<(Id, Vec<egui::Event>)>,
 }
 
 impl PaneFocus {
     pub(crate) fn begin(&mut self) {
         self.visible.clear();
+        self.arrows_for = None;
+    }
+
+    /// The canvas stop `id` takes the arrow keys in this pass: they are taken for it from the next pass's raw input.
+    pub(crate) fn wants_arrows(&mut self, id: Id) {
+        self.arrows_for = Some(id);
+    }
+
+    /// The arrow keys taken from this pass's raw input for the canvas stop `id`.
+    pub(crate) fn take_arrows(&mut self, id: Id) -> Vec<egui::Event> {
+        match self.arrows.take() {
+            Some((taken_for, events)) if taken_for == id => events,
+            other => {
+                self.arrows = other;
+                Vec::new()
+            }
+        }
     }
 
     pub(crate) fn stop(&mut self, ui: &mut Ui, region: Region, label: impl AsRef<str>) -> Response {
@@ -82,18 +106,42 @@ fn is_pane_key(event: &egui::Event) -> Option<bool> {
 /// key stage binds F6 to its own pane move, which only knows the shell's slots and would consume the press before
 /// [`cycle`] could read it; the app's regions (the dock panels, the view rail, each canvas) are the F6 stops here.
 /// While a dialog, the palette or a prompt is up the press stays in the input: the runtime keeps focus in the trap.
-pub(crate) fn take_pane_keys(app: &mut LanternPdfApp, raw: &mut egui::RawInput) {
+///
+/// The plain arrow keys go the same way while the canvas stop whose annotation cursor took them last pass still has
+/// the focus: the runtime, which does not know that egui focus as one of its stops, would give them to the page view
+/// as nudges (scrolling or turning the page) and take them out of egui's input. The stop reads them back in its pass.
+pub(crate) fn take_pane_keys(app: &mut LanternPdfApp, ctx: &Context, raw: &mut egui::RawInput) {
+    app.panes.keyboard.arrows = None;
     if blocked(app) {
         return;
     }
-    let pending = &mut app.panes.keyboard.pending;
-    raw.events.retain(|event| match is_pane_key(event) {
-        Some(forward) => {
+    let keyboard = &mut app.panes.keyboard;
+    let arrows_for = keyboard.arrows_for.filter(|&id| ctx.memory(|memory| memory.has_focus(id)));
+    let pending = &mut keyboard.pending;
+    let mut arrows = Vec::new();
+    raw.events.retain(|event| {
+        if let Some(forward) = is_pane_key(event) {
             pending.push(forward);
-            false
+            return false;
         }
-        None => true,
+        if arrows_for.is_some() && is_plain_arrow(event) {
+            arrows.push(event.clone());
+            return false;
+        }
+        true
     });
+    if let Some(id) = arrows_for
+        && !arrows.is_empty()
+    {
+        keyboard.arrows = Some((id, arrows));
+    }
+}
+
+fn is_plain_arrow(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key { key: Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown, modifiers, .. } if *modifiers == Modifiers::NONE
+    )
 }
 
 pub(crate) fn cycle(app: &mut LanternPdfApp, ctx: &Context) {
