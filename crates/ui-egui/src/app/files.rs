@@ -937,6 +937,11 @@ impl LanternPdfApp {
             if target_group.is_some() {
                 pending.target_group = target_group;
             }
+            // A tool chosen for it while it is still opening runs on it once open, in front.
+            if then.is_some() {
+                pending.then = then;
+                pending.activate = true;
+            }
             return OpenOutcome::Pending;
         }
         // The same file named again while its password is being asked for joins that prompt

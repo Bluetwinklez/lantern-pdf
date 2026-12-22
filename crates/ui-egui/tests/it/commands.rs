@@ -330,7 +330,11 @@ fn a_tool_chosen_with_an_already_open_file_focuses_its_tab_and_still_runs() {
         app.active = None;
     });
     run_command(&mut h, "export.text");
-    h.run_steps(3);
+    // The file may still be opening in the background when it is picked: the tool waits for it.
+    assert!(
+        support::step_until(&mut h, |h| h.state().active.is_some() && export_open(h)),
+        "timed out waiting for the focused tab and the chosen tool"
+    );
     let app = h.state();
     assert_eq!(app.views.len(), 1, "the existing tab is reused, not duplicated");
     assert_eq!(app.active, Some(0), "the pick focused the tab it already opened");
