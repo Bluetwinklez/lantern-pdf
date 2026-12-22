@@ -880,6 +880,8 @@ fn quitting_with_unsaved_changes_still_remembers_every_file() {
             app.open_path(f);
         })
     });
+    // The files open in the background: their tabs arrive on a later frame.
+    support::wait_until(&mut h, "opened files", |app| app.views.len() == 2);
     for tab in 0..2 {
         h.state_mut().active = Some(tab);
         h.state_mut().views[tab].select_pages(&[0]);
@@ -903,6 +905,28 @@ fn quitting_with_unsaved_changes_still_remembers_every_file() {
     support::wait_until(&mut h, "reopened files", |app| app.views.len() == 2);
     assert_eq!(open_paths(h.state()), files, "both files come back");
     assert_eq!(h.state().active, Some(1), "with b.pdf in front, as when the quit began");
+}
+
+/// Files open in the background, so the app can close before it has got to all of them (a second launch
+/// closed at once, say): the ones still on their way are remembered too, or that quit forgot them for good.
+#[test]
+fn files_still_opening_at_the_quit_are_remembered() {
+    let dir = TempPdfs::new("still-opening");
+    let files = [dir.file("a.pdf", 1), dir.file("b.pdf", 1)];
+    let (mut app, _jobs) = crate::control::app_with_manual_jobs();
+    app.reopen_last_session = true;
+    for file in &files {
+        app.open_path(file);
+    }
+    assert!(app.views.is_empty(), "neither has opened yet");
+    let settings = app.settings_snapshot();
+    let mut h = session_harness(move |app| {
+        app.apply_settings(&settings);
+        app.reopen_last_files(&[]);
+    });
+    support::wait_until(&mut h, "reopened files", |app| app.views.len() == 2);
+    assert_eq!(open_paths(h.state()), files, "both files come back");
+    assert_eq!(h.state().active, Some(1), "with the one asked for last in front");
 }
 
 #[test]

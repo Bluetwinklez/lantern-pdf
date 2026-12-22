@@ -8,18 +8,41 @@ use lantern::platform::session::{self, MAX_DOCUMENTS, Session, SessionDocument};
 use crate::LanternPdfApp;
 
 impl LanternPdfApp {
-    /// The files open now. Documents that were never saved to a file are left out (crash
-    /// recovery keeps their unsaved work), and so is everything on the web, which has no paths.
+    /// The files open now, then those still on their way to a tab (being read, or waiting for their
+    /// password): files open in the background, so a quit soon after the launch would otherwise
+    /// forget the ones it had not got to yet. Documents that were never saved to a file are left
+    /// out (crash recovery keeps their unsaved work), and so is everything on the web, which has
+    /// no paths.
     pub(crate) fn open_session(&self) -> Session {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let path = |v: &crate::DocView| self.session.get(v.id).and_then(|d| d.path.as_deref()).map(session::absolute);
+            // A file on its way opens at the page asked for, if one was, and comes to the front when `activate`.
+            let prompt = self.password_prompt.iter().map(|p| (p.path.as_deref(), p.after_open.as_ref(), p.activate));
+            let queued = self.pending_opens.iter().map(|p| (p.path.as_deref(), p.after_open.as_ref(), p.activate));
+            let opening: Vec<(SessionDocument, bool)> = prompt
+                .chain(queued)
+                .filter_map(|(path, place, activate)| {
+                    let page = match place {
+                        Some(lantern_pdf_render::RemoteDestination::Page { page, .. }) => *page,
+                        _ => 0,
+                    };
+                    let document = SessionDocument { path: session::absolute(path?), window: None, view: serde_json::json!({ "page": page }) };
+                    Some((document, activate))
+                })
+                .collect();
+            let active = opening
+                .iter()
+                .rev()
+                .find(|(_, activate)| *activate)
+                .map(|(document, _)| document.path.clone())
+                .or_else(|| self.active.and_then(|i| self.views.get(i)).and_then(path));
             let documents = self
                 .first_views()
                 .filter_map(|v| Some(SessionDocument { path: path(v)?, window: None, view: serde_json::json!({ "page": v.current() }) }))
+                .chain(opening.into_iter().map(|(document, _)| document))
                 .take(MAX_DOCUMENTS)
                 .collect();
-            let active = self.active.and_then(|i| self.views.get(i)).and_then(path);
             Session { documents, active }
         }
         #[cfg(target_arch = "wasm32")]
