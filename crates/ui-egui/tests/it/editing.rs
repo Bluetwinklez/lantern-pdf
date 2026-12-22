@@ -1968,6 +1968,7 @@ fn one_password_unlocks_several_selected_files_and_undo_locks_them_again() {
     );
     h.run_steps(3);
     h.state_mut().select_combine_rows(&[1, 2, 3]);
+    crate::combine_grid::settle_combine_jobs(&mut h);
     h.run_steps(1);
     h.get_all_by_label("Unlock…").next().unwrap().click(); // the toolbar's (the rows' links come after it)
     h.run_steps(3);
