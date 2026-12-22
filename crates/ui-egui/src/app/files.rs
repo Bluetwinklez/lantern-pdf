@@ -937,11 +937,13 @@ impl LanternPdfApp {
             if target_group.is_some() {
                 pending.target_group = target_group;
             }
-            // A tool chosen for it while it is still opening runs on it once open, in front.
+            // A tool chosen for it while it is still opening runs on it once open.
             if then.is_some() {
                 pending.then = then;
-                pending.activate = true;
             }
+            // Asked for by name, it comes to the front once open, as an open file's tab would now,
+            // even if it was on its way to a background tab.
+            pending.activate = true;
             return OpenOutcome::Pending;
         }
         // The same file named again while its password is being asked for joins that prompt
@@ -960,6 +962,7 @@ impl LanternPdfApp {
             if target_group.is_some() {
                 prompt.target_group = target_group;
             }
+            prompt.activate = true;
             return OpenOutcome::Pending;
         }
         let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
@@ -988,11 +991,14 @@ impl LanternPdfApp {
     /// Reopen `path` from the last session: shown at `place` once open, and brought to the front only when `front`.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn reopen_path(&mut self, path: &str, place: lantern_pdf_render::RemoteDestination, front: bool) {
+        let on_its_way = |p: &&mut PendingOpen| p.path.as_deref().is_some_and(|p| same_file(p, path));
+        // One already on its way to the front stays that way.
+        let asked = self.pending_opens.iter_mut().find(on_its_way).is_some_and(|p| p.activate);
         if !matches!(self.open_file_request(path, Some(place), None, None, None), OpenOutcome::Pending) {
             return;
         }
-        if let Some(pending) = self.pending_opens.iter_mut().find(|p| p.path.as_deref().is_some_and(|p| same_file(p, path))) {
-            pending.activate = front;
+        if let Some(pending) = self.pending_opens.iter_mut().find(on_its_way) {
+            pending.activate = front || asked;
         }
     }
 
