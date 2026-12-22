@@ -8270,6 +8270,40 @@ fn text_the_standard_fonts_cannot_draw_is_never_silent_through_tools() {
     assert!(!text.contains("?? OK"), "{text}");
 }
 
+/// Turkish, Polish and Cyrillic typed into a comment, Fill & Sign text, a watermark and a header
+/// through the tools are drawn, not `?`: no warning, the page's text and the comment read back as
+/// typed after a save, and the comment can be edited again.
+#[test]
+fn text_in_turkish_polish_and_cyrillic_is_drawn_through_tools() {
+    let dir = workdir("latin-extended");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "a.pdf" }))["doc"].as_u64().unwrap();
+    let blank = a.call("page_render", &json!({ "doc": doc, "page": 1, "dpi": 72 })).unwrap();
+    let texts = ["Not: Türkçe ğüşıöçİ açıklama", "Zażółć gęślą jaźń", "Привет, мир"];
+    for (i, contents) in texts.iter().enumerate() {
+        let top = 20 + 40 * i;
+        let args = json!({ "doc": doc, "page": 1, "type": "textbox", "rect": [5, top, 195, top + 30], "contents": contents, "font_size": 9 });
+        let out = ok(&mut a, "comment_add", args);
+        assert!(out.get("warnings").is_none(), "{out}");
+    }
+    assert!(a.call("page_render", &json!({ "doc": doc, "page": 1, "dpi": 72 })).unwrap() != blank, "the comments show");
+    let out = ok(&mut a, "fill_sign_add", json!({ "doc": doc, "page": 2, "type": "text", "at": [20, 60], "text": "İmza: Ayşe Yılmaz" }));
+    assert!(out.get("warnings").is_none(), "{out}");
+    ok(&mut a, "doc_watermark", json!({ "doc": doc, "text": "GİZLİ", "pages": [3], "rotation": 0, "font_size": 20, "offset_y": 60 }));
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "drawn.pdf" }));
+    let doc = ok(&mut a, "doc_open", json!({ "path": "drawn.pdf" }))["doc"].as_u64().unwrap();
+    let pages = page_text(&mut a, doc);
+    for want in texts {
+        assert!(pages[0].contains(want), "{want}: {pages:?}");
+    }
+    assert!(pages[1].contains("İmza: Ayşe Yılmaz") && pages[2].contains("GİZLİ"), "{pages:?}");
+    let listed = ok(&mut a, "comment_list", json!({ "doc": doc })).to_string();
+    assert!(texts.iter().all(|t| listed.contains(t)), "{listed}");
+    let out = ok(&mut a, "comment_edit", json!({ "doc": doc, "page": 1, "index": 1, "contents": "Şimdi değişti" }));
+    assert!(out.get("warnings").is_none(), "{out}");
+    assert!(page_text(&mut a, doc)[0].contains("Şimdi değişti"));
+}
+
 /// #1908: `comment_edit font_size` resizes the text of a text box, in one undo step, and refuses
 /// sizes outside 1-400 pt and comments without text.
 #[test]

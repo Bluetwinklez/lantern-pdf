@@ -1360,6 +1360,17 @@ fn a_pdfa_form_keeps_the_value_without_asking_viewers_to_redraw() {
     assert!(!need_appearances(&doc), "PDF/A forbids /NeedAppearances");
 }
 
+/// The letters of a button caption its font lacks are drawn from the bundled face beside it.
+#[test]
+fn a_turkish_button_caption_is_drawn() {
+    let mut doc = fixture();
+    let go = add_field(&mut doc, 0, [50.0, 50.0, 250.0, 80.0], &NewField::Button { caption: "Değişikliği yazdır".into() }, Some("go3")).unwrap();
+    let doc = reopen(&doc);
+    assert!(undrawn_fields(&doc).is_empty(), "{:?}", undrawn_fields(&doc));
+    let shown = ap(&doc, &field(&fields(&doc), &go).widgets[0]);
+    assert!(shown.contains("/PCLa") && shown.contains("(De) Tj") && !shown.contains('?'), "{shown}");
+}
+
 /// A button caption Helvetica can't draw is kept and marked like a value; redrawing a value another
 /// program stored (a dynamic form's layout, a property change) draws and marks it rather than
 /// failing, and an edit to an unrelated field never fails because of it.

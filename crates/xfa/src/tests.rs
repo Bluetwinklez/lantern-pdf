@@ -770,6 +770,19 @@ fn form_text_the_standard_fonts_cannot_draw_is_reported() {
     let hits: Vec<&String> = report.warnings.iter().filter(|w| w.contains("standard fonts can't draw")).collect();
     assert_eq!(hits.len(), 1, "reported once: {:?}", report.warnings);
     assert!(hits[0].contains("\"申\" (U+7533)"), "{hits:?}");
+    // Turkish is drawn, from the bundled face beside the standard font: nothing to report.
+    let turkish = xdp.replace("申请表", "Başvuru formu").replace("签名", "İmza");
+    let mut doc = Document::open(Arc::new(shell(&turkish))).unwrap();
+    assert!(!render_into(&mut doc).unwrap().warnings.iter().any(|w| w.contains("standard fonts")));
+    let drawn: String = doc
+        .object_numbers()
+        .iter()
+        .filter_map(|n| match &*doc.try_get(*n).ok()? {
+            Object::Stream(s) => Some(String::from_utf8_lossy(&s.decoded().ok()?).into_owned()),
+            _ => None,
+        })
+        .collect();
+    assert!(drawn.contains("/PCLa") && drawn.contains("(Ba) Tj") && drawn.contains("(vuru formu) Tj") && drawn.contains("(mza) Tj"), "{drawn}");
     // Latin text alone reports nothing.
     let latin = xdp.replace("申请表", "Application").replace("签名", "Signature");
     let mut doc = Document::open(Arc::new(shell(&latin))).unwrap();

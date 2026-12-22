@@ -9,9 +9,10 @@
 //! four-ink alternate. The colour bars are process inks and stay DeviceCMYK.
 
 use lantern_pdf_cos::{Dict, Document, Object};
-use lantern_pdf_fonts::{literal, win_ansi};
+use lantern_pdf_fonts::shaped_text::{first_undrawable_in_line, needs_fallback};
+use lantern_pdf_fonts::{helvetica_width, literal, win_ansi};
 
-use crate::marks::{MarkKind, n};
+use crate::marks::{MarkKind, MarkText, n};
 use crate::place::{END, add_resources, begin, check, page_list, place};
 use crate::{EditError, remove_marks};
 
@@ -192,23 +193,35 @@ impl PrinterMarks {
             c.push_str(&format!("/{REGISTRATION} cs 1 scn\n"));
         }
         if self.page_info {
-            let mut info = String::new();
-            if !self.label.trim().is_empty() {
-                info.push_str(self.label.trim());
-                info.push_str("  ");
-            }
-            info.push_str(&format!("{page} of {count}"));
-            if !self.date.trim().is_empty() {
-                info.push_str("  ");
-                info.push_str(self.date.trim());
-            }
-            let info: String = info.chars().filter(|ch| lantern_pdf_fonts::win_ansi_encodable(*ch)).collect();
-            c.push_str(&format!("BT /PCHelv {} Tf 1 0 0 1 {} {} Tm ", n(INFO_SIZE), n(x0 + LENGTH + GAP + 12.0), n(y0 - GAP - BAR)));
+            let info: String = self.info_line(page, count).chars().filter(|ch| lantern_pdf_fonts::win_ansi_encodable(*ch)).collect();
+            let (x, y) = info_origin(trim);
+            c.push_str(&format!("BT /PCHelv {} Tf 1 0 0 1 {} {} Tm ", n(INFO_SIZE), n(x), n(y)));
             c.push_str(&ascii_literal(&literal(&win_ansi(&info))));
             c.push_str(" Tj ET\n");
         }
         c
     }
+
+    /// The page information line: the label, the page number and the date, without what no font
+    /// here can draw.
+    fn info_line(&self, page: usize, count: usize) -> String {
+        let mut info = String::new();
+        if !self.label.trim().is_empty() {
+            info.push_str(self.label.trim());
+            info.push_str("  ");
+        }
+        info.push_str(&format!("{page} of {count}"));
+        if !self.date.trim().is_empty() {
+            info.push_str("  ");
+            info.push_str(self.date.trim());
+        }
+        info.chars().filter(|ch| first_undrawable_in_line(ch.encode_utf8(&mut [0; 4])).is_none()).collect()
+    }
+}
+
+/// Where the page information line starts: under the trim box, clear of its corner marks.
+fn info_origin(trim: [f64; 4]) -> (f64, f64) {
+    (trim[0] + LENGTH + GAP + 12.0, trim[1] - GAP - BAR)
 }
 
 /// A PDF literal string made of WinAnsi bytes, as ASCII text: bytes from 0x80 up are written as
@@ -256,6 +269,10 @@ pub fn add_printer_marks(doc: &mut Document, pages: &[usize], marks: &PrinterMar
         remove_marks(doc, pages, MarkKind::PrinterMarks)?;
     }
     let count = all.len();
+    // The letters of the page information line that Helvetica lacks (a file named "Kış.pdf").
+    let infos: Vec<String> = if marks.page_info { pages.iter().map(|&i| marks.info_line(i + 1, count)).collect() } else { Vec::new() };
+    let shaped = MarkText::new(doc, pages, infos.iter().map(String::as_str))?;
+    let plain = PrinterMarks { page_info: false, ..marks.clone() };
     let mut widened = Vec::new();
     for &i in pages {
         let [media, crop, bleed, trim, art] = lantern_pdf_organize_boxes(doc, i)?;
@@ -308,9 +325,20 @@ pub fn add_printer_marks(doc: &mut Document, pages: &[usize], marks: &PrinterMar
             widened.push(i);
         }
         let page = page_list(doc)[i].clone();
-        let content = marks.content(trim, bleed, i + 1, count);
-        let body = format!("{}{}{}", begin(MarkKind::PrinterMarks, "PrinterMarks", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]), content, END);
-        add_resources(doc, &page, None, Some(body.as_bytes()))?;
+        let info = marks.info_line(i + 1, count);
+        let mut body = begin(MarkKind::PrinterMarks, "PrinterMarks", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).into_bytes();
+        if marks.page_info && info.chars().any(needs_fallback) {
+            body.extend(plain.content(trim, bleed, i + 1, count).into_bytes());
+            body.extend(format!("BT /PCHelv {} Tf ", n(INFO_SIZE)).bytes());
+            let (x, y) = info_origin(trim);
+            shaped.show(&mut body, &info, x, y, INFO_SIZE, "PCHelv", |s| helvetica_width(s, INFO_SIZE), &mut None);
+            body.extend_from_slice(b"ET\n");
+        } else {
+            body.extend(marks.content(trim, bleed, i + 1, count).into_bytes());
+        }
+        body.extend_from_slice(END.as_bytes());
+        add_resources(doc, &page, None, Some(&body))?;
+        shaped.add_to(doc, &page_list(doc)[i])?;
         let page = page_list(doc)[i].clone();
         // add_resources gave the page resources of its own.
         let mut res = page.dict.get(b"Resources").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
@@ -319,7 +347,7 @@ pub fn add_printer_marks(doc: &mut Document, pages: &[usize], marks: &PrinterMar
         res.set(b"ColorSpace".to_vec(), Object::Dict(spaces));
         doc.update_dict(page.obj, |d| d.set(b"Resources".to_vec(), Object::Dict(res)))?;
         let page = page_list(doc)[i].clone();
-        place(doc, &page, MarkKind::PrinterMarks, body.into_bytes(), false)?;
+        place(doc, &page, MarkKind::PrinterMarks, body, false)?;
     }
     Ok(widened)
 }

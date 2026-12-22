@@ -5810,6 +5810,29 @@ fn overlay_text_the_standard_fonts_cannot_draw_is_refused() {
     assert!(!content(&reopen(&doc), 0).contains("Secret"));
 }
 
+/// Overlay text with letters the standard fonts lack is burnt in from the bundled face, its fonts in
+/// the page's resources, repeated or not.
+#[test]
+fn overlay_text_in_turkish_is_drawn() {
+    for repeat in [false, true] {
+        let mut doc = one_page(b"BT /F1 12 Tf 20 250 Td (Secret salary figures) Tj ET", "", Vec::new());
+        let look = lantern_pdf_annot::OverlayLook { size: 10.0, repeat, ..Default::default() };
+        let shape = Shape::Redact { quads: vec![rect_quad([10.0, 200.0, 290.0, 270.0])], overlay: "GİZLİ belge".into(), look };
+        let style = Style::default_for(&shape);
+        add_annotation(&mut doc, &NewAnnotation { page: 0, shape, style, contents: String::new(), author: "T".into() }, &Meta::default()).unwrap();
+        apply(&mut doc, None).unwrap();
+        let doc = reopen(&doc);
+        let drawn = content(&doc, 0);
+        assert!(!drawn.contains("Secret") && drawn.contains("(G) Tj") && !drawn.contains('?'), "{drawn}");
+        assert_eq!(drawn.matches("(G) Tj").count() > 1, repeat, "{drawn}");
+        let page = lantern_pdf_model::pages(&doc).swap_remove(0);
+        let resources = doc.resolve(page.dict.get(b"Resources").unwrap()).as_dict().cloned().unwrap();
+        let fonts = doc.resolve(resources.get(b"Font").unwrap()).as_dict().cloned().unwrap();
+        let named = fonts.iter().find(|(k, _)| k.starts_with(b"PCLa")).map(|(k, _)| String::from_utf8_lossy(k).into_owned()).unwrap();
+        assert!(drawn.contains(&format!("/{named} 10 Tf")), "{drawn}");
+    }
+}
+
 #[test]
 fn redaction_codes_join_in_set_order_and_reject_strangers() {
     use crate::codes::{CODE_SETS, CodeSet};

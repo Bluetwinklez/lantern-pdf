@@ -2,9 +2,10 @@
 //! Shaped text written into a PDF: each distinct shaped cluster (a letter with its marks, and the
 //! text it stands for) becomes one glyph of a Type 3 font drawn from the lantern-fonts face's
 //! outlines, with a `/ToUnicode` map so copy and search get each character once. No font file is
-//! embedded. Add text writes Arabic, Hebrew and Thai with it; text boxes, Fill & Sign text, form
-//! fields, headers, footers and watermarks write Thai with it, beside the standard font that
-//! draws the rest ([`thai_pieces`]).
+//! embedded. Add text writes Arabic, Hebrew and Thai with it; comments, Fill & Sign text, form
+//! fields, headers, footers and watermarks write Thai, and the Latin, Greek and Cyrillic letters
+//! WinAnsiEncoding lacks (`ğ`, `ł`, `ж`), with it, beside the standard font that draws the rest
+//! ([`line_pieces`]).
 
 use std::collections::{HashMap, HashSet};
 
@@ -119,10 +120,33 @@ pub fn fallback_width(text: &str, size: f64, thai: bool, latin: bool, standard: 
     if !text.chars().any(|c| (thai && is_thai(c)) || (latin && latin_fallback(c))) {
         return standard(text, size);
     }
-    match fallback_pieces(text, thai, latin) {
+    match drawable_pieces(text, thai, latin) {
         Ok(pieces) => pieces_width(&pieces, size, 0.0, standard),
         Err(_) => standard(text, size),
     }
+}
+
+/// [`fallback_pieces`], with the Thai left to the standard font where only it can't be shaped (a
+/// build without a Thai face): the line's other letters are still drawn.
+fn drawable_pieces(line: &str, thai: bool, latin: bool) -> Result<Vec<Piece>, GlyphError> {
+    fallback_pieces(line, thai, latin).or_else(|e| if thai && latin { fallback_pieces(line, false, true) } else { Err(e) })
+}
+
+/// Whether text written in a standard font draws `c` from a bundled face instead: Thai, and the
+/// characters [`latin_fallback`] says.
+pub fn needs_fallback(c: char) -> bool {
+    is_thai(c) || latin_fallback(c)
+}
+
+/// `line` split as comments, headers, footers and watermarks draw it: [`fallback_pieces`] with
+/// both faces. [`GlyphError::NoFont`] when there's Thai and this build has no Thai face.
+pub fn line_pieces(line: &str) -> Result<Vec<Piece>, GlyphError> {
+    fallback_pieces(line, true, true)
+}
+
+/// The width of `text` at `size` as [`line_pieces`] splits it ([`fallback_width`]).
+pub fn line_width(text: &str, size: f64, standard: impl Fn(&str, f64) -> f64) -> f64 {
+    fallback_width(text, size, true, true, standard)
 }
 
 /// A piece of a line of shaped text, in drawing order.
@@ -326,29 +350,35 @@ impl ShapedFonts {
 }
 
 /// `lines` as a generated appearance not yet in a document draws them: each line's pieces, its
-/// Thai shaped, and the Type 3 fonts for that Thai built into `fonts` (the form's font resources)
-/// as direct objects, whose streams [`store_streams`] moves into the document with the
-/// appearance. Thai the face can't draw, and every line when a glyph can't be read, is left to the
-/// standard font, whose encoder writes `?` for it; [`first_undrawable`] reports that.
+/// Thai and the letters the standard font lacks shaped, and the Type 3 fonts for those built into
+/// `fonts` (the form's font resources) as direct objects, whose streams [`store_streams`] moves
+/// into the document with the appearance. What no face here can draw, and every line when a glyph
+/// can't be read, is left to the standard font, whose encoder writes `?` for it;
+/// [`first_undrawable`] reports that.
 pub fn appearance_lines(lines: &[String], fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
-    fallback_appearance_lines(lines, true, false, fonts)
+    fallback_appearance_lines(lines, true, true, fonts)
 }
 
 /// [`appearance_lines`] with the pieces [`fallback_pieces`] splits each line into: its Thai with
 /// `thai`, and with `latin` the Latin, Greek and Cyrillic characters the standard fonts lack, drawn
-/// from the bundled Inter face. Their Type 3 fonts are named `PCTh…` when Thai is drawn, else
+/// from the bundled Inter face. Their Type 3 fonts are named `PCTh…` when `lines` have Thai, else
 /// `PCLa…`. A line whose runs can't be shaped, and every line when a glyph can't be read, is left
 /// to the standard font, which writes `?` for what it lacks; the caller reports that.
 pub fn fallback_appearance_lines(lines: &[String], thai: bool, latin: bool, fonts: &mut Dict) -> (Vec<Vec<Piece>>, ShapedFonts) {
     let plain = |l: &String| vec![Piece::Latin(l.clone())];
     let needs = |c: char| (thai && is_thai(c)) || (latin && latin_fallback(c));
     let pieces: Vec<Vec<Piece>> =
-        lines.iter().map(|l| if l.chars().any(needs) { fallback_pieces(l, thai, latin).unwrap_or_else(|_| plain(l)) } else { plain(l) }).collect();
-    let prefix = if thai { "PCTh" } else { "PCLa" };
+        lines.iter().map(|l| if l.chars().any(needs) { drawable_pieces(l, thai, latin).unwrap_or_else(|_| plain(l)) } else { plain(l) }).collect();
+    let prefix = font_prefix(lines.iter().map(String::as_str).filter(|_| thai));
     match ShapedFonts::new(clusters(pieces.iter().map(Vec::as_slice)), shaped_glyph, &Dict::new(), fonts, prefix, &mut |o| o).map_err(|(e, _)| e) {
         Ok(shaped) => (pieces, shaped),
         Err(_) => (lines.iter().map(plain).collect(), ShapedFonts::default()),
     }
+}
+
+/// What the names of the Type 3 fonts that draw `lines` start with: `PCTh` with Thai, else `PCLa`.
+pub fn font_prefix<'a>(mut lines: impl Iterator<Item = &'a str>) -> &'static str {
+    if lines.any(|l| l.chars().any(is_thai)) { "PCTh" } else { "PCLa" }
 }
 
 /// How far the Thai glyphs of `line` reach below and above its baseline, in em units; `None`
@@ -371,9 +401,10 @@ pub fn thai_reach(line: &str) -> Option<[f64; 2]> {
     reach
 }
 
-/// The first character of `s` a generated appearance would draw as `?`: one the standard fonts
-/// (WinAnsiEncoding) can't draw and that isn't Thai, or Thai on a line the Thai face can't draw
-/// (this build has none, or it lacks a character). Line breaks don't count.
+/// The first character of `s` a generated appearance would draw as `?`: one that neither the
+/// standard fonts (WinAnsiEncoding) nor the bundled Inter face ([`latin_fallback`]) can draw and
+/// that isn't Thai, or Thai on a line the Thai face can't draw (this build has none, or it lacks a
+/// character). Line breaks don't count.
 pub fn first_undrawable(s: &str) -> Option<char> {
     s.split(['\n', '\r']).find_map(first_undrawable_in_line)
 }
@@ -381,7 +412,17 @@ pub fn first_undrawable(s: &str) -> Option<char> {
 /// [`first_undrawable`] for one line drawn as it is: a line break in it counts.
 pub fn first_undrawable_in_line(line: &str) -> Option<char> {
     let thai_fails = line.chars().any(is_thai) && thai_pieces(line).is_err();
-    line.chars().find(|c| if is_thai(*c) { thai_fails } else { !crate::win_ansi_encodable(*c) })
+    line.chars().find(|c| if is_thai(*c) { thai_fails } else { !crate::win_ansi_encodable(*c) && !latin_fallback(*c) })
+}
+
+/// The refusal for text with `c` ([`first_undrawable`]) in `what` (`"the redaction's overlay
+/// text"`), where `?` would be permanent.
+pub fn undrawable_message(what: &str, c: char) -> String {
+    format!(
+        "no font here can draw \"{}\" (U+{:04X}) in {what}; only Latin, Greek, Cyrillic and Thai characters can be written there for now",
+        c.escape_debug(),
+        u32::from(c)
+    )
 }
 
 /// Why the Thai in `text` can't be drawn ([`thai_message`]): this build has no Thai face, or the
@@ -651,11 +692,40 @@ mod tests {
         assert_eq!(first_undrawable_in_line(" 北"), Some('北'));
     }
 
+    /// A line with Thai a build can't draw still draws its Turkish, and the fonts are named for
+    /// what the lines hold.
+    #[test]
+    fn comments_draw_turkish_polish_and_cyrillic_beside_the_standard_font() {
+        let lines: Vec<String> = ["Türkçe ğüşıöçİ", "Zażółć gęślą jaźń", "Привет, мир"].map(String::from).into();
+        let mut fonts = Dict::new();
+        let (pieces, shaped) = appearance_lines(&lines, &mut fonts);
+        assert!(fonts.iter().count() == 1 && fonts.iter().all(|(k, _)| k.starts_with(b"PCLa")));
+        assert!(clusters(pieces.iter().map(Vec::as_slice)).all(|c| shaped.code(c).is_some()));
+        for (line, pieces) in lines.iter().zip(&pieces) {
+            let mut back = String::new();
+            for p in pieces {
+                match p {
+                    Piece::Latin(s) => {
+                        assert!(s.chars().all(crate::win_ansi_encodable), "{s:?}");
+                        back.push_str(s);
+                    }
+                    Piece::Shaped(c) => back.extend(c.iter().map(|c| c.text.as_str())),
+                }
+            }
+            assert_eq!(&back, line);
+        }
+        let mixed = drawable_pieces("ğ น้ำ", true, true).unwrap();
+        assert!(matches!(&mixed[0], Piece::Shaped(c) if c[0].text == "ğ"), "{mixed:?}");
+        assert!(line_width("ğ", 10.0, |_, _| 0.0) > 0.0);
+        assert!(undrawable_message("the text", '机').contains("\"机\" (U+673A) in the text"));
+    }
+
     #[test]
     fn thai_runs_are_shaped_and_the_rest_left_to_the_standard_font() {
         assert_eq!(thai_pieces("Hello").unwrap(), [Piece::Latin("Hello".into())]);
         assert!(joins_previous('\u{0E49}') && joins_previous('\u{0E33}') && !joins_previous('ก') && !joins_previous('a'));
-        assert_eq!((first_undrawable("Café\nпривет"), thai_refusal("Café"), thai_reach("Hg")), (Some('п'), None, None));
+        assert_eq!((first_undrawable("Café\nпривет"), thai_refusal("Café"), thai_reach("Hg")), (None, None, None));
+        assert_eq!((first_undrawable("ğüşıöçİ ąęłŻ"), first_undrawable("привет 北")), (None, Some('北')));
         if crate::document_thai_font().is_none() {
             assert_eq!(thai_pieces("น้ำ 1"), Err(GlyphError::NoFont));
             assert!(thai_message(GlyphError::NoFont, "").contains("this build has none"));

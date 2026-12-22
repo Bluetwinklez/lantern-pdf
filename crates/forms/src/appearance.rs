@@ -386,22 +386,38 @@ fn dr_font(doc: &Document, name: &str) -> Option<(Object, FontText)> {
 
 /// A push button's caption, centered in a `width` × `height` box, in the font, size and color its
 /// `/DA` asks for: the font from the form's `/DR`, else Helvetica, and the size `auto` when the
-/// `/DA` leaves it to the viewer (0). Returns the content operators, the font resource (name and
-/// object), and the first character drawn as `?` because the font can't show it.
-pub(crate) fn button_caption(doc: &Document, da: &str, caption: &str, width: f64, height: f64, auto: f64) -> (Vec<u8>, String, Object, Option<char>) {
+/// `/DA` leaves it to the viewer (0). The Latin, Greek and Cyrillic letters the font lacks (`ğ`,
+/// `ł`, `ж`) are drawn from the bundled Inter face beside it, as a field's value is. Returns the
+/// content operators, the font resources, and the first character drawn as `?` because no font
+/// here can show it.
+pub(crate) fn button_caption(doc: &Document, da: &str, caption: &str, width: f64, height: f64, auto: f64) -> (Vec<u8>, Dict, Option<char>) {
     let da = parse_da(da);
-    let (name, font, enc) = match dr_font(doc, &da.font).filter(|(_, enc)| enc.can_encode(caption)) {
+    let dr = dr_font(doc, &da.font);
+    let latin = !dr.as_ref().is_some_and(|(_, enc)| enc.can_encode(caption)) && caption.chars().any(shaped_text::latin_fallback);
+    let rest: String = caption.chars().filter(|c| !(latin && shaped_text::latin_fallback(*c))).collect();
+    let (name, font, enc) = match dr.filter(|(_, enc)| enc.can_encode(&rest)) {
         Some((o, enc)) => (da.font.clone(), o, enc),
         None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
     };
-    let missing = enc.first_unencodable(caption);
     let size = if da.size > 0.0 { da.size } else { auto };
+    if latin {
+        let tw = shaped_text::fallback_width(caption, size, false, true, |s, size| enc.width(s, size));
+        let shown = [((width - tw) / 2.0, (height - size * 0.7) / 2.0, caption.to_string())];
+        let mut out = format!("BT /{name} {size:.2} Tf {} ", da.color).into_bytes();
+        let (body, fonts, missing) = draw_lines(&shown, size, &name, font, &enc, false, true);
+        out.extend(body);
+        out.extend_from_slice(b"ET\n");
+        return (out, fonts, missing);
+    }
+    let missing = enc.first_unencodable(caption);
     let tw = enc.width(caption, size);
     let mut out =
         format!("BT /{name} {size:.2} Tf {} 1 0 0 1 {:.3} {:.3} Tm ", da.color, (width - tw) / 2.0, (height - size * 0.7) / 2.0).into_bytes();
     out.extend(literal(&enc.encode(caption)));
     out.extend_from_slice(b" Tj ET\n");
-    (out, name, font, missing)
+    let mut fonts = Dict::new();
+    fonts.set(name.into_bytes(), font);
+    (out, fonts, missing)
 }
 
 /// A non-embedded Helvetica font dictionary in WinAnsi encoding, the fallback when the form's
@@ -1243,9 +1259,9 @@ pub(crate) fn push_button_shown(doc: &Document, f: &Field, w: &Widget) -> Stream
         let da = wd.get(b"DA").and_then(|o| doc.resolve(o).as_string().map(|s| s.to_text()));
         // The automatic size Lantern PDF's own buttons use.
         let auto = ((height - 4.0) * 0.6).clamp(4.0, 14.0);
-        let (ops, name, font, _) = button_caption(doc, da.as_deref().unwrap_or(&f.da), &caption, width, height, auto);
+        let (ops, caption_fonts, _) = button_caption(doc, da.as_deref().unwrap_or(&f.da), &caption, width, height, auto);
         content.extend(ops);
-        fonts.set(name.into_bytes(), font);
+        fonts = caption_fonts;
     }
     let mut res = Dict::new();
     res.set(b"Font".to_vec(), Object::Dict(fonts));

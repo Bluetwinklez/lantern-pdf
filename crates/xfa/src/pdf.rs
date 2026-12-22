@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use lantern_pdf_cos::{Dict, Document, ObjRef, Object, PdfString, Stream};
+use lantern_pdf_fonts::shaped_text::{self, Piece};
 use lantern_pdf_fonts::{literal, win_ansi};
 
 use crate::XfaError;
@@ -725,6 +726,18 @@ impl Emitter<'_> {
         // The link the text before ended in, which a next piece of it on the line widens.
         let mut last_link: Option<LinkPiece> = None;
         let steps = steps(&page.items);
+        // Each text item's pieces, in page order: what the standard fonts draw, and the letters
+        // they lack, whose fonts from the bundled faces the page shares.
+        let texts: Vec<String> = steps
+            .iter()
+            .filter_map(|step| match step.item().map(bare) {
+                Some(Item::Text(s)) => Some(s.text.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut shaped_fonts = Dict::new();
+        let (lines, shaped) = shaped_text::appearance_lines(&texts, &mut shaped_fonts);
+        let mut lines = lines.into_iter();
         let mut turn = None;
         for (i, step) in steps.iter().enumerate() {
             let item = match step {
@@ -802,9 +815,11 @@ impl Emitter<'_> {
                     );
                 }
                 Item::Text(s) => {
-                    // The form's own text, set in the standard fonts: what they can't draw is
-                    // shown as `?` and reported once (the layout goes on), never silently.
-                    if let Some(c) = lantern_pdf_fonts::first_undrawable(&s.text) {
+                    // The form's own text, set in the standard fonts and the bundled faces: what
+                    // they can't draw is shown as `?` and reported once (the layout goes on),
+                    // never silently.
+                    let pieces = lines.next().unwrap_or_default();
+                    if let Some(c) = shaped_text::first_undrawable(&s.text) {
                         const PREFIX: &str = "some of the form's text has characters the standard fonts can't draw";
                         if !self.warnings.iter().any(|w| w.starts_with(PREFIX)) {
                             self.warnings.push(format!(
@@ -816,17 +831,36 @@ impl Emitter<'_> {
                     }
                     let name = s.face.resource_name();
                     fonts.insert(name, s.face.family.base_font(s.face.bold, s.face.italic));
-                    // Horizontal scaling is text state, which outlives the text object: a
-                    // condensed span gets a graphics state of its own, so the next isn't.
-                    let scaled = (s.face.h_scale - 1.0).abs() > 1e-6;
-                    let (open, tz, close) =
-                        if scaled { ("q BT", format!(" {} Tz", n(s.face.h_scale * 100.0)), " ET Q") } else { ("BT", String::new(), " ET") };
-                    content.extend(
-                        format!("{open} /{name} {} Tf {} rg{tz} 1 0 0 1 {} {} Tm ", n(s.face.size), rgb(s.face.color), n(s.x), n(h - s.baseline))
+                    if pieces.iter().any(|p| matches!(p, Piece::Shaped(_))) {
+                        // Pieces in more than one font are each placed on their own, so the
+                        // span's place and horizontal scale are a matrix around them.
+                        let (size, std) = (s.face.size, s.face.family.std14(s.face.bold, s.face.italic));
+                        content.extend(
+                            format!(
+                                "q {} 0 0 1 {} {} cm BT /{name} {} Tf {} rg ",
+                                n(s.face.h_scale),
+                                n(s.x),
+                                n(h - s.baseline),
+                                n(size),
+                                rgb(s.face.color)
+                            )
                             .bytes(),
-                    );
-                    content.extend(literal(&win_ansi(&s.text)));
-                    content.extend_from_slice(format!(" Tj{close}\n").as_bytes());
+                        );
+                        shaped.show_line(&mut content, &pieces, 0.0, 0.0, size, name, win_ansi, |t| std.text_width(t, size), &mut None);
+                        content.extend_from_slice(b"ET Q\n");
+                    } else {
+                        // Horizontal scaling is text state, which outlives the text object: a
+                        // condensed span gets a graphics state of its own, so the next isn't.
+                        let scaled = (s.face.h_scale - 1.0).abs() > 1e-6;
+                        let (open, tz, close) =
+                            if scaled { ("q BT", format!(" {} Tz", n(s.face.h_scale * 100.0)), " ET Q") } else { ("BT", String::new(), " ET") };
+                        content.extend(
+                            format!("{open} /{name} {} Tf {} rg{tz} 1 0 0 1 {} {} Tm ", n(s.face.size), rgb(s.face.color), n(s.x), n(h - s.baseline))
+                                .bytes(),
+                        );
+                        content.extend(literal(&win_ansi(&s.text)));
+                        content.extend_from_slice(format!(" Tj{close}\n").as_bytes());
+                    }
                     if let Some(r) = self.text_link(s, h, page_ref, &mut last_link, turn)? {
                         // A link works only where its text shows: one in print-only text is
                         // NoView (32), so it can't be clicked on screen, and one in screen-only
@@ -861,8 +895,13 @@ impl Emitter<'_> {
         for (name, base) in fonts {
             font_dict.set(name.as_bytes().to_vec(), standard_font(base));
         }
+        for (name, font) in shaped_fonts.iter() {
+            font_dict.set(name.clone(), font.clone());
+        }
         let mut res = Dict::new();
         res.set(b"Font".to_vec(), Object::Dict(font_dict));
+        // The bundled faces' glyphs are streams of their own.
+        shaped_text::store_streams(self.doc, &mut res);
         if !xobjects.is_empty() {
             res.set(b"XObject".to_vec(), Object::Dict(xobjects));
         }

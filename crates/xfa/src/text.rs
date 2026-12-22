@@ -129,11 +129,13 @@ impl Face {
     }
 
     /// Advance of `s` at this face's size: the standard-14 font it is drawn in, at that font's
-    /// own widths (ISO 32000-2 Annex D) and encoded as it is written, then the horizontal scale.
+    /// own widths (ISO 32000-2 Annex D) and encoded as it is written, with the letters it lacks
+    /// (`ğ`, `ł`, `ж`) in the bundled face that draws them, then the horizontal scale.
     pub fn width(&self, s: &str) -> f64 {
         #[cfg(test)]
         MEASURED.with(|m| m.set(m.get().saturating_add(s.len() as u64)));
-        self.family.std14(self.bold, self.italic).text_width(s, self.size) * self.h_scale
+        let std = self.family.std14(self.bold, self.italic);
+        lantern_pdf_fonts::shaped_text::line_width(s, self.size, |s, size| std.text_width(s, size)) * self.h_scale
     }
 }
 

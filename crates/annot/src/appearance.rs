@@ -11,23 +11,24 @@
 //!
 //! The note icons are Lantern PDF's own drawings (clean-room.md and licences.md). Text boxes use a standard text
 //! font with WinAnsi encoding: Helvetica, or the face their `/DA` or `/DS` asks for
-//! ([`crate::text_style`]), and draw Thai from the lantern-fonts Thai face as Type 3 glyphs
-//! (`lantern_pdf_fonts::shaped_text`, the writer Add text uses); lines break at that face's
-//! standard-14 widths and the Thai face's shaped advances (no other font program is bundled).
+//! ([`crate::text_style`]), and draw Thai from the lantern-fonts Thai face, and the Latin, Greek
+//! and Cyrillic letters WinAnsi lacks (`ğ`, `ł`, `ж`) from the bundled Inter face, as Type 3 glyphs
+//! (`lantern_pdf_fonts::shaped_text`, the writer Add text uses); lines break at the standard-14
+//! widths and those faces' shaped advances. Captions, labels and by-lines are drawn the same way.
 
 use lantern_pdf_cos::{Dict, Object, PdfString, Stream};
 use lantern_pdf_fonts::shaped_text;
-use lantern_pdf_fonts::{first_undrawable, literal, win_ansi, wrap_with};
+use lantern_pdf_fonts::{literal, win_ansi, wrap_with};
 
-/// The width of `text` at `size` as appearances draw it: Helvetica, with Thai shaped in the Thai
-/// face that text boxes draw it with.
+/// The width of `text` at `size` as appearances draw it: Helvetica, with Thai and the letters
+/// Helvetica lacks shaped in the faces that draw them.
 pub fn text_width(text: &str, size: f64) -> f64 {
     text_width_in(lantern_pdf_fonts::Std14::Helvetica, text, size)
 }
 
 /// [`text_width`] in the standard `face` a text box draws its other text in.
 pub fn text_width_in(face: lantern_pdf_fonts::Std14, text: &str, size: f64) -> f64 {
-    shaped_text::thai_width(text, size, |s, size| face.text_width(s, size))
+    shaped_text::line_width(text, size, |s, size| face.text_width(s, size))
 }
 
 /// `text` wrapped `width` wide as [`text_width`] measures it; a Thai mark stays on its letter.
@@ -542,27 +543,43 @@ pub(crate) fn inset(d: &Dict) -> Option<[f64; 4]> {
     rd.iter().all(|x| x.is_finite() && *x > -0.001).then(|| rd.map(|x| x.max(0.0)))
 }
 
-/// The first text [`build`] would draw in the standard fonts (Helvetica, WinAnsiEncoding) that
-/// they can't, which would come out as `?`: what it is (for the message) and the character. The
-/// text of a text box, callout or Fill & Sign text (whose Thai the Thai face draws, where this
-/// build has one), a line's caption, a measurement's label, a
+/// The first text [`build`] would draw that neither the standard fonts (Helvetica,
+/// WinAnsiEncoding) nor the bundled faces beside them can, which would come out as `?`: what it is
+/// (for the message) and the character ([`shaped_text::first_undrawable`]). The
+/// text of a text box, callout or Fill & Sign text, a line's caption, a measurement's label, a
 /// dynamic stamp's "By …" line, and a redaction mark's overlay text (drawn when it is applied). `None` when all of
 /// it can be drawn.
 pub fn undrawable_text(d: &Dict) -> Option<(&'static str, char)> {
     let text = |key: &[u8]| d.get(key).and_then(Object::as_string).map(PdfString::to_text);
     let (what, text) = match d.name(b"Subtype")? {
-        // A text box draws Thai too.
-        b"FreeText" => return Some(("the comment's text", shaped_text::first_undrawable(&text(b"Contents")?)?)),
+        b"FreeText" => ("the comment's text", text(b"Contents")?),
         b"Line" if !d.contains(b"PCMeasureValue") => ("the line's caption", line_caption(d)?),
         b"Line" | b"PolyLine" | b"Polygon" => ("the measurement label", text(b"PCMeasureValue")?),
         b"Stamp" if matches!(d.get(b"PCStamp"), Some(Object::Bool(true))) || d.contains(b"PCPicture") => {
             ("the stamp's \"By\" line", text(b"PCByLine")?)
         }
-        // Drawn in Helvetica when the redaction is applied: refused when it is marked.
+        // Drawn when the redaction is applied: refused when it is marked.
         b"Redact" => ("the redaction's overlay text", text(b"OverlayText")?),
         _ => return None,
     };
-    Some((what, first_undrawable(&text)?))
+    Some((what, shaped_text::first_undrawable(&text)?))
+}
+
+/// Show `text`, one line, in the open text object of `out`: in Helvetica (`/Helv`, selected at
+/// `size` and placed at `at` by the caller), and what Helvetica lacks from the bundled faces, whose
+/// fonts are added to `fonts` (`apply_appearance` stores their streams).
+fn show_helvetica(out: &mut Vec<u8>, fonts: &mut Dict, text: &str, at: (f64, f64), size: f64) {
+    if !text.chars().any(shaped_text::needs_fallback) {
+        // WinAnsi bytes (e.g. 0xB2 for "²") go into the stream as-is, not through UTF-8.
+        out.extend(literal(&win_ansi(text)));
+        out.extend_from_slice(b" Tj");
+        return;
+    }
+    let (lines, shaped) = shaped_text::appearance_lines(&[text.to_string()], fonts);
+    let mut current = None;
+    for pieces in &lines {
+        shaped.show_line(out, pieces, at.0, at.1, size, "Helv", win_ansi, |s| lantern_pdf_fonts::helvetica_width(s, size), &mut current);
+    }
 }
 
 /// `/Font` resources naming `/Helv`: standard Helvetica with WinAnsiEncoding.
@@ -658,7 +675,7 @@ impl AppearanceDrawing {
 }
 
 /// Draw the normal appearance of an annotation, or `None` if this subtype/variant isn't supported.
-/// Text the standard fonts can't draw comes out as `?`: [`undrawable_text`] says which, and
+/// Text no font here can draw comes out as `?`: [`undrawable_text`] says which, and
 /// [`crate::set_appearance`] marks the annotation with it (`lantern_pdf_fonts::UNDRAWN_MARK`).
 pub fn build(doc: &Document, d: &Dict) -> Option<Stream> {
     build_on_page(doc, d, None)
@@ -907,10 +924,10 @@ fn finish_appearance(context: &AppearanceContext<'_>, mut drawing: AppearanceDra
             let y = context.rect[3] - 12.0;
             let col = context.stroke.unwrap_or([0.0, 0.47, 0.84]);
             out.extend(format!("{}BT /Helv {} Tf {} {} Td ", rg(col), n(size), n(x), n(y)).bytes());
-            // WinAnsi bytes (e.g. 0xB2 for "²") go into the stream as-is, not through UTF-8.
-            out.extend(literal(&win_ansi(&value)));
-            out.extend_from_slice(b" Tj ET\n");
-            drawing.resources.set(b"Font".to_vec(), helvetica_resource());
+            let mut fonts = font_resources(lantern_pdf_fonts::Std14::Helvetica);
+            show_helvetica(&mut out, &mut fonts, &value, (x, y), size);
+            out.extend_from_slice(b" ET\n");
+            drawing.resources.set(b"Font".to_vec(), Object::Dict(fonts));
         }
     }
     Some(form(context.rect, &out, drawing.resources))
@@ -1103,14 +1120,18 @@ fn draw_line(context: &AppearanceContext<'_>, drawing: &mut AppearanceDrawing) -
         }
     }
     if let Some((text, m)) = layout.caption {
-        // The caption is black, in the standard font the measurement label uses.
-        tail.extend(
-            format!("q 0 g BT /Helv {} Tf {} {} {} {} {} {} Tm ", n(CAPTION_SIZE), n(m[0]), n(m[1]), n(m[2]), n(m[3]), n(m[4]), n(m[5])).bytes(),
-        );
-        // WinAnsi bytes go into the stream as-is, not through UTF-8.
-        tail.extend(literal(&win_ansi(&text)));
-        tail.extend_from_slice(b" Tj ET Q\n");
-        res.set(b"Font".to_vec(), helvetica_resource());
+        // The caption is black, in the standard font the measurement label uses. Pieces in more
+        // than one font are each placed by a `Tm` of their own, so the turn is then a `cm`.
+        let m = m.map(n).join(" ");
+        if text.chars().any(shaped_text::needs_fallback) {
+            tail.extend(format!("q 0 g {m} cm BT /Helv {} Tf ", n(CAPTION_SIZE)).bytes());
+        } else {
+            tail.extend(format!("q 0 g BT /Helv {} Tf {m} Tm ", n(CAPTION_SIZE)).bytes());
+        }
+        let mut fonts = font_resources(lantern_pdf_fonts::Std14::Helvetica);
+        show_helvetica(tail, &mut fonts, &text, (0.0, 0.0), CAPTION_SIZE);
+        tail.extend_from_slice(b" ET Q\n");
+        res.set(b"Font".to_vec(), Object::Dict(fonts));
     }
     Some(())
 }
@@ -1313,16 +1334,11 @@ fn draw_stamp(context: &AppearanceContext<'_>, mut drawing: AppearanceDrawing) -
             }
             let tw = text_width(l, size);
             let ty = y0 + (band - size * 0.72) / 2.0;
-            content.extend(format!("BT\n0.2 0.2 0.2 rg\n/Helv {} Tf\n1 0 0 1 {} {} Tm ", n(size), n(x0 + (w - tw) / 2.0), n(ty)).bytes());
-            content.extend(literal(&win_ansi(l)));
-            content.extend_from_slice(b" Tj\nET\n");
-            let mut f = Dict::new();
-            f.set(b"Type".to_vec(), Object::name("Font"));
-            f.set(b"Subtype".to_vec(), Object::name("Type1"));
-            f.set(b"BaseFont".to_vec(), Object::name("Helvetica"));
-            f.set(b"Encoding".to_vec(), Object::name("WinAnsiEncoding"));
-            let mut fonts = Dict::new();
-            fonts.set(b"Helv".to_vec(), Object::Dict(f));
+            let tx = x0 + (w - tw) / 2.0;
+            content.extend(format!("BT\n0.2 0.2 0.2 rg\n/Helv {} Tf\n1 0 0 1 {} {} Tm ", n(size), n(tx), n(ty)).bytes());
+            let mut fonts = font_resources(lantern_pdf_fonts::Std14::Helvetica);
+            show_helvetica(&mut content, &mut fonts, l, (tx, ty), size);
+            content.extend_from_slice(b"\nET\n");
             res.set(b"Font".to_vec(), Object::Dict(fonts));
         }
         let mut xo = Dict::new();
@@ -1568,9 +1584,10 @@ fn draw_free_text(context: &AppearanceContext<'_>, mut drawing: AppearanceDrawin
     if round {
         y -= ((rect[3] - rect[1] - 2.0 * pad - text_lines_height(&lines, size)) / 2.0).max(0.0);
     }
-    // Thai is shaped and drawn from the Thai face (Type 3 fonts in the form's resources, whose
-    // streams `apply_appearance` stores in the document); the rest, and Thai it can't draw (as
-    // `?`, which `undrawable_text` reports), in the box's standard face.
+    // Thai, and the letters WinAnsi lacks (`ğ`, `ł`, `ж`), are shaped and drawn from the bundled
+    // faces (Type 3 fonts in the form's resources, whose streams `apply_appearance` stores in the
+    // document); the rest, and what they can't draw (as `?`, which `undrawable_text` reports), in
+    // the box's standard face.
     let mut fonts = font_resources(face);
     let (pieces, shaped) = shaped_text::appearance_lines(&lines, &mut fonts);
     let mut current = None;

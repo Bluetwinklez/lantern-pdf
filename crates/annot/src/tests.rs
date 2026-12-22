@@ -2707,6 +2707,77 @@ fn comment_text_the_standard_fonts_cannot_draw_is_kept_and_marked() {
     assert_eq!(text(&list(&doc, 0)[t], b"Contents"), "签名");
 }
 
+/// Turkish, Polish and Cyrillic in a text box, Fill & Sign text, a callout, a stamp's by-line, a
+/// line's caption and a measurement's label: Helvetica draws what it has and the bundled Inter face
+/// the rest, from a font in the appearance's own resources whose ToUnicode copies as typed. Nothing
+/// is `?` or marked, `/Contents` keeps the text through a save, and the comment stays editable.
+#[test]
+fn comments_draw_letters_helvetica_lacks_from_the_bundled_face() {
+    let mapped = |doc: &Document, d: &Dict| {
+        let n = d.get(b"AP").and_then(|a| a.as_dict()).and_then(|a| a.reference(b"N")).unwrap();
+        let ap = doc.get(n);
+        let fonts = ap.as_dict().and_then(|s| s.get(b"Resources")).and_then(|r| r.as_dict()).and_then(|r| r.get(b"Font")).and_then(|f| f.as_dict());
+        let fonts = fonts.unwrap().clone();
+        let (_, font) = fonts.iter().find(|(k, _)| k.starts_with(b"PCLa")).expect("the bundled face is in the appearance's resources");
+        let font = font.as_dict().unwrap().clone();
+        assert_eq!(font.name(b"Subtype"), Some(&b"Type3"[..]));
+        assert!(font.get(b"CharProcs").and_then(|p| p.as_dict()).unwrap().iter().all(|(_, g)| matches!(g, Object::Ref(_))));
+        let cmap = doc.get(font.reference(b"ToUnicode").unwrap());
+        let Object::Stream(cmap) = &*cmap else { panic!("ToUnicode is a stream object") };
+        String::from_utf8_lossy(&cmap.decoded().unwrap()).into_owned()
+    };
+    let texts = ["Not: Türkçe ğüşıöçİ açıklama", "Zażółć gęślą jaźń", "Привет, мир"];
+    let mut doc = fixture();
+    for contents in texts {
+        for shape in [
+            Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0 },
+            Shape::Typewriter { rect: [100.0, 700.0, 300.0, 716.0], font_size: 11.0 },
+            Shape::Callout {
+                rect: [300.0, 300.0, 460.0, 340.0],
+                knee: [280.0, 320.0],
+                point: [250.0, 280.0],
+                ending: LineEnding::OpenArrow,
+                font_size: 10.0,
+            },
+        ] {
+            let style = Style::default_for(&shape);
+            let i = add_annotation(&mut doc, &NewAnnotation { page: 0, shape, style, contents: contents.into(), author: "Ada".into() }, &meta("l")).unwrap();
+            let saved = reopen(&doc);
+            let d = &list(&saved, 0)[i];
+            assert_eq!((text(d, b"Contents").as_str(), lantern_pdf_fonts::undrawn_mark(d)), (contents, None));
+            assert!(!ap_content(&saved, d).contains('?'), "{}", ap_content(&saved, d));
+            let map = mapped(&saved, d);
+            for c in contents.chars().filter(|c| lantern_pdf_fonts::shaped_text::latin_fallback(*c)) {
+                assert!(map.contains(&format!("<{:04X}>", u32::from(c))), "{c} of {contents} in {map}");
+            }
+            // Edited in the reopened file, by its text and by its look.
+            let mut saved = saved;
+            set_contents(&mut saved, 0, i, "Şimdi değişti", &meta("")).unwrap();
+            set_style(&mut saved, 0, i, StyleChange::new(Some([1.0, 0.0, 0.0]), None, None, None), &meta("")).unwrap();
+            let again = reopen(&saved);
+            let d = &list(&again, 0)[i];
+            assert_eq!((text(d, b"Contents").as_str(), lantern_pdf_fonts::undrawn_mark(d)), ("Şimdi değişti", None));
+            assert!(mapped(&again, d).contains("<015E>") && ap_content(&again, d).contains("(imdi de) Tj"), "{}", ap_content(&again, d));
+        }
+    }
+    let stamp = Shape::Stamp { rect: [100.0, 100.0, 260.0, 142.0], stamp: StampKind::DynApproved, by: Some("Onaylayan: Ayşe Yılmaz".into()) };
+    let style = Style::default_for(&stamp);
+    let s = add_annotation(&mut doc, &NewAnnotation { page: 0, shape: stamp, style, contents: String::new(), author: "Ayşe".into() }, &meta("s")).unwrap();
+    let doc = reopen(&doc);
+    let d = &list(&doc, 0)[s];
+    assert_eq!(lantern_pdf_fonts::undrawn_mark(d), None);
+    assert!(mapped(&doc, d).contains("<015F>") && ap_content(&doc, d).contains("(Onaylayan: Ay) Tj"), "{}", ap_content(&doc, d));
+    // A caption runs along its line, so its pieces are turned by one matrix.
+    let line = table_178_line([330.0, 460.0, 530.0, 560.0], &[("Cap", Object::Bool(true)), ("Contents", Object::String(PdfString::text("Genişlik")))]);
+    let drawn = line_drawing(&line);
+    assert!(drawn.contains(" cm BT /Helv ") && drawn.contains("(Geni) Tj") && drawn.contains("(lik) Tj") && !drawn.contains('?'), "{drawn}");
+    let mut measured = table_178_line([0.0, 0.0, 200.0, 0.0], &[]);
+    measured.set(b"PCMeasureValue".to_vec(), Object::String(PdfString::text("5 дм")));
+    let drawn = line_drawing(&measured);
+    assert!(drawn.contains("(5 ) Tj") && !drawn.contains('?'), "{drawn}");
+    assert!(crate::appearance::undrawable_text(&measured).is_none() && crate::appearance::undrawable_text(&line).is_none());
+}
+
 /// Content edits rebuild the display copy on every commit but leave annotations alone: the
 /// cached appearance is drawn once and reused after that, byte-identical.
 #[test]

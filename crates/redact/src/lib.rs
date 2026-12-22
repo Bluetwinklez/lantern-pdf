@@ -23,6 +23,7 @@
 use std::collections::{HashMap, HashSet};
 
 use lantern_pdf_cos::{Dict, Document, ObjRef, Object, Stream};
+use lantern_pdf_fonts::shaped_text;
 
 pub mod codes;
 mod elsewhere;
@@ -617,12 +618,13 @@ fn apply_within(doc: &mut Document, pages: Option<&[usize]>, images: lantern_pdf
     if chosen.is_empty() {
         return Err(RedactError::NothingToApply);
     }
-    // Overlay text is drawn in Helvetica; applying can't be undone in the file, so text it can't
-    // draw (a mark another program made) is refused before anything changes, never burnt in as `?`.
-    if let Some((m, c)) = chosen.iter().find_map(|m| lantern_pdf_fonts::first_undrawable(&m.overlay).map(|c| (m, c))) {
+    // Applying can't be undone in the file, so overlay text that neither the standard fonts nor
+    // the bundled faces can draw (a mark another program made) is refused before anything changes,
+    // never burnt in as `?`.
+    if let Some((m, c)) = chosen.iter().find_map(|m| shaped_text::first_undrawable(&m.overlay).map(|c| (m, c))) {
         return Err(RedactError::Undrawable(format!(
             "{}; change or clear that mark's overlay text, then apply again (nothing was redacted)",
-            lantern_pdf_fonts::undrawable_message(&format!("the overlay text of a redaction mark on page {}", m.page + 1), c)
+            shaped_text::undrawable_message(&format!("the overlay text of a redaction mark on page {}", m.page + 1), c)
         )));
     }
     let kept_before = globals::kept(doc)?;
@@ -643,9 +645,11 @@ fn apply_within(doc: &mut Document, pages: Option<&[usize]>, images: lantern_pdf
     });
     // Budget failures must leave even a direct library caller's document untouched.
     let mut remaining = overlay::MAX_BYTES;
+    // The letters of the overlay text its standard font lacks (`GİZLİ`), drawn from bundled faces.
+    let shaped = lantern_pdf_edit::MarkText::new(doc, &by_page, chosen.iter().map(|m| m.overlay.as_str()))?;
     let overlays = groups
         .iter()
-        .map(|&(pi, page_marks)| overlay::content(page_marks, &mut remaining).map(|content| (pi, content)))
+        .map(|&(pi, page_marks)| overlay::content_with(page_marks, &mut remaining, &shaped).map(|content| (pi, content)))
         .collect::<Result<Vec<_>, _>>()?;
     report.pages = by_page.len();
     localize_resources(doc, &by_page)?;
@@ -825,6 +829,7 @@ fn apply_within(doc: &mut Document, pages: Option<&[usize]>, images: lantern_pdf
     // 4. The boxes.
     for (pi, content) in overlays {
         if !content.is_empty() {
+            shaped.add_to(doc, &lantern_pdf_model::pages(doc).swap_remove(pi))?;
             report.overlays.push(lantern_pdf_edit::stamp(doc, pi, "Redaction", content)?);
         }
     }

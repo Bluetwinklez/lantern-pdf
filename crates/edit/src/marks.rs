@@ -1,33 +1,31 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
-use lantern_pdf_fonts::shaped_text::{Piece, ShapedFonts, clusters, first_undrawable_in_line, is_thai, thai_message, thai_pieces};
+use lantern_pdf_fonts::shaped_text::{Piece, ShapedFonts, clusters, first_undrawable_in_line, font_prefix, line_pieces, needs_fallback, thai_message};
 
 use super::{Dict, Document, EditError, Object, Rgb, added};
 
-/// The Thai of a header, footer or text watermark, drawn from the Thai face as Add text draws it:
-/// Type 3 fonts added to the document once and to each page the mark goes on, beside the page
-/// font that draws the rest.
+/// What the page font of a header, footer, text watermark, page information line or redaction
+/// overlay lacks: its Thai, drawn from the Thai face, and its other letters outside WinAnsi (`ğ`,
+/// `ł`, `ж`), from the bundled Inter face, as Add text draws them. Type 3 fonts added to the
+/// document once and to each page the text goes on, beside the page font that draws the rest.
 #[derive(Default)]
-pub(crate) struct MarkText {
+pub struct MarkText {
     shaped: ShapedFonts,
     /// The fonts, by the resource names the marked pages give them.
     fonts: Dict,
 }
 
 impl MarkText {
-    /// The fonts for the Thai in `lines` (every line the mark draws, on any page), named so that
-    /// none of `pages` (of `all`) has the name already. Thai this build can't draw (it has no Thai
-    /// face, or the face lacks a character) is refused, saying what to do.
-    pub(crate) fn new<'a>(
-        doc: &mut Document,
-        all: &[lantern_pdf_model::Page],
-        pages: &[usize],
-        lines: impl IntoIterator<Item = &'a str>,
-    ) -> Result<Self, EditError> {
-        let thai = |line: &str| thai_pieces(line).map_err(|e| EditError::Invalid(thai_message(e, line)));
-        let pieces = lines.into_iter().filter(|l| l.chars().any(is_thai)).map(thai).collect::<Result<Vec<_>, _>>()?;
-        if pieces.is_empty() {
+    /// The fonts for what `lines` (every line the text draws, on any page) need from the bundled
+    /// faces, named so that none of `pages` (0-based) has the name already. Thai this build can't
+    /// draw (it has no Thai face, or the face lacks a character) is refused, saying what to do.
+    pub fn new<'a>(doc: &mut Document, pages: &[usize], lines: impl IntoIterator<Item = &'a str>) -> Result<Self, EditError> {
+        let lines: Vec<&str> = lines.into_iter().filter(|l| l.chars().any(needs_fallback)).collect();
+        if lines.is_empty() {
             return Ok(Self::default());
         }
+        let shape = |line: &&str| line_pieces(line).map_err(|e| EditError::Invalid(thai_message(e, line)));
+        let pieces = lines.iter().map(shape).collect::<Result<Vec<_>, _>>()?;
+        let all = crate::place::page_list(doc);
         let mut taken = Dict::new();
         for page in pages.iter().filter_map(|&i| all.get(i)) {
             for (name, font) in crate::place::page_fonts(doc, page).iter() {
@@ -36,17 +34,18 @@ impl MarkText {
         }
         let mut fonts = Dict::new();
         let shaped =
-            ShapedFonts::new(clusters(pieces.iter().map(Vec::as_slice)), lantern_pdf_fonts::shaped_glyph, &taken, &mut fonts, "PCTh", &mut |o| {
+            ShapedFonts::new(clusters(pieces.iter().map(Vec::as_slice)), lantern_pdf_fonts::shaped_glyph, &taken, &mut fonts, font_prefix(lines.iter().copied()), &mut |o| {
                 Object::Ref(doc.add(o))
             })
             .map_err(|(e, c)| EditError::Invalid(thai_message(e, &c.text)))?;
         Ok(Self { shaped, fonts })
     }
 
-    /// Show `line` inside `BT … ET` from `x` on baseline `y` at `size`: its Thai from the fonts,
-    /// the rest in the page font `latin` (selected when `current` is `None`), `width` wide.
+    /// Show `line` inside `BT … ET` from `x` on baseline `y` at `size`: what the page font lacks
+    /// from the fonts, the rest in the page font `latin` (selected when `current` is `None`),
+    /// `width` wide.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn show(
+    pub fn show(
         &self,
         out: &mut Vec<u8>,
         line: &str,
@@ -59,12 +58,12 @@ impl MarkText {
     ) {
         let plain = || vec![Piece::Latin(line.into())];
         // `new` shaped every line drawn, so this shapes.
-        let pieces = if self.fonts.is_empty() || !line.chars().any(is_thai) { plain() } else { thai_pieces(line).unwrap_or_else(|_| plain()) };
+        let pieces = if self.fonts.is_empty() || !line.chars().any(needs_fallback) { plain() } else { line_pieces(line).unwrap_or_else(|_| plain()) };
         self.shaped.show_line(out, &pieces, x, y, size, latin, lantern_pdf_fonts::win_ansi, width, current);
     }
 
     /// Add the fonts to `page`'s own resources.
-    pub(crate) fn add_to(&self, doc: &mut Document, page: &lantern_pdf_model::Page) -> Result<(), EditError> {
+    pub fn add_to(&self, doc: &mut Document, page: &lantern_pdf_model::Page) -> Result<(), EditError> {
         if self.fonts.is_empty() {
             return Ok(());
         }
@@ -137,7 +136,7 @@ impl Default for HeaderFooter {
 
 impl HeaderFooter {
     /// The first character [`add_header_footer`] would refuse, because neither the standard
-    /// fonts nor (for Thai) the Thai face can draw it (#125). Tokens only add ASCII (Bates
+    /// fonts nor the bundled faces ([`MarkText`]) can draw it (#125). Tokens only add ASCII (Bates
     /// prefixes and suffixes are part of the template), so checking the templates, split as
     /// `expand`'s output is, covers every page (and a `\r` that would be drawn is refused too).
     /// The dialog asks this too, so its preview never offers text that applying refuses (#2013).
@@ -215,7 +214,7 @@ pub struct Watermark {
 
 impl Watermark {
     /// The first character of a text watermark [`add_watermark`] would refuse, because neither
-    /// the standard fonts nor (for Thai) the Thai face can draw it (#125). A picture watermark
+    /// the standard fonts nor the bundled faces ([`MarkText`]) can draw it (#125). A picture watermark
     /// draws no text.
     pub fn first_undrawable(&self) -> Option<char> {
         match self.source {

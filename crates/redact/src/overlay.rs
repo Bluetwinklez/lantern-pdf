@@ -3,6 +3,9 @@
 
 use std::borrow::Cow;
 
+use lantern_pdf_edit::MarkText;
+use lantern_pdf_fonts::shaped_text::{line_width, needs_fallback};
+
 use super::{Mark, RedactError};
 
 /// Shared by every selected page, including fills, text and PDF operators.
@@ -43,7 +46,19 @@ fn repeat_line(text: &str, across: f64, down: f64, remaining: usize) -> Result<(
     Ok((line, down))
 }
 
+/// Fewest content bytes a character drawn from a bundled face takes, combining marks counted: text
+/// that must pass the limit is refused before it is shaped.
+const SHAPED_BYTES: usize = 6;
+
+/// [`content_with`] for overlay text the standard fonts draw.
+#[cfg(test)]
 pub(super) fn content(marks: &[&Mark], remaining: &mut usize) -> Result<Vec<u8>, RedactError> {
+    content_with(marks, remaining, &MarkText::default())
+}
+
+/// The boxes and overlay text of one page's `marks`; `shaped` draws the letters the overlay's
+/// standard font lacks.
+pub(super) fn content_with(marks: &[&Mark], remaining: &mut usize, shaped: &MarkText) -> Result<Vec<u8>, RedactError> {
     let n = |v: f64| {
         let s = format!("{:.3}", v);
         s.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -79,7 +94,8 @@ pub(super) fn content(marks: &[&Mark], remaining: &mut usize) -> Result<Vec<u8>,
             lantern_pdf_annot::OverlayFont::Times => ("PCTimes", lantern_pdf_fonts::Std14::TimesRoman),
             lantern_pdf_annot::OverlayFont::Courier => ("PCCour", lantern_pdf_fonts::Std14::Courier),
         };
-        let width = move |s: &str, size: f64| face.text_width(s, size);
+        let standard = move |s: &str, size: f64| face.text_width(s, size);
+        let width = move |s: &str, size: f64| line_width(s, size, standard);
         let [cr, cg, cb] = look.color.map(|v| v.clamp(0.0, 1.0));
         for r in &m.rects {
             let (w, h) = (r[2] - r[0], r[3] - r[1]);
@@ -101,7 +117,17 @@ pub(super) fn content(marks: &[&Mark], remaining: &mut usize) -> Result<Vec<u8>,
                 (Cow::Borrowed(m.overlay.as_str()), 1)
             };
             // Every row is identical: measure and encode it once, without a Vec of copies.
-            let encoded = lantern_pdf_fonts::literal(&lantern_pdf_fonts::win_ansi(&line));
+            let beyond = line.chars().filter(|c| needs_fallback(*c)).count();
+            if beyond.checked_mul(SHAPED_BYTES).is_none_or(|n| n > *c.remaining) {
+                return Err(RedactError::OverlayLimit);
+            }
+            let encoded = if beyond > 0 {
+                let mut row = Vec::new();
+                shaped.show(&mut row, &line, 0.0, 0.0, size, res, |s| standard(s, size), &mut None);
+                row
+            } else {
+                lantern_pdf_fonts::literal(&lantern_pdf_fonts::win_ansi(&line))
+            };
             if encoded.len().checked_add(4).and_then(|n| n.checked_mul(count)).is_none_or(|n| n > *c.remaining) {
                 return Err(RedactError::OverlayLimit);
             }
@@ -115,6 +141,18 @@ pub(super) fn content(marks: &[&Mark], remaining: &mut usize) -> Result<Vec<u8>,
             let mut y = r[1] + (h + block) / 2.0 - size * 0.95;
             if !lw.is_finite() || !x.is_finite() || !y.is_finite() {
                 return Err(RedactError::OverlayLimit);
+            }
+            if beyond > 0 {
+                // A row in more than one font places its own pieces, so the row is moved instead.
+                c.push(format!("q {} {} {} {} re W n {} {} {} rg\n", n(r[0]), n(r[1]), n(w), n(h), n(cr), n(cg), n(cb)))?;
+                for _ in 0..count {
+                    c.push(format!("q 1 0 0 1 {} {} cm BT /{res} {} Tf ", n(x), n(y), n(size)))?;
+                    c.push(&encoded)?;
+                    c.push(b"ET Q\n")?;
+                    y -= size * 1.2;
+                }
+                c.push(b"Q\n")?;
+                continue;
             }
             c.push(format!("q {} {} {} {} re W n BT {} {} {} rg /{res} {} Tf ", n(r[0]), n(r[1]), n(w), n(h), n(cr), n(cg), n(cb), n(size)))?;
             for _ in 0..count {

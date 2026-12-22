@@ -8027,12 +8027,15 @@ fn header_and_watermark_drawability_matches_what_applying_refuses() {
         ..HeaderFooter::default()
     };
     for (text, refused) in [
-        ("Страница <<1>> из 1 / Page <<1>> of 1", Some('С')),
+        ("Страница <<1>> из 1 / Page <<1>> of 1", None),
+        ("GİZLİ – Sayfa <<1>>", None),
+        ("机密 <<1>>", Some('机')),
         ("TEST-001 <<Page 1 of n>>", None),
         ("Café — 5€ ™ <<Bates Number#6#1#ACME-#>>", None),
         ("Left\r\nRight", None),
         ("A\rB", Some('\r')),
-        ("line one\nΕλληνικά", Some('Ε')),
+        ("line one\nΕλληνικά", None),
+        ("line one\n日本", Some('日')),
     ] {
         let hf = footer(text);
         assert_eq!(hf.first_undrawable(), refused, "{text:?}");
@@ -8098,7 +8101,48 @@ fn thai_headers_footers_and_watermarks_are_drawn_from_the_thai_face() {
     assert_eq!(shared[0], shared[1], "every page draws with the same fonts");
 }
 
-/// #125: page-content tools refuse text the standard fonts can't draw instead of writing `?`,
+/// The letters WinAnsi lacks (Turkish, Polish, Cyrillic) in a header, a Bates number's prefix, a
+/// watermark and a page information line are drawn from the bundled Inter face beside the mark's
+/// standard font, with a ToUnicode map, so they copy as typed after a save.
+#[test]
+fn marks_draw_letters_the_standard_fonts_lack() {
+    let blank = String::new;
+    let hf = HeaderFooter {
+        text: ["Gizli ğüşıöçİ".into(), "Zażółć".into(), blank(), blank(), blank(), "<<Bates Number#3#1#ŞB-#>>".into()],
+        ..HeaderFooter::default()
+    };
+    let wm = Watermark { text: "GİZLİ\nЧерновик".into(), ..Watermark::default() };
+    let info = PrinterMarks { label: "Kış raporu.pdf".into(), ..PrinterMarks::default() };
+    let mut doc = fixture();
+    add_header_footer(&mut doc, &[0, 1], &hf, false, &cx()).unwrap();
+    add_watermark(&mut doc, &[0, 1], &wm, false).unwrap();
+    add_printer_marks(&mut doc, &[0, 1], &info, false).unwrap();
+    let doc = reopen(&doc);
+    for page in 0..2 {
+        let drawn = streams(&doc, page).concat();
+        assert!(drawn.contains("/PCLa") && !drawn.contains("/PCTh") && !drawn.contains("(?") && !drawn.contains("?)"), "{drawn}");
+        assert!(drawn.contains("(Gizli ) Tj") && drawn.contains("(B-00") && drawn.contains("( raporu.pdf"), "{drawn}");
+        let p = &lantern_pdf_model::pages(&doc)[page];
+        let res = doc.resolve(p.dict.get(b"Resources").unwrap());
+        let fonts = doc.resolve(res.as_dict().unwrap().get(b"Font").unwrap()).as_dict().unwrap().clone();
+        let mut mapped = String::new();
+        let mut made = 0;
+        for (_, f) in fonts.iter().filter(|(k, _)| k.starts_with(b"PCLa")) {
+            let f = doc.resolve(f).as_dict().unwrap().clone();
+            assert_eq!(f.name(b"Subtype"), Some(&b"Type3"[..]));
+            mapped += &String::from_utf8_lossy(&stream_bytes(&doc, f.get(b"ToUnicode").unwrap()).unwrap());
+            made += 1;
+        }
+        assert_eq!(made, 3, "the header's, the watermark's and the information line's");
+        for c in "ğşıİżłćŞЧерновик".chars() {
+            assert!(mapped.contains(&format!("<{:04X}>", u32::from(c))), "{c} in {mapped}");
+        }
+    }
+    let mut doc = doc;
+    assert_eq!(remove_marks(&mut doc, &[0, 1], MarkKind::Watermark).unwrap(), 2);
+}
+
+/// #125: page-content tools refuse text no font here can draw instead of writing `?`,
 /// and leave the document untouched.
 #[test]
 fn page_text_the_standard_fonts_cant_draw_is_refused() {
@@ -8108,10 +8152,10 @@ fn page_text_the_standard_fonts_cant_draw_is_refused() {
     let err = add_content(&mut doc, 0, &Content::Text(text)).unwrap_err().to_string();
     assert!(err.contains("\"日\" (U+65E5)"), "{err}");
     let hf = HeaderFooter {
-        text: ["Ελληνικά".into(), String::new(), String::new(), String::new(), String::new(), String::new()],
+        text: ["日本語".into(), String::new(), String::new(), String::new(), String::new(), String::new()],
         ..HeaderFooter::default()
     };
-    assert!(add_header_footer(&mut doc, &[0, 1], &hf, true, &cx()).unwrap_err().to_string().contains("U+0395"));
+    assert!(add_header_footer(&mut doc, &[0, 1], &hf, true, &cx()).unwrap_err().to_string().contains("U+65E5"));
     let wm = Watermark { text: "机密".into(), ..Watermark::default() };
     assert!(add_watermark(&mut doc, &[0], &wm, true).unwrap_err().to_string().contains("U+673A"));
     let after: Vec<Vec<String>> = (0..3).map(|p| streams(&reopen(&doc), p)).collect();

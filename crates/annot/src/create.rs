@@ -523,11 +523,11 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
     }
     // A redaction's overlay text becomes page content when it is applied, where `?` would be there
     // for good: refused before anything is added. A comment's own text is stored as typed and
-    // drawn with `?` for what the standard fonts can't draw (marked, see `draw_appearance`).
+    // drawn with `?` for what no font here can draw (marked, see `draw_appearance`).
     if d.name(b"Subtype") == Some(b"Redact")
         && let Some((what, c)) = appearance::undrawable_text(&d)
     {
-        return Err(AnnotError::Undrawable(lantern_pdf_fonts::undrawable_message(what, c)));
+        return Err(AnnotError::Undrawable(lantern_pdf_fonts::shaped_text::undrawable_message(what, c)));
     }
     refuse_undrawable_thai(d.name(b"Subtype") == Some(b"FreeText"), &new.contents)?;
     let r = doc.add(Object::Dict(d.clone()));
