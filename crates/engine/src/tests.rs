@@ -8082,6 +8082,31 @@ fn actions_fail_when_hidden_information_could_not_be_removed() {
 
 /// A PDF whose catalog names its language (`/Lang`) exports to Word and HTML in that language, so
 /// Word checks the spelling in it, not in English; one that names none exports as before.
+/// Word and HTML exports keep the lines of an address and a signature, and join the lines of a
+/// paragraph that wrapped.
+#[test]
+fn office_exports_keep_real_line_breaks_and_join_wrapped_lines() {
+    let body = b"BT /F1 12 Tf 14 TL 40 700 Td (Ada Lovelace) Tj T* (12 Long Garden Street) Tj T* (London NW1) Tj ET \
+        BT /F1 12 Tf 14 TL 40 600 Td (Dear reader, this paragraph is long enough that its first line reaches the edge of the) Tj \
+        T* (text and then goes on here, on a second line that ends when the sentence does.) Tj ET";
+    let pdf = lantern_pdf_testkit::Pdf::new()
+        .obj("<< /Type /Catalog /Pages 2 0 R >>")
+        .obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>")
+        .stream("", body)
+        .build();
+    let mut s = Session::new();
+    let id = s.open("letter.pdf", None, Arc::new(pdf), None).unwrap();
+    let d = s.get(id).unwrap();
+    for format in [compare::OfficeFormat::Html, compare::OfficeFormat::HtmlSimple] {
+        let html = String::from_utf8(d.export_office(format)).unwrap();
+        assert!(html.contains("Ada Lovelace<br>12 Long Garden Street<br>London NW1"), "{html}");
+        assert!(html.contains("the edge of the text and then goes on here"), "{html}");
+    }
+    let markdown = String::from_utf8(d.export_office(compare::OfficeFormat::Markdown)).unwrap();
+    assert!(markdown.contains("Ada Lovelace 12 Long Garden Street London NW1"), "{markdown}");
+}
+
 #[test]
 fn office_exports_take_the_documents_language() {
     let pdf = |catalog: &str| {

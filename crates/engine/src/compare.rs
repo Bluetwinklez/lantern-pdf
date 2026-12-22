@@ -342,11 +342,22 @@ impl SpreadsheetSource {
             false,
             0,
             &mut lantern_pdf_cos::ImageBudget::new(&self.cos),
-            true,
+            LineEnds::Rows,
         );
         let (bytes, notes) = lantern_pdf_export::xlsx_with_notes(&pages, per_page);
         OfficeExport { bytes, truncated_pages, cells_cut: notes.cells_cut, cells_dropped: notes.cells_dropped }
     }
+}
+
+/// What an exported paragraph's text has where its lines end on the page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineEnds {
+    /// A space: a line that wrapped runs on.
+    Joined,
+    /// [`LineEnds::Joined`], and a newline where a line ended before the edge of the page's text.
+    Breaks,
+    /// [`LineEnds::Joined`], with every row of the page in `Page::line_text`.
+    Rows,
 }
 
 /// An image object prepared for Office export: its file extension and encoded bytes, or why it is
@@ -392,7 +403,7 @@ impl crate::Document {
         image_work: &mut lantern_pdf_cos::ImageBudget,
     ) -> (Vec<lantern_pdf_export::Page>, Vec<usize>) {
         let Some(cos) = self.editor.as_ref().map(|e| &e.cos) else { return (Vec::new(), Vec::new()) };
-        Self::export_pages_from(cos, &self.info.pages, images, image_budget, image_work, false)
+        Self::export_pages_from(cos, &self.info.pages, images, image_budget, image_work, LineEnds::Joined)
     }
 
     fn export_pages_from(
@@ -401,7 +412,7 @@ impl crate::Document {
         images: bool,
         image_budget: usize,
         image_work: &mut lantern_pdf_cos::ImageBudget,
-        preserve_lines: bool,
+        line_ends: LineEnds,
     ) -> (Vec<lantern_pdf_export::Page>, Vec<usize>) {
         let mut truncated = Vec::new();
         // Each image object is encoded once and shared by every place that draws it.
@@ -419,23 +430,35 @@ impl crate::Document {
                     [a[0].min(b[0]) as f64, (info.height - a[1].max(b[1])) as f64, a[0].max(b[0]) as f64, (info.height - a[1].min(b[1])) as f64]
                 };
                 let unit = display_unit(info);
-                let reading = lantern_pdf_edit::reading_blocks_checked(cos, i).unwrap_or_default();
+                let placed = if images { lantern_pdf_edit::reading_images(cos, i).unwrap_or_default() } else { Vec::new() };
+                let (reading, broken) = if line_ends == LineEnds::Breaks {
+                    let beside: Vec<[f64; 4]> = placed.iter().map(|im| im.rect).collect();
+                    lantern_pdf_edit::reading_blocks_with_breaks(cos, i, &beside).unwrap_or_default()
+                } else {
+                    (lantern_pdf_edit::reading_blocks_checked(cos, i).unwrap_or_default(), Vec::new())
+                };
+                let mut broken = broken.into_iter();
                 let forms_unread = reading.truncated;
                 let mut line_text = Vec::new();
                 let blocks = reading
                     .blocks
                     .into_iter()
-                    .filter(|b| !b.text.trim().is_empty())
                     .map(|b| {
+                        // The text with its line breaks, where the format keeps them.
+                        let text = broken.next().unwrap_or_else(|| b.text.clone());
+                        (b, text)
+                    })
+                    .filter(|(b, _)| !b.text.trim().is_empty())
+                    .map(|(b, text)| {
                         let (bold, italic) = weight_and_slant(&b.base_font);
                         // `text` is trimmed; the editor text keeps the source's own spaces.
                         let space_around = [b.editor_text.starts_with(char::is_whitespace), b.editor_text.ends_with(char::is_whitespace)];
-                        if preserve_lines {
+                        if line_ends == LineEnds::Rows {
                             line_text.push(b.editor_text);
                         }
                         lantern_pdf_export::Block {
                             space_around,
-                            text: b.text,
+                            text,
                             rect: visible_rect(b.rect),
                             size: b.size * unit,
                             bold,
@@ -445,7 +468,6 @@ impl crate::Document {
                         }
                     })
                     .collect();
-                let placed = if images { lantern_pdf_edit::reading_images(cos, i).unwrap_or_default() } else { Vec::new() };
                 let mut over_budget = false;
                 let images = placed
                     .iter()
@@ -496,6 +518,11 @@ impl crate::Document {
     pub fn export_office_checked(&self, format: OfficeFormat) -> OfficeExport {
         let spreadsheet = matches!(format, OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage);
         let images = !spreadsheet && format != OfficeFormat::Markdown;
+        let line_ends = match format {
+            OfficeFormat::Xlsx | OfficeFormat::XlsxPerPage => LineEnds::Rows,
+            OfficeFormat::Docx | OfficeFormat::Rtf | OfficeFormat::Html | OfficeFormat::HtmlSimple => LineEnds::Breaks,
+            OfficeFormat::Pptx | OfficeFormat::Markdown => LineEnds::Joined,
+        };
         let (pages, mut truncated_pages) = self.editor.as_ref().map_or_else(
             || (Vec::new(), Vec::new()),
             |editor| {
@@ -505,7 +532,7 @@ impl crate::Document {
                     images,
                     MAX_EXPORT_IMAGE_BYTES,
                     &mut lantern_pdf_cos::ImageBudget::new(&editor.cos),
-                    spreadsheet,
+                    line_ends,
                 )
             },
         );

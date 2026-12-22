@@ -422,6 +422,17 @@ pub fn reading_blocks_checked(doc: &Document, page: usize) -> Result<ReadingBloc
     Ok(ReadingBlocks { blocks: regions::group_reading_blocks(&lines), truncated })
 }
 
+/// [`reading_blocks_checked`], and each paragraph's text with a newline where a line of it ended
+/// before the edge of the page's text (an address, a signature); a line that wrapped is joined as
+/// in [`TextBlock::text`]. `beside` holds the boxes, in user space, of what text wraps around (the
+/// page's pictures). For exports whose formats have line breaks.
+pub fn reading_blocks_with_breaks(doc: &Document, page: usize, beside: &[[f64; 4]]) -> Result<(ReadingBlocks, Vec<String>), EditError> {
+    let (lines, truncated) = reading_lines(doc, page)?;
+    let blocks = regions::group_reading_blocks(&lines);
+    let texts = regions::text_with_breaks(&blocks, &lines, beside);
+    Ok((ReadingBlocks { blocks, truncated }, texts))
+}
+
 // An ideographic space carries intentional Japanese spacing, including paragraph indentation.
 // Keep other whitespace normalization unchanged.
 pub(crate) fn paragraph_separator(c: char) -> bool {

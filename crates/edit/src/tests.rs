@@ -8142,6 +8142,26 @@ fn marks_draw_letters_the_standard_fonts_lack() {
     assert_eq!(remove_marks(&mut doc, &[0, 1], MarkKind::Watermark).unwrap(), 2);
 }
 
+/// A paragraph's text for an export with line breaks: an address and a signature keep their lines,
+/// a paragraph that wrapped is joined, and so are the ragged lines of a column with text beside it.
+#[test]
+fn lines_that_end_early_are_breaks_and_wrapped_lines_are_not() {
+    let body = "BT /F1 12 Tf 14 TL 72 700 Td (Ada Lovelace) Tj T* (12 Long Garden Street) Tj T* (London NW1) Tj ET \
+        BT /F1 12 Tf 14 TL 72 600 Td (Dear reader, this paragraph is long enough that its first line reaches the edge of the) Tj \
+        T* (text and then goes on here, on a second line that ends when the sentence does.) Tj ET \
+        BT /F1 12 Tf 14 TL 72 500 Td (Yours sincerely) Tj T* (Charles) Tj ET \
+        BT /F1 12 Tf 14 TL 72 400 Td (A narrow column whose) Tj T* (lines are ragged but all) Tj T* (of them wrap, one after) Tj T* (the other, to its end) Tj ET \
+        BT /F1 12 Tf 14 TL 320 400 Td (Another column beside it) Tj T* (with lines of its own to) Tj T* (read after the first one) Tj ET";
+    let doc = text_page(body);
+    let (read, texts) = text::reading_blocks_with_breaks(&doc, 0, &[]).unwrap();
+    assert_eq!(texts.len(), read.blocks.len());
+    assert!(texts.contains(&"Ada Lovelace\n12 Long Garden Street\nLondon NW1".to_string()), "{texts:?}");
+    assert!(texts.contains(&"Yours sincerely\nCharles".to_string()), "{texts:?}");
+    assert_eq!(texts.iter().filter(|t| t.contains('\n')).count(), 2, "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("the edge of the text and then")), "{texts:?}");
+    assert!(read.blocks.iter().all(|b| !b.text.contains('\n')), "the joined text is as before");
+}
+
 /// #125: page-content tools refuse text no font here can draw instead of writing `?`,
 /// and leave the document untouched.
 #[test]

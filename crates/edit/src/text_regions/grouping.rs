@@ -481,6 +481,91 @@ fn break_gap(block: &TextBlock, lines: &[TextLine], row_index: usize) -> Option<
     (slack <= size * 0.75 && width >= size * 8.0 && (next[2] - next[0]) + size * 0.25 > slack).then_some(1)
 }
 
+/// Most blocks on a page [`text_with_breaks`] looks through for a paragraph's measure; past it a
+/// paragraph is measured by its own rows alone.
+const MAX_MEASURED_BLOCKS: usize = 2_000;
+
+/// How far (points) two paragraphs' left edges may be apart and still share a measure.
+const SAME_MEASURE: f64 = 2.0;
+
+/// Each of `blocks`' [`TextBlock::text`], with a newline where a row ended though the next row's
+/// first word had room after it: an address, a signature, a paragraph set without space above it.
+/// A row that wrapped rejoins with a space, as in `text`. `beside` holds the boxes of the page's
+/// pictures, which text wraps around.
+///
+/// The room is told from the page: the paragraph's own widest row, or the widest paragraph that
+/// starts at the same left edge in the same size, when nothing stands to the paragraph's right.
+/// It has to hold the word with some to spare, so a ragged paragraph's rows stay joined. Centred,
+/// right-aligned and turned text is left as it is.
+pub(crate) fn text_with_breaks(blocks: &[TextBlock], lines: &[TextLine], beside: &[[f64; 4]]) -> Vec<String> {
+    blocks
+        .iter()
+        .map(|block| {
+            let parts: Vec<&str> = block.editor_text.split('\n').collect();
+            if block.rows.len() < 2 || parts.len() != block.rows.len() {
+                return block.text.clone();
+            }
+            let own = block.rect[2];
+            // A paragraph that fills its own measure row after row wrapped there, whatever is above it.
+            let wrapped = (1..block.rows.len()).filter(|&at| !ends_before(block, lines, &parts, at, own)).count();
+            let edge = if wrapped >= 3 { own } else { measure(block, blocks, beside) };
+            let mut out = String::new();
+            for (at, part) in parts.iter().enumerate() {
+                if at > 0 {
+                    if ends_before(block, lines, &parts, at, edge) {
+                        out.push('\n');
+                    } else if out.ends_with('-') {
+                        out.pop();
+                    } else {
+                        out.push(' ');
+                    }
+                }
+                out.push_str(part.trim_matches(paragraph_separator));
+            }
+            if out.contains('\n') { out } else { block.text.clone() }
+        })
+        .collect()
+}
+
+/// The right edge `block`'s rows could reach ([`text_with_breaks`]).
+fn measure(block: &TextBlock, blocks: &[TextBlock], beside: &[[f64; 4]]) -> f64 {
+    let own = block.rect[2];
+    if blocks.len() > MAX_MEASURED_BLOCKS {
+        return own;
+    }
+    let edge = blocks
+        .iter()
+        .filter(|b| (b.rect[0] - block.rect[0]).abs() <= SAME_MEASURE && (b.size - block.size).abs() <= 0.5 && b.rotation.abs() <= 0.1)
+        .map(|b| b.rect[2])
+        .fold(own, f64::max);
+    let to_the_right = |r: &[f64; 4]| r[0] >= own - block.size * 0.5 && r[0] < edge && r[3].min(block.rect[3]) - r[1].max(block.rect[1]) > 0.0;
+    if blocks.iter().map(|b| &b.rect).chain(beside).any(to_the_right) { own } else { edge }
+}
+
+/// Whether the row before row `at` of `block` ended there of its own accord: `/PCHard` says so, or
+/// `at`'s first word would have fitted before `edge`. `parts` are the rows' texts.
+fn ends_before(block: &TextBlock, lines: &[TextLine], parts: &[&str], at: usize, edge: f64) -> bool {
+    let row = |at: usize| block.rows.get(at).map(Vec::as_slice).unwrap_or_default();
+    let Some(line) = row(at).first().and_then(|i| lines.get(*i)) else { return false };
+    if line.hard_break || line.soft_break {
+        return line.hard_break;
+    }
+    let (Some(prev), Some(next)) = (row_rect(row(at.wrapping_sub(1)), lines), row_rect(row(at), lines)) else { return false };
+    let size = block.size.max(1.0);
+    // Flush left: the rows start together, or the first is indented or hangs.
+    let start = prev[0] - next[0];
+    let centred = (prev[0] + prev[2] - next[0] - next[2]).abs() <= size;
+    let indent = if at == 1 { 4.0 } else { 0.5 };
+    if block.rotation.abs() > 0.1 || (centred && start.abs() > SAME_MEASURE) || start.abs() > size * indent {
+        return false;
+    }
+    let text = parts.get(at).copied().unwrap_or_default().trim();
+    let Some(word) = text.split_whitespace().next() else { return false };
+    // The word's width, from its share of its row's characters.
+    let share = word.chars().count() as f64 / text.chars().count().max(1) as f64;
+    edge - prev[2] >= (next[2] - next[0]) * share * 1.3 + size * 0.75
+}
+
 /// The size an OCR phrase is set in. Recognize text sizes each word from its own box and a guess
 /// at how much of the em its letters fill, so one phrase's words come out several points apart
 /// (#3313); a rewrite draws the phrase at this one size. `None` when no size is usable.

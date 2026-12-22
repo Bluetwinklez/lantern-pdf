@@ -85,10 +85,26 @@ fn table_html(t: &Table, simple: bool) -> String {
     html::render_table(&table, simple)
 }
 
+/// Stands for a line break in text on its way through the HTML writer, which has none of its own: a
+/// noncharacter, taken out of the document's text first.
+const BREAK: char = '\u{FDD0}';
+
+/// `text` with its line endings (LF, CR or CRLF) as [`BREAK`]s.
+fn mark_breaks(text: &str) -> String {
+    text.replace(BREAK, "").replace("\r\n", "\n").replace(['\n', '\r'], "\u{FDD0}")
+}
+
 fn html_with_mode(pages: &[Page], title: &str, simple: bool, language: Option<&str>) -> String {
     let mut embedded: Vec<(String, &Image)> = Vec::new();
     let mut blocks: Vec<HtmlBlock<'_>> = Vec::new();
-    let items: Vec<Item<'_>> = items(pages);
+    let mut items: Vec<Item<'_>> = items(pages);
+    for item in &mut items {
+        match item {
+            Item::Para(runs, _) => runs.iter_mut().for_each(|r| r.text = mark_breaks(&r.text)),
+            Item::Table(t) => t.rows.iter_mut().flatten().for_each(|c| c.text = mark_breaks(&c.text)),
+            Item::Img(_) | Item::PageBreak => {}
+        }
+    }
     for it in &items {
         match it {
             Item::Para(runs, lvl) => {
@@ -123,7 +139,7 @@ fn html_with_mode(pages: &[Page], title: &str, simple: bool, language: Option<&s
             Item::PageBreak => blocks.push(HtmlBlock::PageBreak),
         }
     }
-    html::render(&blocks, title, simple, language_tag(language))
+    html::render(&blocks, &title.replace(BREAK, ""), simple, language_tag(language)).replace(BREAK, "<br>")
 }
 
 #[cfg(test)]
@@ -171,6 +187,22 @@ mod tests {
             para_html(&[Run { text: " ".into(), block: &ws_block }, Run { text: "Visible".into(), block: &vis_block }], 0, false).as_deref(),
             Some("<p style=\"color:#008000\"> Visible</p>\n")
         );
+    }
+
+    /// A line ending in the text is a line break, in a paragraph and in a cell's styled text; HTML
+    /// reads a bare newline as a space.
+    #[test]
+    fn hard_line_endings_become_br() {
+        let page = Page {
+            width: 612.0,
+            height: 792.0,
+            blocks: vec![Block { bold: true, ..block("Ayşe\nCadde 5\r\nİstanbul\u{FDD0}", 72.0, 660.0, 190.0, 702.0) }, block("a\rb", 72.0, 600.0, 90.0, 612.0)],
+            ..Page::default()
+        };
+        for simple in [false, true] {
+            let out = if simple { super::html_simple(std::slice::from_ref(&page), "T\u{FDD0}") } else { html(std::slice::from_ref(&page), "T") };
+            assert!(out.contains("Ayşe<br>Cadde 5<br>İstanbul<") && out.contains("<p>a<br>b</p>") && out.contains("<title>T</title>"), "{out}");
+        }
     }
 
     #[test]
