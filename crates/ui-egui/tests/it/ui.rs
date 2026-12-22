@@ -1358,13 +1358,7 @@ fn a_file_dropped_on_the_page_grid_is_read_from_disk_and_inserted() {
     support::input::drop_files(&mut h, [file]);
     assert_eq!(pages(&h), 1, "the drop waits for the pointer");
     h.hover_at(egui::pos2(10.0, 400.0));
-    for _ in 0..300 {
-        h.run_steps(1);
-        if pages(&h) == 2 {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    assert!(support::step_until(&mut h, |h| pages(h) == 2), "timed out waiting for the dropped page");
     assert_eq!(pages(&h), 2, "the dropped file's page is inserted at the end of the grid");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1623,23 +1617,11 @@ fn an_open_finishing_after_combine_keeps_the_combine_tab() {
     // Both in one frame: the open goes to the worker and is still pending when Combine shows.
     sender.open(vec![paths[0].clone()]);
     sender.open_for(vec![paths[1].clone()], "combine");
-    for _ in 0..200 {
-        h.run_steps(1);
-        if !h.state().views.is_empty() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    support::wait_until(&mut h, "the earlier open", |app| !app.views.is_empty());
     assert_eq!(h.state().views.len(), 1, "the earlier open finished");
     assert!(h.state().combine_showing(), "and the Combine files tab still shows");
     sender.open(vec![paths[2].clone()]);
-    for _ in 0..200 {
-        h.run_steps(1);
-        if h.state().views.len() == 2 {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    support::wait_until(&mut h, "the later open", |app| app.views.len() == 2);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(h.state().views.len(), 2);
     assert!(!h.state().combine_showing() && h.state().active == Some(1), "a later Open shows its document");

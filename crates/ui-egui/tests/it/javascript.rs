@@ -679,7 +679,10 @@ fn clicking_duplicate_image_buttons_imports_only_into_the_clicked_field() {
     h.drag_at(at);
     h.run_steps(1);
     h.drop_at(at);
-    h.run_steps(3);
+    // The chosen picture is read in the background.
+    crate::support::wait_until(&mut h, "the chosen picture", |app| {
+        app.active_ids().and_then(|(_, id)| app.session.get(id)).is_some_and(|doc| doc.can_undo().is_some())
+    });
     let icons = |h: &mut Harness<'_, LanternPdfApp>| {
         let id = h.state().active_ids().unwrap().1;
         let cos = lantern_pdf_cos::Document::open(h.state_mut().session.save_bytes(id).unwrap()).unwrap();

@@ -1253,7 +1253,7 @@ fn a_snapshot_area_prints_alone_or_saves_as_an_image() {
     h.run_steps(2);
     // Another snapshot keeps its area; another tool puts it away.
     drag(&mut h, at(15.0, 175.0), at(115.0, 125.0));
-    h.run_steps(2);
+    crate::support::wait_until(&mut h, "the second copied area", |app| app.views[i].session.area_pick.is_some());
     assert!(h.state().views[i].session.area_pick.is_some());
     h.set_option("quick", "select").unwrap();
     h.run_steps(2);

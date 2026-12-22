@@ -1172,7 +1172,8 @@ fn image_fields_take_a_picture_when_clicked() {
     h.drag_at(c);
     h.run_steps(1);
     h.drop_at(c);
-    h.run_steps(4);
+    // The chosen picture is read in the background.
+    crate::support::wait_for_edit(&mut h, "Set the image of Image1");
     let s = h.state();
     assert_eq!(s.session.get(s.views[0].id).unwrap().can_undo(), Some("Set the image of Image1"));
 }

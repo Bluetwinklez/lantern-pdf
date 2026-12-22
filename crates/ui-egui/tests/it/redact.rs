@@ -325,6 +325,8 @@ fn delivered_redactions_save_in_place() {
             app
         }
     });
+    // The file opens in the background, and nothing waits to be rendered before it has.
+    crate::support::wait_until(&mut h, "the file to open before redaction", |app| app.active.is_some());
     crate::support::settle(&mut h);
     h.execute("redact.pages");
     h.run_steps(2);
@@ -451,6 +453,8 @@ fn undoing_apply_redactions_saves_in_place_again() {
             app
         }
     });
+    // The file opens in the background, and nothing waits to be rendered before it has.
+    crate::support::wait_until(&mut h, "the file to open before redaction", |app| app.active.is_some());
     crate::support::settle(&mut h);
     for _ in 0..2 {
         h.execute("redact.pages");
@@ -504,6 +508,8 @@ fn reverting_after_apply_redactions_saves_in_place_again() {
             app
         }
     });
+    // The file opens in the background, and nothing waits to be rendered before it has.
+    crate::support::wait_until(&mut h, "the file to open before redaction", |app| app.active.is_some());
     crate::support::settle(&mut h);
     h.execute("redact.pages");
     h.run_steps(2);

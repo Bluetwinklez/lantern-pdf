@@ -2501,13 +2501,7 @@ fn the_lock_question_is_skipped_or_kept_where_it_must_be() {
     let mut h = harness_bytes(FIXTURE);
     h.state_mut().close_tab(0);
     h.state_mut().open_path(&path.to_string_lossy());
-    for _ in 0..100 {
-        if !h.state().views.is_empty() {
-            break;
-        }
-        h.run_steps(1);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    crate::support::wait_until(&mut h, "the file", |app| !app.views.is_empty());
     h.run_steps(3);
     place(&mut h);
     std::fs::write(&path, [FIXTURE, b"\n% rewritten elsewhere\n".as_slice()].concat()).unwrap();
