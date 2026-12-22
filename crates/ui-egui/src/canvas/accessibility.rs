@@ -336,7 +336,8 @@ mod tests {
         }
         h.run_steps(3);
 
-        let canvas = h.get_by(|n| n.role() == Role::Group && n.label().is_some_and(|l| l.starts_with("Page content")));
+        // The focused F6 stop is labelled "Page content (F6)"; the page parts' own group is plain "Page content".
+        let canvas = h.get_by(|n| n.role() == Role::Group && n.label().is_some_and(|l| l.starts_with("Page content (")));
         let page = canvas.get_by_role_and_label(Role::Group, "Page 1");
         let mut lines = Vec::new();
         describe(&page, 0, &mut lines);
