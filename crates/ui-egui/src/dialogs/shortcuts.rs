@@ -32,18 +32,13 @@ fn keymap(ctx: &egui::Context) -> Keymap {
 
 /// `def` as the window shows it: labelled as the menus label it, under its menu bar path.
 fn localized(def: &CommandDef) -> CommandDef {
-    let mut def = def.clone();
-    let english = std::mem::take(&mut def.label);
-    def.label = crate::i18n::menu_label(&def.command.id, &english);
-    if def.paths.is_empty()
+    let mut shown = crate::commands::catalog::labelled(def);
+    if shown.paths.is_empty()
         && let Some(menu) = crate::menus::menu_path(&def.command.id)
     {
-        def.paths.push(menu.iter().map(|title| (*title).to_owned()).chain([english.clone()]).collect());
+        shown.paths.push(menu.iter().map(|title| (*title).to_owned()).chain([def.label.clone()]).collect());
     }
-    if def.label != english {
-        def.aliases.push(english);
-    }
-    def
+    shown
 }
 
 /// The keys the document view handles itself, which no catalog command binds.

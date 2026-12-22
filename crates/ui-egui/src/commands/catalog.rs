@@ -13,6 +13,7 @@ use lantern::ui::runtime::commands::{
 };
 use lantern_pdf_engine::commands::{self as engine, CommandSpec};
 
+use crate::i18n::{self, Lang};
 use crate::menus::{self, CUT, DELETE, DOCUMENT, EXTRA, NO_RECENT, PANEL, PANELS, PASTE, QUIT, SELECT_ALL};
 use crate::{Mode, LanternPdfApp, QuickTool};
 use lantern::pages::PageDisplay;
@@ -49,6 +50,11 @@ const FRAMEWORK_EDIT: &[&str] = &["edit.copy", "edit.paste", "edit.undo", "edit.
 
 static CATALOG_WIN: OnceLock<Option<AppCatalog>> = OnceLock::new();
 static CATALOG_MAC: OnceLock<Option<AppCatalog>> = OnceLock::new();
+
+thread_local! {
+    /// The last [`shown_catalog`] built, with the platform and language it was built for.
+    static SHOWN: std::cell::RefCell<Option<(bool, Lang, AppCatalog)>> = const { std::cell::RefCell::new(None) };
+}
 
 /// What a command is to the keymap: a toggle or a radio choice for the ones that carry a checked state.
 fn kind_of(id: &str) -> CommandKind {
@@ -131,6 +137,37 @@ pub(crate) fn shared_catalog(mac: bool) -> Option<AppCatalog> {
     cell.get_or_init(|| catalog(mac).ok()).clone()
 }
 
+/// `def` labelled in the current interface language, as the menus label it. The English label stays
+/// an alias, so search finds the command by either.
+pub(crate) fn labelled(def: &CommandDef) -> CommandDef {
+    let mut def = def.clone();
+    let english = std::mem::take(&mut def.label);
+    def.label = i18n::menu_label(&def.command.id, &english);
+    if def.label != english {
+        def.aliases.push(english);
+    }
+    def
+}
+
+/// [`shared_catalog`] with its labels in the current interface language: what a button bound to a
+/// command shows, and its tooltip and accessible name. Kept until the language changes.
+fn shown_catalog(mac: bool) -> Option<AppCatalog> {
+    let lang = i18n::current();
+    if lang == Lang::EN {
+        return shared_catalog(mac);
+    }
+    let kept = SHOWN.with_borrow(|shown| shown.as_ref().filter(|(m, l, _)| *m == mac && *l == lang).map(|(.., catalog)| catalog.clone()));
+    if kept.is_some() {
+        return kept;
+    }
+    let defs = shared_catalog(mac)?.defs().iter().map(labelled).collect();
+    // The generation tells the runtime the rows changed: one for each platform and language.
+    let at = Lang::all().position(|l| l == lang).map_or(0, |at| at as u64);
+    let catalog = AppCatalog::new(defs, (at + 1) * 2 + u64::from(mac)).ok()?;
+    SHOWN.set(Some((mac, lang, catalog.clone())));
+    Some(catalog)
+}
+
 /// The command state for this frame: the gate, the catalog and a state row for every command. The rows go into the
 /// app's tracked states (`LanternPdfApp::command_states`) only when one changed, so the runtime reads them again only then.
 pub(crate) fn command_input(app: &mut LanternPdfApp, ctx: &egui::Context) -> CommandInput {
@@ -144,7 +181,7 @@ pub(crate) fn command_input(app: &mut LanternPdfApp, ctx: &egui::Context) -> Com
     let organize = app.active.and_then(|i| app.views.get(i)).is_some_and(|v| v.organize);
     let reads_clipboard = !organize && !app.is_preparing();
     let mut input = CommandInput::new().gate(CommandGate::new(gated, |gated, _| !*gated)).paste_reads_clipboard(reads_clipboard);
-    if let Some(catalog) = shared_catalog(super::mac_shortcuts(ctx)) {
+    if let Some(catalog) = shown_catalog(super::mac_shortcuts(ctx)) {
         input = input.catalog(catalog);
     }
     let mut commands: Vec<CommandRef> = engine::COMMANDS.iter().map(|s| CommandRef::new(s.id)).collect();

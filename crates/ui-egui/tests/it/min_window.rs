@@ -8,16 +8,36 @@ use egui_kittest::kittest::Queryable;
 use lantern_pdf_ui_egui::{MIN_WINDOW_SIZE, LanternPdfApp};
 
 fn harness(size: egui::Vec2) -> Harness<'static, LanternPdfApp> {
+    harness_in(size, "en")
+}
+
+fn harness_in(size: egui::Vec2, language: &'static str) -> Harness<'static, LanternPdfApp> {
     let mut h = Harness::builder().with_size(size).build_eframe(|cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
-            app.set_option(&egui::Context::default(), "language", "en").unwrap();
+            app.set_option(&egui::Context::default(), "language", language).unwrap();
             app
         }
     });
     h.run_steps(8);
     h
+}
+
+/// In Turkish the menus and the modes are longer: at 1024 points the search gives way to its icon
+/// rather than cut "E-İmza" short, and the button after the document tabs is in Turkish.
+#[test]
+fn turkish_modes_are_not_cut_by_the_search_and_the_open_button_is_translated() {
+    if crate::support::skip_without_catalogs("turkish_modes_are_not_cut_by_the_search_and_the_open_button_is_translated") {
+        return;
+    }
+    let h = harness_in(egui::vec2(1027.0, 783.0), "tr");
+    let top = |role: Role, label: &str| h.get_all_by_role_and_label(role, label).map(|t| t.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    let mode = top(Role::Tab, "E-İmza");
+    let search = h.get_by_label("Araçları ve komutları bul").rect();
+    assert!(mode.right() <= search.left(), "the last mode shows whole before the search: {mode:?} {search:?}");
+    assert!(h.query_all_by_role_and_label(Role::Button, "Aç…").next().is_some(), "the tab strip's Open button");
+    assert!(h.query_all_by_role_and_label(Role::Button, "Open…").next().is_none());
 }
 
 #[test]

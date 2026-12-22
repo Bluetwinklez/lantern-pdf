@@ -346,6 +346,19 @@ fn ui_literals() -> std::collections::BTreeSet<String> {
     literals
 }
 
+/// A counted message a catalog only has as a plain string, translated before it was counted, is
+/// shown in the language, not in English; its own plural row still wins.
+#[test]
+fn a_counted_message_without_a_plural_row_uses_the_plain_translation() {
+    let l = fixture_lang("tr", "\t{n} fields here\tBurada {n} alan var\n\t{n} pages of {m}\t{n} sayfa\n@plural\t{n} file|{n} files\t{n} dosya|{n} dosyalar\n\t{n} files\tyanlış {n}\n");
+    assert_eq!(trn(l, 1, "{n} field here", "{n} fields here"), "Burada 1 alan var");
+    assert_eq!(trn(l, 7, "{n} field here", "{n} fields here"), "Burada 7 alan var");
+    assert_eq!(trn(l, 1, "{n} file", "{n} files"), "1 dosya", "the plural row wins");
+    assert_eq!(trn(l, 2, "{n} page of {m}", "{n} pages of {m}"), "2 pages of {m}", "a row that drops a placeholder is not used");
+    assert_eq!(trn(l, 1, "{n} mark", "{n} marks"), "1 mark", "untranslated stays English");
+    assert_eq!(trn(Lang::EN, 1, "{n} field here", "{n} fields here"), "1 field here");
+}
+
 /// Each translated label of a visible signature that runs into its value keeps a separator
 /// at its end.
 #[test]

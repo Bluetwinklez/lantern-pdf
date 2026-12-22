@@ -20,6 +20,10 @@ use crate::{Mode, LanternPdfApp};
 /// The modes the strip offers. Read is a View command, not a tab.
 const MODES: [(Mode, &str); 4] = [(Mode::AllTools, "All tools"), (Mode::Edit, "Edit"), (Mode::Convert, "Convert"), (Mode::Sign, "E-Sign")];
 
+/// The width of the command search as a field, and the gaps around the mode strip.
+const SEARCH_WIDTH: f32 = 240.0;
+const STRIP_GAPS: f32 = 24.0;
+
 /// The mode labels, keyed by position.
 struct ModeTabs;
 
@@ -52,8 +56,13 @@ pub(super) fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
             // The mode bar insets its controls by the control pad. Give the menu titles the same inset.
             Row::new().pad(Pad::Control).show(ui, |ui, _| app.menu_bar_ui(ui));
         }
-        // Production replaces the search field with its icon when the field cannot keep its minimum width.
-        let compact_search = ui.available_width() < 140.0 + 116.0;
+        // The mode strip's natural length, as it was last laid out: it follows the language.
+        let strip_width = ui.scope_id().with("mode-strip-width");
+        let modes_width = ui.ctx().data(|d| d.get_temp::<f32>(strip_width)).unwrap_or(0.0);
+        // Production replaces the search field with its icon when the field cannot keep its minimum width. The
+        // field also gives way when it would cut the last mode's name, as longer names do in a window of 1024 points.
+        let available = ui.available_width();
+        let compact_search = available < 140.0 + 116.0 || modes_width + STRIP_GAPS + SEARCH_WIDTH + 116.0 > available;
         // Below room for the current mode, the search icon and the three document buttons, the buttons give way
         // (their commands stay in the menus and on their shortcuts) so the search never lands on the strip.
         let document_buttons = ui.available_width() >= 200.0;
@@ -89,6 +98,13 @@ pub(super) fn show(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
                 };
                 let out = strip
                     .show_items(ui, &ModeTabs, &mut |key, _| Tab::new(tl!(MODES[*key % MODES.len()].1)).text_role(lantern::theme::TypeRole::Label));
+                let placed = out.tab_rects.iter().map(|(_, rect)| *rect).reduce(|a, b| a.union(b));
+                if let Some(width) = placed.filter(|_| out.tab_rects.len() == MODES.len()).map(|rect| rect.width())
+                    && (width - modes_width).abs() > 0.5
+                {
+                    ui.ctx().data_mut(|d| d.insert_temp(strip_width, width));
+                    ui.ctx().request_repaint();
+                }
                 for event in out.response.events {
                     if let CollectionEvent::Selection(SelectionChange::Set(keys)) = event
                         && let Some((mode, _)) = keys.last().and_then(|at| MODES.get(*at))

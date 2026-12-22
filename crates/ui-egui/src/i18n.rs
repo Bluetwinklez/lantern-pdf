@@ -692,7 +692,17 @@ pub fn menu_label(id: &str, label: &str) -> String {
 /// A plural-aware message: `one`/`other` are the English forms (with `{n}` where the count goes).
 /// The form is the language's CLDR category; `{n}` is written in `0`–`9` without grouping or
 /// isolate marks, as Lantern PDF always has.
+///
+/// A catalog that has no `@plural` row for the message but translates its `other` form as a plain
+/// string (as many were translated before they were counted) shows that rather than English.
 pub fn trn(lang: Lang, n: u64, one: &str, other: &str) -> String {
+    if lang != Lang::EN {
+        let key = format!("{one}|{other}");
+        let counted = lang.i18n().get(lang.lang, "@plural", &key).is_some();
+        if !counted && let Some(plain) = lang.i18n().get(lang.lang, "", other).filter(|text| same_shape(text, other)) {
+            return fmt(plain, &[("n", &n.to_string())]);
+        }
+    }
     lang.i18n().trn_plain(lang.lang, n, one, other)
 }
 
