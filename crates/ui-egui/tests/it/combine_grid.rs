@@ -369,10 +369,6 @@ fn a_bad_page_range_on_a_card_says_where_to_fix_it() {
 
 /// The pointer over a tile (its centre), which shows the tile's own actions.
 fn hover_card(h: &mut Harness<'static, LanternPdfApp>, name: &str) {
-    // Scrolled into view first, as a user would: the Combine status row (kept even while nothing
-    // runs) leaves the grid less room, and a tile below its fold can't be hovered or clicked.
-    h.get_by_label(name).scroll_to_me();
-    h.run_steps(20);
     let at = card(h, name).center();
     h.hover_at(at);
     h.run_steps(2);
@@ -920,6 +916,8 @@ fn open_documents_already_in_the_list_are_not_added_again() {
     h.execute("page.combine");
     h.run_steps(3);
     let add_all = |h: &mut Harness<'static, LanternPdfApp>| {
+        // The toolbar sits under the background-work lines: let them come and go before aiming at it.
+        settle_combine_jobs(h);
         h.get_by_label("Add open documents").click();
         h.run_steps(2);
         h.get_by_label("All open documents").click();
@@ -944,6 +942,16 @@ fn open_documents_already_in_the_list_are_not_added_again() {
     h.run_steps(2);
     add_all(&mut h);
     assert_eq!(names(&h), ["a.pdf", "report.pdf", "report.pdf", "b.pdf"]);
+}
+
+/// Steps frames until the Combine page shows no background work (the conflict scan, reading files): the lines that
+/// say so sit above the toolbar and come and go with it, moving everything below them.
+pub(crate) fn settle_combine_jobs(h: &mut Harness<'static, LanternPdfApp>) {
+    let idle = |h: &mut Harness<'static, LanternPdfApp>| {
+        ["Checking…", "Reading files…", "Combining…"].iter().all(|line| h.query_all_by_label(line).next().is_none())
+    };
+    assert!(crate::support::step_until(h, idle), "the Combine page's background work ends");
+    h.run_steps(2);
 }
 
 /// Passes egui ran in the frames a harness has run so far.

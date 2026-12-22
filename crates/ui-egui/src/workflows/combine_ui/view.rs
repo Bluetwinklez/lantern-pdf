@@ -238,22 +238,15 @@ pub(crate) fn page(app: &mut LanternPdfApp, ui: &mut egui::Ui) {
     skip_prompt(app, ui);
 }
 
-/// What runs in the background, on one row that stays while nothing does: the toolbar under it
-/// keeps its place when a scan starts or ends, so a click aimed at it lands where it was aimed.
 fn job_status(ui: &mut egui::Ui, merging: bool, checking: bool, reading: bool) {
-    let height = ui.text_style_height(&egui::TextStyle::Body).max(ui.spacing().interact_size.y);
-    let size = egui::vec2(ui.available_width(), height);
-    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.set_min_height(height);
-        if merging {
-            Text::new(tl!("Combining…")).show(ui);
-        } else if checking {
-            Text::new(tl!("Checking…")).show(ui);
-        }
-        if reading {
-            Text::new(tl!("Reading files…")).show(ui);
-        }
-    });
+    if merging {
+        Text::new(tl!("Combining…")).show(ui);
+    } else if checking {
+        Text::new(tl!("Checking…")).show(ui);
+    }
+    if reading {
+        Text::new(tl!("Reading files…")).show(ui);
+    }
 }
 
 /// How many Office documents are still converting, with a way to stop them.

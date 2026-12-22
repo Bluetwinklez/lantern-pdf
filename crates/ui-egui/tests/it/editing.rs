@@ -1641,18 +1641,22 @@ fn combine_of(names: &[(&str, usize)]) -> Harness<'static, LanternPdfApp> {
 #[test]
 fn column_headings_sort_the_list_and_flip_on_the_second_click() {
     let mut h = combine_of(&[("scan10.pdf", 1), ("Scan2.pdf", 3), ("a.pdf", 2)]);
+    crate::combine_grid::settle_combine_jobs(&mut h);
     h.get_by_label("File name").click();
     h.run_steps(2);
     assert_eq!(combine_names(&h), ["a.pdf", "Scan2.pdf", "scan10.pdf"], "case-insensitive, numbers by value");
+    crate::combine_grid::settle_combine_jobs(&mut h);
     h.get_by_label("File name").click();
     h.run_steps(2);
     assert_eq!(combine_names(&h), ["scan10.pdf", "Scan2.pdf", "a.pdf"]);
     // The Pages heading: the Pages panel shares its name.
     let heading = h.get_by_label("File name").accesskit_node().role();
+    crate::combine_grid::settle_combine_jobs(&mut h);
     h.get_by_role_and_label(heading, "Pages").click();
     h.run_steps(2);
     assert_eq!(combine_names(&h), ["scan10.pdf", "a.pdf", "Scan2.pdf"]);
     // Moving a file by hand ends the sorted order.
+    crate::combine_grid::settle_combine_jobs(&mut h);
     h.state_mut().select_combine_rows(&[2]);
     h.get_by_label("Move up").click();
     h.run_steps(2);
