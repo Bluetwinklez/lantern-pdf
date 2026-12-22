@@ -31,7 +31,7 @@ impl LanternPdfApp {
                 self.active = Some(index);
             }
             self.begin_close(ctx, CloseScope::Close, vec![id]);
-        } else {
+        } else if !self.hold_close_for_whole_edit(index) {
             self.close_tab(index);
         }
     }
@@ -43,7 +43,7 @@ impl LanternPdfApp {
             return;
         }
         for i in (0..self.views.len()).rev() {
-            if !self.has_unsaved_work(i) {
+            if !self.has_unsaved_work(i) && !self.hold_close_for_whole_edit(i) {
                 self.close_tab(i);
             }
         }
@@ -71,6 +71,17 @@ impl LanternPdfApp {
         self.ocr_verify.open = true;
         self.notify_tr("Accept or reject the OCR review before closing this document");
         true
+    }
+
+    /// A document whose Apply redactions, Sanitize or Flatten is still being made looks unchanged, so
+    /// closing it would drop the edit without asking: the tab stays until the edit is in. Another tab
+    /// of the document keeps it open, so that tab may go. Whether the close was held.
+    fn hold_close_for_whole_edit(&mut self, index: usize) -> bool {
+        let pending = self.views.get(index).is_some_and(|v| self.whole_edit_pending(v.id)) && !self.has_twin(index);
+        if pending {
+            self.notify_tr("Working");
+        }
+        pending
     }
 
     /// Close all and Quit close every document, so a document under OCR review holds them too
@@ -213,13 +224,15 @@ impl LanternPdfApp {
         false
     }
 
-    /// True while any background writer still owns output: a save, a spreadsheet or image
-    /// export, a timestamp request whose result is still to be written, or a recovery copy still being prepared or published.
+    /// True while any background writer still owns output: a save, a signed copy, an edit of a whole
+    /// document (whose change is still to be asked about), a spreadsheet or image export, a split, a
+    /// print on its way to the spooler, a timestamp request whose result is still to be written, or a
+    /// recovery copy still being prepared or published.
     #[cfg(not(target_arch = "wasm32"))]
     fn background_writer_busy(&self) -> bool {
         quit_waits_for(
-            self.pending_save.as_ref().is_some_and(|save| save.writing()),
-            self.export_status.is_some(),
+            self.pending_save.as_ref().is_some_and(|save| save.writing()) || self.writing_signed_copy() || self.document_work_holds_quit(),
+            self.export_status.is_some() || self.spooling(),
             self.timestamp_pending.is_some(),
             self.recovery_write_pending(),
         )

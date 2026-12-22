@@ -424,6 +424,12 @@ impl LanternPdfApp {
         self.show_chosen_printer();
     }
 
+    /// Whether a job is still on its way to the spooler: quitting now would cut the print short.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn spooling(&self) -> bool {
+        !self.print_tasks.running.is_empty()
+    }
+
     /// Pick up a printer list, driver options or a spooled job that finished (each frame).
     pub(crate) fn poll_print(&mut self) {
         #[cfg(target_arch = "wasm32")]

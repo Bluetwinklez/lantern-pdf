@@ -58,6 +58,12 @@ impl LanternPdfApp {
         self.signing_jobs.queue.is_some() || self.signing_jobs.picking
     }
 
+    /// Whether a signed copy is being made or written: quitting now would lose it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn writing_signed_copy(&self) -> bool {
+        self.signing_jobs.saving
+    }
+
     fn submit_sign_job(&mut self, ctx: &egui::Context, run: impl FnOnce() -> Result<SignResult, String> + Send + 'static) {
         let queue = JobQueue::new(
             self.host.jobs_shared().clone(),
