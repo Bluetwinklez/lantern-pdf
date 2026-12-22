@@ -204,7 +204,7 @@ fn office_files() -> Option<(tempfile::TempDir, Automation)> {
     std::fs::write(dir.path().join("notes.rtf"), rtf("Pangolin notes")).unwrap();
     let mut a = auto(dir.path());
     match a.call("doc_create_multiple", &json!({ "paths": ["notes.rtf"] })) {
-        Err(ToolError::Failed(e)) if e.contains("needs LibreOffice") => {
+        Err(ToolError::Failed(e)) if e.contains("the required document converter isn't installed") => {
             eprintln!("skipped: LibreOffice isn't installed");
             None
         }
