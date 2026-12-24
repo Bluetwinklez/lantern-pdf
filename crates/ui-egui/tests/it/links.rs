@@ -51,7 +51,8 @@ fn about_dialog_has_contributors_and_models_tabs() {
     settled(&mut h, "PRs");
     settled(&mut h, "Display name").click();
     settled(&mut h, "Brandon Thomas");
+    // contributors/contributors.json credits no models, so the tab says so instead of showing a table.
     settled(&mut h, "Models").click();
-    h.run_steps(4);
-    assert!(h.query_all_by_label("Anthropic").count() >= 1);
+    settled(&mut h, "No model credits were built into this copy.");
+    assert_eq!(h.query_all_by_label("Company").count(), 0);
 }
